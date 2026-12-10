@@ -25,9 +25,32 @@ namespace LitoPDF.Drawing
             TextStyle = textStyle;
         }
 
+        // Glyph extents never change for a shaper font: ask HarfBuzz once per distinct glyph, not once per shaped glyph.
+        private readonly Dictionary<uint, (bool HasExtents, int XBearing, int Width)> _glyphExtents = new();
+
+        // One shaping buffer per shaper, reused by every Shape call; disposed with the other font objects.
+        private Buffer? _buffer;
+
+        private Buffer CreateBuffer()
+        {
+            var buffer = new Buffer();
+            _fontManager.SafeToDisposeAtSubsetTime.Add(buffer);
+            return buffer;
+        }
+
+        private ushort? _spaceGlyph;
+
+        /// <summary>The glyph this shaper's font draws a space with.</summary>
+        internal ushort SpaceGlyph => _spaceGlyph ??= SkFont.Typeface.GetGlyphs(" ")[0];
+
         public TextShapingResult Shape(string text)
         {
-            using var buffer = new Buffer();
+            // each of these is a dictionary lookup keyed by the whole TextStyle record: resolve them once per call
+            var shaperFont = ShaperFont;
+            var skFont = SkFont;
+
+            var buffer = _buffer ??= CreateBuffer();
+            buffer.ClearContents();
 
             PopulateBufferWithText(buffer, text);
             buffer.GuessSegmentProperties();
@@ -38,27 +61,36 @@ namespace LitoPDF.Drawing
             if (TextStyle.Direction == TextDirection.RightToLeft)
                 buffer.Direction = Direction.RightToLeft;
 
-            ShaperFont.Shape(buffer);
+            shaperFont.Shape(buffer);
 
             var length = buffer.Length;
-            var glyphInfos = buffer.GlyphInfos;
-            var glyphPositions = buffer.GlyphPositions;
+            var glyphInfos = buffer.GetGlyphInfoSpan();
+            var glyphPositions = buffer.GetGlyphPositionSpan();
 
-            var scaleY = SkFont.Size / FontShapingScale;
-            var scaleX = scaleY * SkFont.ScaleX;
+            var scaleY = skFont.Size / FontShapingScale;
+            var scaleX = scaleY * skFont.ScaleX;
 
             var xOffset = 0f;
             var yOffset = 0f;
 
             // used for letter spacing calculation
-            var lastCluster = glyphInfos.LastOrDefault().Cluster;
+            var lastCluster = length > 0 ? glyphInfos[length - 1].Cluster : 0;
             var letterSpacing = (TextStyle.LetterSpacing ?? 0) * (TextStyle.Size ?? 16);
 
             var glyphs = new ShapedGlyph[length];
 
             for (var i = 0; i < length; i++)
             {
-                var hasExtents = ShaperFont.TryGetGlyphExtents(glyphInfos[i].Codepoint, out var extents);
+                var glyphId = glyphInfos[i].Codepoint;
+
+                if (!_glyphExtents.TryGetValue(glyphId, out var extents))
+                {
+                    var found = shaperFont.TryGetGlyphExtents(glyphId, out var nativeExtents);
+                    extents = (found, nativeExtents.XBearing, nativeExtents.Width);
+                    _glyphExtents[glyphId] = extents;
+                }
+
+                var hasExtents = extents.HasExtents;
                 float? lBearing = hasExtents ? scaleX * extents.XBearing : null;
                 float? rBearing = hasExtents
                     ? scaleX * (glyphPositions[i].XAdvance - (extents.Width + extents.XBearing))
@@ -72,18 +104,22 @@ namespace LitoPDF.Drawing
 
                 // letter spacing should be applied between glyph clusters, not between individual glyphs,
                 // different cluster id indicates the end of the glyph cluster
+                var spacingBefore = 0f;
+
                 if (lastCluster != glyphInfos[i].Cluster)
                 {
                     lastCluster = glyphInfos[i].Cluster;
                     xOffset += letterSpacing;
+                    spacingBefore = letterSpacing;
                 }
 
                 glyphs[i] = new ShapedGlyph
                 {
-                    Codepoint = (ushort)glyphInfos[i].Codepoint,
+                    Codepoint = (ushort)glyphId,
                     Position = new SKPoint(xOffset + glyphPositions[i].XOffset * scaleX,
                         yOffset - glyphPositions[i].YOffset * scaleY),
                     Width = glyphPositions[i].XAdvance * scaleX,
+                    SpacingBefore = spacingBefore,
                     LBearing = lBearing,
                     RBearing = rBearing,
                 };
@@ -94,7 +130,10 @@ namespace LitoPDF.Drawing
             if (glyphs.Length > 0)
             {
                 // normalise all the glyphs so they start at no further to the left than X=0
-                var minX = glyphs.Min(g => g.Position.X);
+                var minX = glyphs[0].Position.X;
+                for (var i = 1; i < glyphs.Length; i++)
+                    minX = Math.Min(minX, glyphs[i].Position.X);
+
                 for (var i = 0; i < glyphs.Length; i++)
                 {
                     glyphs[i].Position.X -= minX;
@@ -116,6 +155,11 @@ namespace LitoPDF.Drawing
         public ushort Codepoint;
         public SKPoint Position;
         public float Width;
+
+        /// <summary>
+        /// Letter spacing inserted between the previous glyph (in buffer order) and this one.
+        /// </summary>
+        public float SpacingBefore;
         public float? RBearing { get; set; }
         public float? LBearing { get; set; }
     }
@@ -226,11 +270,10 @@ namespace LitoPDF.Drawing
 
 
 
-            var sum = 0f;
-            for (var i = startIndex; i <= endIndex; i++)
-            {
-                sum += this[i].Width;
-            }
+            var sum = this[startIndex].Width;
+
+            for (var i = startIndex + 1; i <= endIndex; i++)
+                sum += this[i].Width + SpacingBetween(i - 1, i);
 
             return new WidthResult
             {
@@ -238,6 +281,18 @@ namespace LitoPDF.Drawing
                 FirstGlyphBearing = start.LBearing ?? 0,
                 LastGlyphBearing = end.RBearing ?? 0
             };
+        }
+
+        /// <summary>
+        /// Letter spacing between two neighbouring glyphs, given by their logical indexes.
+        /// </summary>
+        private float SpacingBetween(int previousIndex, int index)
+        {
+            // spacing is stored on the later glyph in buffer order,
+            // which for right-to-left text is the logically earlier one
+            return Direction == Direction.LeftToRight
+                ? this[index].SpacingBefore
+                : this[previousIndex].SpacingBefore;
         }
 
         public DrawTextCommand? PositionText(int startIndex, int endIndex, TextStyle textStyle)
@@ -248,9 +303,11 @@ namespace LitoPDF.Drawing
             if (startIndex > endIndex)
                 return null;
 
-            // renormalise the fuckers
-            var minX = Glyphs[startIndex..(endIndex + 1)]
-                .Min(g => g.Position.X);
+            // make the run start at X=0; use the indexer, so right-to-left text picks the same glyphs as drawn below
+            var minX = float.MaxValue;
+
+            for (var i = startIndex; i <= endIndex; i++)
+                minX = Math.Min(minX, this[i].Position.X);
 
 
             using var skTextBlobBuilder = new SKTextBlobBuilder();
@@ -264,10 +321,9 @@ namespace LitoPDF.Drawing
             {
                 var runIndex = sourceIndex - startIndex;
 
-                glyphSpan[runIndex] = this[sourceIndex].Codepoint;
-                positionSpan[runIndex] = new SKPoint(
-                    this[sourceIndex].Position.X - minX,
-                    this[sourceIndex].Position.Y);
+                var glyph = this[sourceIndex];
+                glyphSpan[runIndex] = glyph.Codepoint;
+                positionSpan[runIndex] = new SKPoint(glyph.Position.X - minX, glyph.Position.Y);
             }
 
             var firstVisualCharacterIndex = Direction == Direction.LeftToRight
@@ -290,12 +346,8 @@ namespace LitoPDF.Drawing
 
         IEnumerator<ShapedGlyph> IEnumerable<ShapedGlyph>.GetEnumerator()
         {
-            var startingIndex = 0;
-            var endingIndex = Glyphs.Length - 1;
-            for (int i = 0; i < endingIndex; i++)
-            {
-                yield return this[startingIndex + i];
-            }
+            for (var i = 0; i < Glyphs.Length; i++)
+                yield return this[i];
         }
 
         public IEnumerator GetEnumerator()

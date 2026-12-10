@@ -27,9 +27,42 @@ namespace LitoPDF.Drawing
         // Crucially, DOESN'T contain stuff we inherit from the global FontManager:
         public ConcurrentBag<IDisposable> SafeToDisposeAtSubsetTime { get; init; } = new();
 
+        private readonly Dictionary<SKFont, Dictionary<int, bool>> _glyphAvailability = new();
+
+        internal bool ContainsGlyph(SKFont font, int codepoint)
+        {
+            if (!_glyphAvailability.TryGetValue(font, out var known))
+            {
+                known = new Dictionary<int, bool>();
+                _glyphAvailability[font] = known;
+            }
+
+            if (!known.TryGetValue(codepoint, out var available))
+            {
+                available = font.ContainsGlyph(codepoint);
+                known[codepoint] = available;
+            }
+
+            return available;
+        }
+
+        internal bool ContainsAllGlyphs(SKFont font, string text)
+        {
+            for (var i = 0; i < text.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1)
+            {
+                if (!ContainsGlyph(font, char.ConvertToUtf32(text, i)))
+                    return false;
+            }
+
+            return true;
+        }
+
         public void ClearCacheReadyForSubsets()
         {
-            foreach (var disposable in SafeToDisposeAtSubsetTime)
+            _glyphAvailability.Clear();
+
+            // take each object out of the bag, so the next call (e.g. at the end of the document) does not dispose it again
+            while (SafeToDisposeAtSubsetTime.TryTake(out var disposable))
             {
                 disposable.Dispose();
             }
@@ -63,6 +96,8 @@ namespace LitoPDF.Drawing
                 fontStyleSet.Add(typeface);
             }
         }
+
+        internal bool HasSubsetCallback => SubsetCallback != null;
 
         internal void FireSubsetCallback(IEnumerable<FontToBeSubset> input)
         {

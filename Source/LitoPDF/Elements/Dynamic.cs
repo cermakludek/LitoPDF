@@ -28,6 +28,7 @@ namespace LitoPDF.Elements
         public void ResetState()
         {
             Child.SetState(InitialComponentState);
+            TextBlocks.Clear();
         }
         
         internal override SpacePlan Measure(Size availableSpace)

@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using LitoPDF.Drawing;
 using LitoPDF.Elements.Text.Calculation;
 using LitoPDF.Infrastructure;
 
@@ -20,6 +22,14 @@ namespace LitoPDF.Elements.Text.Items
         {
             UpdatePageNumberText(request.PageContext);
             base.Draw(request);
+        }
+
+        public override IReadOnlyCollection<uint>? GetGlyphCodepoints(DocumentSpecificFontManager fontManager)
+        {
+            // A page number is shaped again for every page, and a total is only known after the
+            // first pass, so not every number it will show has been shaped yet. Keep all digits.
+            AddGlyphsUsedBy("0123456789", fontManager);
+            return base.GetGlyphCodepoints(fontManager);
         }
 
         private void UpdatePageNumberText(IPageContext context)
