@@ -218,7 +218,7 @@ namespace LitoPDF.UnitTests.Pdf
             var image = read.GetPage(1).GetImages().Single();
             image.WidthInSamples.Should().Be(288);
             image.HeightInSamples.Should().Be(144);
-            image.Bounds.Width.Should().BeApproximately(144, 0.01);
+            image.BoundingBox.Width.Should().BeApproximately(144, 0.01);
         }
 
         [Test]

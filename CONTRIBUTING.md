@@ -93,6 +93,15 @@ pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>       # validate existing PDF files
   by SHA-256 (verified after download, cached in `artifacts/validator-tools`). Update a version together
   with its checksum or digest.
 
+### PDF writer
+
+`Settings.PdfWriter` chooses the writer of `GeneratePdf`: `Skia` (SkiaSharp's `SKDocument`, still the default) or
+`LitoPdf` (the own managed writer, `Source/LitoPDF/Pdf`, see `docs/adr/0001-own-pdf-writer.md`). The environment variable
+`LITOPDF_PDF_WRITER=litopdf` (or `skia`) sets the default for a whole process, e.g. a test run. The golden documents
+are exported with a chosen writer by `LitoPDF.GoldenDocuments export <dir> --writer litopdf`; validate them with
+`pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>` (the own writer writes `%PDF-1.7`, so pdfcpu strict mode passes too).
+The writer's unit tests (`LitoPDF.UnitTests/Pdf`) keep their PDFs in `bin/<configuration>/net10.0/litopdf-writer`.
+
 ## Benchmarks
 
 `Source/LitoPDF.Benchmarks` measures the golden documents (`LitoPDF.GoldenDocuments`) with BenchmarkDotNet:
