@@ -1,10 +1,13 @@
 using LitoPDF;
+using LitoPDF.Drawing;
 using LitoPDF.Fluent;
 using LitoPDF.GoldenDocuments;
 
 // Exports the golden documents for the external validators (qpdf, pdfcpu, veraPDF) and for manual review.
-//   export <dir> [name ...] [--writer skia|litopdf]   writes <dir>/<name>.pdf for every (or the named) golden document,
-//                                                    with the given PDF writer (default: Settings.PdfWriter)
+//   export <dir> [name ...] [--writer skia|litopdf] [--conformance none|pdfa2b|pdfa2u|pdfa3b|pdfa3u]
+//                                                    writes <dir>/<name>.pdf for every (or the named) golden document,
+//                                                    with the given PDF writer (default: Settings.PdfWriter) and PDF/A
+//                                                    level (default: none)
 //   list                                             prints the names
 
 var arguments = args.ToList();
@@ -20,6 +23,24 @@ if (writerIndex >= 0)
 
     Settings.PdfWriter = writer;
     arguments.RemoveRange(writerIndex, 2);
+}
+
+var conformanceIndex = arguments.IndexOf("--conformance");
+
+if (conformanceIndex >= 0)
+{
+    // "pdfa3u", "PdfA3u" or "3u"
+    var value = conformanceIndex + 1 < arguments.Count ? arguments[conformanceIndex + 1] : string.Empty;
+    var name = value.StartsWith("pdfa", StringComparison.OrdinalIgnoreCase) || value.Equals("none", StringComparison.OrdinalIgnoreCase) ? value : "pdfa" + value;
+
+    if (!Enum.TryParse<PdfConformance>(name, ignoreCase: true, out var conformance) || !Enum.IsDefined(conformance))
+    {
+        Console.Error.WriteLine("--conformance needs 'none', 'pdfa2b', 'pdfa2u', 'pdfa3b' or 'pdfa3u'.");
+        return 2;
+    }
+
+    Fixed.Conformance = conformance;
+    arguments.RemoveRange(conformanceIndex, 2);
 }
 
 switch (arguments.ToArray())
@@ -41,6 +62,6 @@ switch (arguments.ToArray())
         return 0;
 
     default:
-        Console.Error.WriteLine("Usage: LitoPDF.GoldenDocuments export <dir> [name ...] [--writer skia|litopdf] | list");
+        Console.Error.WriteLine("Usage: LitoPDF.GoldenDocuments export <dir> [name ...] [--writer skia|litopdf] [--conformance none|pdfa2b|pdfa2u|pdfa3b|pdfa3u] | list");
         return 2;
 }

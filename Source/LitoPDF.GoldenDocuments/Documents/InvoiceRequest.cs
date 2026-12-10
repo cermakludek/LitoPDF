@@ -21,7 +21,17 @@ public sealed class InvoiceRequest : IDocument
         ("Cestovné Praha – Brno – Praha", 412, "km", 5.6m, 21),
     ];
 
-    public DocumentMetadata GetMetadata() => Fixed.Metadata("Požadavek na fakturaci IRQ-00017");
+    public DocumentMetadata GetMetadata()
+    {
+        // a caller-defined XMP property, so the PDF/A validation covers the extension schema description
+        var metadata = Fixed.Metadata("Požadavek na fakturaci IRQ-00017");
+        metadata.XmpProperties.Add(new XmpProperty(Fixed.XmpNamespace, "lpgd", "DocumentCode", "IRQ-00017")
+        {
+            Description = "Business code of the document in Intercom",
+            SchemaDescription = "LitoPDF golden documents",
+        });
+        return metadata;
+    }
 
     public void Compose(IDocumentContainer container) => container.Page(page =>
     {

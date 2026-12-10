@@ -11,8 +11,13 @@
 
       qpdf --check            structure and stream encoding           gating
       pdfcpu validate relaxed ISO 32000 conformance                   gating
-      pdfcpu validate strict  ISO 32000 conformance incl. versions    switch -PdfcpuStrictGating
-      veraPDF                 PDF/A-2b, 2u, 3b, 3u and PDF/UA-1       switch -VeraPdfGatingProfiles
+      pdfcpu validate strict  ISO 32000 conformance incl. versions    gating (switch -PdfcpuStrictGating)
+      veraPDF                 PDF/A-2b, 2u, 3b, 3u                    gating (switch -VeraPdfGatingProfiles)
+      veraPDF                 PDF/UA-1                                reported only until WI-07356
+
+    The golden documents are exported once without a PDF/A declaration (pdf/: qpdf, pdfcpu, PDF/UA-1) and once per
+    PDF/A level (pdf-a/2b, 2u, 3b, 3u: each checked by the veraPDF profile of its own level; qpdf and pdfcpu also
+    check pdf-a/3u). A file declares exactly one PDF/A part and level, so it is checked only against that profile.
 
     qpdf and pdfcpu are the projects' Linux x86_64 release binaries, downloaded once into the tool cache,
     verified against the SHA-256 pinned below and run inside a pinned Debian image without network.
@@ -23,7 +28,7 @@
       results.md             document x check matrix (also appended to $GITHUB_STEP_SUMMARY in CI)
       junit.xml              one test suite per check, one test case per document
       verapdf-rules.md       failed veraPDF rules aggregated over the documents
-      pdf/                   the exported documents
+      pdf/, pdf-a/<level>/   the exported documents, without and with each PDF/A level
       qpdf/, pdfcpu-*/       raw output of each run, one file per document
       verapdf/               raw veraPDF XML reports, one per profile
 
@@ -33,18 +38,19 @@
     Where the documents and reports go. Default: artifacts/pdf-validation in the repository (git-ignored).
 
 .PARAMETER PdfDir
-    Validate the PDF files in this directory instead of exporting the golden documents.
+    Validate the PDF files in this directory instead of exporting the golden documents; every check, every veraPDF
+    profile included, reads this directory (pass -VeraPdfGatingProfiles '' for files that are not PDF/A).
 
 .PARAMETER Document
     Export only these golden documents (names from `LitoPDF.GoldenDocuments list`). Default: all.
 
 .PARAMETER VeraPdfGatingProfiles
-    GATING SWITCH for veraPDF: the profiles every document must pass. Empty while LitoPDF does not produce
-    PDF/A or PDF/UA. WI-07355 (PDF/A) sets the default to '2b','2u','3b','3u'; WI-07356 (PDF/UA) adds 'ua1'.
+    GATING SWITCH for veraPDF: the profiles every document must pass. Default '2b','2u','3b','3u' (PDF/A, WI-07355);
+    WI-07356 (PDF/UA) adds 'ua1'.
 
 .PARAMETER PdfcpuStrictGating
-    Make pdfcpu strict mode gating. Off because SkiaSharp writes a %PDF-1.4 header while using /Tabs
-    (a PDF 1.5 key); that is the only strict finding on the golden documents.
+    Make pdfcpu strict mode gating; on by default (LitoPDF's writer writes %PDF-1.7). Turn it off with
+    -PdfcpuStrictGating:$false for SkiaSharp output, which writes a %PDF-1.4 header while using /Tabs (a PDF 1.5 key).
 
 .PARAMETER ToolCache
     Where the downloaded validator binaries are kept. Default: artifacts/validator-tools (git-ignored).
@@ -59,9 +65,9 @@ param(
     [string] $OutputDir,
     [string] $PdfDir,
     [string[]] $Document = @(),
-    # GATING SWITCH (veraPDF). WI-07355 sets '2b','2u','3b','3u'; WI-07356 adds 'ua1'.
-    [string[]] $VeraPdfGatingProfiles = @(),
-    [switch] $PdfcpuStrictGating,
+    # GATING SWITCH (veraPDF): PDF/A since WI-07355; WI-07356 adds 'ua1'.
+    [string[]] $VeraPdfGatingProfiles = @('2b', '2u', '3b', '3u'),
+    [switch] $PdfcpuStrictGating = $true,
     [string] $ToolCache
 )
 
@@ -94,6 +100,8 @@ $VeraPdfProfiles = [ordered]@{
     '3u'  = 'PDF/A-3u'
     'ua1' = 'PDF/UA-1'
 }
+# The PDF/A profiles; the golden documents are exported once per level (LitoPDF.GoldenDocuments --conformance pdfa<level>).
+$PdfAProfiles = @('2b', '2u', '3b', '3u')
 
 # Accept "2b,2u" as well as an array (pwsh -File passes a single string).
 $VeraPdfGatingProfiles = @($VeraPdfGatingProfiles | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
@@ -194,16 +202,35 @@ if (Test-Path $OutputDir) { Remove-Item -Recurse -Force $OutputDir }
 New-Item -ItemType Directory -Force $OutputDir | Out-Null
 Set-Content -Path $marker -Value 'Created by scripts/validate-pdfs.ps1; deleted and recreated on every run.'
 
+# Which directory each check reads. The golden documents are exported once without a PDF/A declaration (pdf/,
+# checked by qpdf, pdfcpu and the non-gating PDF/UA-1 profile) and once per PDF/A level (pdf-a/<level>/, each checked
+# by the veraPDF profile of its own level, since a file declaring PDF/A-2u is not a PDF/A-3u file); qpdf and pdfcpu
+# check the PDF/A-3u export as well. With -PdfDir every check reads that directory.
+$structureSets = [ordered]@{}                # check-name suffix -> directory
+$veraSources = @{}                           # veraPDF profile -> directory
 if ($PdfDir) {
     $PdfDir = [IO.Path]::GetFullPath($PdfDir)
     Write-Step "Validating existing PDF files in $PdfDir"
+    $structureSets[''] = $PdfDir
+    foreach ($veraProfile in $VeraPdfProfiles.Keys) { $veraSources[$veraProfile] = $PdfDir }
 }
 else {
     $PdfDir = Join-Path $OutputDir 'pdf'
-    Write-Step 'Exporting the golden documents'
     $project = Join-Path $RepoRoot 'Source/LitoPDF.GoldenDocuments'
-    dotnet run -c Release -p:RestoreLockedMode=true --project $project -- export $PdfDir @Document
-    if ($LASTEXITCODE -ne 0) { throw "Export of the golden documents failed (exit code $LASTEXITCODE)." }
+    $exports = [ordered]@{ $PdfDir = 'none' }
+    foreach ($level in $PdfAProfiles) { $exports[(Join-Path $OutputDir "pdf-a/$level")] = "pdfa$level" }
+    $build = @()
+    foreach ($directory in $exports.Keys) {
+        Write-Step "Exporting the golden documents (conformance $($exports[$directory]))"
+        dotnet run -c Release -p:RestoreLockedMode=true --project $project @build -- export $directory @Document --conformance $exports[$directory]
+        if ($LASTEXITCODE -ne 0) { throw "Export of the golden documents failed (exit code $LASTEXITCODE)." }
+        $build = @('--no-build')
+    }
+    $structureSets[''] = $PdfDir
+    $structureSets['-pdfa3u'] = Join-Path $OutputDir 'pdf-a/3u'
+    foreach ($veraProfile in $VeraPdfProfiles.Keys) {
+        $veraSources[$veraProfile] = if ($PdfAProfiles -contains $veraProfile) { Join-Path $OutputDir "pdf-a/$veraProfile" } else { $PdfDir }
+    }
 }
 $pdfs = @(Get-ChildItem -File -Path $PdfDir -Filter '*.pdf' | Sort-Object Name)
 if ($pdfs.Count -eq 0) { throw "No PDF files in $PdfDir." }
@@ -225,52 +252,60 @@ $pdfcpuDir = Get-VerifiedTool $Pdfcpu
 $pdfcpuBinary = '/tools/pdfcpu/' + (Get-ChildItem -Recurse -File -Path $pdfcpuDir -Filter 'pdfcpu' | Select-Object -First 1 |
         ForEach-Object { [IO.Path]::GetRelativePath($pdfcpuDir, $_.FullName).Replace('\', '/') })
 
-# The binaries and images are linux/amd64; on arm64 hosts Docker emulates them.
-$sandbox = @('run', '--rm', '--platform', 'linux/amd64', '--network', 'none', '-v', "${PdfDir}:/pdf:ro")
-$toolRun = $sandbox + @('-v', "${qpdfDir}:/tools/qpdf:ro", '-v', "${pdfcpuDir}:/tools/pdfcpu:ro",
-    '-e', 'LD_LIBRARY_PATH=/tools/qpdf/lib', $BaseImage)
+# The binaries and images are linux/amd64; on arm64 hosts Docker emulates them. Each run sees one directory as /pdf.
+function Get-Sandbox([string] $Directory) { @('run', '--rm', '--platform', 'linux/amd64', '--network', 'none', '-v', "${Directory}:/pdf:ro") }
+function Get-ToolRun([string] $Directory) {
+    (Get-Sandbox $Directory) + @('-v', "${qpdfDir}:/tools/qpdf:ro", '-v', "${pdfcpuDir}:/tools/pdfcpu:ro",
+        '-e', 'LD_LIBRARY_PATH=/tools/qpdf/lib', $BaseImage)
+}
+$toolRun = Get-ToolRun $PdfDir
 $qpdfVersion = (Invoke-Docker ($toolRun + @('/tools/qpdf/bin/qpdf', '--version'))).Stdout.Split("`n")[0].Trim()
 $pdfcpuVersion = (((Invoke-Docker ($toolRun + @($pdfcpuBinary, 'version', '-c', 'disable'))).Stdout.Split("`n") |
         Where-Object { $_ -match 'version' } | Select-Object -First 1) -replace '^\s*version:\s*', '').Trim()
 Write-Host "    $qpdfVersion; pdfcpu $pdfcpuVersion"
 
 # ---------------------------------------------------------------------------------------------------------
-# 3. qpdf and pdfcpu, one run per document
+# 3. qpdf and pdfcpu, one run per document and export
 # ---------------------------------------------------------------------------------------------------------
-$pdfcpuModes = @(
-    @{ Check = 'pdfcpu-relaxed'; Mode = 'relaxed'; Gating = $true },
-    @{ Check = 'pdfcpu-strict'; Mode = 'strict'; Gating = [bool]$PdfcpuStrictGating }
-)
-foreach ($check in @('qpdf') + $pdfcpuModes.Check) { New-Item -ItemType Directory -Force (Join-Path $OutputDir $check) | Out-Null }
+foreach ($suffix in $structureSets.Keys) {
+    $setDir = $structureSets[$suffix]
+    $toolRun = Get-ToolRun $setDir
+    $qpdfCheck = "qpdf$suffix"
+    $pdfcpuModes = @(
+        @{ Check = "pdfcpu-relaxed$suffix"; Mode = 'relaxed'; Gating = $true },
+        @{ Check = "pdfcpu-strict$suffix"; Mode = 'strict'; Gating = [bool]$PdfcpuStrictGating }
+    )
+    foreach ($check in @($qpdfCheck) + $pdfcpuModes.Check) { New-Item -ItemType Directory -Force (Join-Path $OutputDir $check) | Out-Null }
 
-foreach ($pdf in $pdfs) {
-    $name = $pdf.BaseName
-    Write-Step "qpdf / pdfcpu: $($pdf.Name)"
+    foreach ($pdf in @(Get-ChildItem -File -Path $setDir -Filter '*.pdf' | Sort-Object Name)) {
+        $name = $pdf.BaseName
+        Write-Step "qpdf / pdfcpu$(if ($suffix) { " ($($suffix.TrimStart('-')))" }): $($pdf.Name)"
 
-    # qpdf exit codes: 0 ok, 2 errors, 3 warnings only. Warnings fail too.
-    $log = "qpdf/$name.txt"
-    $run = Invoke-Docker ($toolRun + @('/tools/qpdf/bin/qpdf', '--check', "/pdf/$($pdf.Name)"))
-    [IO.File]::WriteAllText((Join-Path $OutputDir $log), $run.Stdout + $run.Stderr)
-    $problems = @(($run.Stdout + $run.Stderr).Split("`n") | Where-Object { $_ -cmatch 'WARNING|ERROR|qpdf:' } | ForEach-Object Trim)
-    if ($run.ExitCode -eq 0 -and $problems.Count -eq 0) { Add-Result 'qpdf' $name $true 'pass' 'No syntax or stream encoding errors' $log }
-    else { Add-Result 'qpdf' $name $true 'fail' "exit $($run.ExitCode): $($problems | Select-Object -First 3)" $log }
+        # qpdf exit codes: 0 ok, 2 errors, 3 warnings only. Warnings fail too.
+        $log = "$qpdfCheck/$name.txt"
+        $run = Invoke-Docker ($toolRun + @('/tools/qpdf/bin/qpdf', '--check', "/pdf/$($pdf.Name)"))
+        [IO.File]::WriteAllText((Join-Path $OutputDir $log), $run.Stdout + $run.Stderr)
+        $problems = @(($run.Stdout + $run.Stderr).Split("`n") | Where-Object { $_ -cmatch 'WARNING|ERROR|qpdf:' } | ForEach-Object Trim)
+        if ($run.ExitCode -eq 0 -and $problems.Count -eq 0) { Add-Result $qpdfCheck $name $true 'pass' 'No syntax or stream encoding errors' $log }
+        else { Add-Result $qpdfCheck $name $true 'fail' "exit $($run.ExitCode): $($problems | Select-Object -First 3)" $log }
 
-    foreach ($mode in $pdfcpuModes) {
-        $log = "$($mode.Check)/$name.txt"
-        $run = Invoke-Docker ($toolRun + @($pdfcpuBinary, 'validate', '-c', 'disable', '--offline', '-m', $mode.Mode, "/pdf/$($pdf.Name)"))
-        $text = $run.Stdout + $run.Stderr
-        [IO.File]::WriteAllText((Join-Path $OutputDir $log), $text)
-        if ($run.ExitCode -eq 0 -and $text -match 'validation ok') { Add-Result $mode.Check $name $mode.Gating 'pass' 'validation ok' $log }
-        else {
-            $message = ($text.Split("`n") | Where-Object { $_ -match 'error' } | Select-Object -First 1)
-            if ($message) { $message = ($message -replace '^.*?validation error', 'validation error').Trim() }
-            Add-Result $mode.Check $name $mode.Gating 'fail' "exit $($run.ExitCode): $message" $log
+        foreach ($mode in $pdfcpuModes) {
+            $log = "$($mode.Check)/$name.txt"
+            $run = Invoke-Docker ($toolRun + @($pdfcpuBinary, 'validate', '-c', 'disable', '--offline', '-m', $mode.Mode, "/pdf/$($pdf.Name)"))
+            $text = $run.Stdout + $run.Stderr
+            [IO.File]::WriteAllText((Join-Path $OutputDir $log), $text)
+            if ($run.ExitCode -eq 0 -and $text -match 'validation ok') { Add-Result $mode.Check $name $mode.Gating 'pass' 'validation ok' $log }
+            else {
+                $message = ($text.Split("`n") | Where-Object { $_ -match 'error' } | Select-Object -First 1)
+                if ($message) { $message = ($message -replace '^.*?validation error', 'validation error').Trim() }
+                Add-Result $mode.Check $name $mode.Gating 'fail' "exit $($run.ExitCode): $message" $log
+            }
         }
     }
 }
 
 # ---------------------------------------------------------------------------------------------------------
-# 4. veraPDF, one run per profile over all documents
+# 4. veraPDF, one run per profile over all documents of its directory
 # ---------------------------------------------------------------------------------------------------------
 $veraDir = Join-Path $OutputDir 'verapdf'
 New-Item -ItemType Directory -Force $veraDir | Out-Null
@@ -281,12 +316,14 @@ $ruleRows = [Collections.Generic.List[object]]::new()
 foreach ($veraProfile in $VeraPdfProfiles.Keys) {
     $check = "verapdf-$veraProfile"
     $gating = $VeraPdfGatingProfiles -contains $veraProfile
-    Write-Step "veraPDF $($VeraPdfProfiles[$veraProfile])$(if (-not $gating) { ' (non-gating)' })"
+    $source = $veraSources[$veraProfile]
+    $sourcePdfs = @(Get-ChildItem -File -Path $source -Filter '*.pdf' | Sort-Object Name)
+    Write-Step "veraPDF $($VeraPdfProfiles[$veraProfile])$(if (-not $gating) { ' (non-gating)' }): $([IO.Path]::GetRelativePath($OutputDir, $source))"
     $log = "verapdf/$check.xml"
     $xmlFile = Join-Path $OutputDir $log
     # Exit codes: 0 all compliant, 1 some file not compliant, anything else a failure of veraPDF itself.
-    $run = Invoke-Docker ($sandbox + @($VeraPdfImage, '--flavour', $veraProfile, '--format', 'xml',
-            '--maxfailuresdisplayed', '10') + ($pdfs | ForEach-Object { "/pdf/$($_.Name)" })) $xmlFile (Join-Path $veraDir "$check.stderr.txt")
+    $run = Invoke-Docker ((Get-Sandbox $source) + @($VeraPdfImage, '--flavour', $veraProfile, '--format', 'xml',
+            '--maxfailuresdisplayed', '10') + ($sourcePdfs | ForEach-Object { "/pdf/$($_.Name)" })) $xmlFile (Join-Path $veraDir "$check.stderr.txt")
 
     $jobs = @{}
     if ($run.ExitCode -in 0, 1) {
@@ -296,7 +333,7 @@ foreach ($veraProfile in $VeraPdfProfiles.Keys) {
         }
         catch { Write-Warning "veraPDF $veraProfile report could not be parsed: $_" }
     }
-    foreach ($pdf in $pdfs) {
+    foreach ($pdf in $sourcePdfs) {
         $name = $pdf.BaseName
         $job = $jobs[$name]
         $validation = if ($job) { $job.SelectSingleNode('validationReport') } else { $null }
@@ -335,7 +372,7 @@ $gatingFailures = @($results | Where-Object { $_.Gating -and $_.Status -ne 'pass
 $md = [Text.StringBuilder]::new()
 [void]$md.AppendLine('## PDF validation of the golden documents').AppendLine()
 [void]$md.AppendLine("Tools: $qpdfVersion; pdfcpu $pdfcpuVersion; $veraVersion.").AppendLine()
-$gatingList = @('qpdf', 'pdfcpu-relaxed') + @(if ($PdfcpuStrictGating) { 'pdfcpu-strict' }) + @($VeraPdfGatingProfiles | ForEach-Object { "verapdf-$_" })
+$gatingList = @($results | Where-Object Gating | ForEach-Object Check | Select-Object -Unique)
 [void]$md.AppendLine("Gating checks: $($gatingList -join ', '). Result: $(if ($gatingFailures.Count -eq 0) { 'all gating checks pass' } else { "**$($gatingFailures.Count) gating failure(s)**" }).").AppendLine()
 [void]$md.AppendLine("| Document | $($checks -join ' | ') |")
 [void]$md.AppendLine("|---|$(($checks | ForEach-Object { '---' }) -join '|')|")
