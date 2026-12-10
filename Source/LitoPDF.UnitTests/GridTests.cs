@@ -1,4 +1,6 @@
-﻿using AwesomeAssertions;
+﻿// The Grid element is obsolete but still shipped; this file keeps it covered until it is removed.
+#pragma warning disable CS0618
+using AwesomeAssertions;
 using NUnit.Framework;
 using LitoPDF.Elements;
 using LitoPDF.Fluent;

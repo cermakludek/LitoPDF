@@ -1,4 +1,6 @@
-﻿using System.Drawing;
+﻿// The Grid element is obsolete but still shipped; this file keeps it covered until it is removed.
+#pragma warning disable CS0618
+using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using NUnit.Framework;

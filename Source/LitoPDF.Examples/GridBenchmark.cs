@@ -1,4 +1,6 @@
-﻿using System.Linq;
+﻿// The Grid element is obsolete but still shipped; this file keeps it covered until it is removed.
+#pragma warning disable CS0618
+using System.Linq;
 using NUnit.Framework;
 using LitoPDF.Examples.Engine;
 using LitoPDF.Fluent;

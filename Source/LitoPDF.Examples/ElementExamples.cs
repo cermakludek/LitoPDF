@@ -1,3 +1,5 @@
+// The Grid element is obsolete but still shipped; this file keeps it covered until it is removed.
+#pragma warning disable CS0618
 using System.Linq;
 using NUnit.Framework;
 using LitoPDF.Examples.Engine;
@@ -194,7 +196,7 @@ namespace LitoPDF.Examples
                 .PageSize(400, 230)
                 .Render(container =>
                 {
-                    var textStyle = TextStyle.Default.Size(14);
+                    var textStyle = TextStyle.Default.FontSize(14);
             
                     container
                         .Padding(15)
@@ -507,8 +509,8 @@ namespace LitoPDF.Examples
                         {
                             var headerFontStyle = TextStyle
                                 .Default
-                                .Size(20)
-                                .Color(Colors.Blue.Darken2)
+                                .FontSize(20)
+                                .FontColor(Colors.Blue.Darken2)
                                 .SemiBold();
     
                             decoration
@@ -529,7 +531,7 @@ namespace LitoPDF.Examples
                                             ? Colors.Red.Lighten4
                                             : Colors.Green.Lighten4;
 
-                                        var fontStyle = TextStyle.Default.Size(16);
+                                        var fontStyle = TextStyle.Default.FontSize(16);
                 
                                         column
                                             .Item()

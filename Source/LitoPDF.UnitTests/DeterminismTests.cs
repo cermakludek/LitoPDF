@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using AwesomeAssertions;
 using LitoPDF.Drawing;

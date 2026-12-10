@@ -105,8 +105,8 @@ namespace LitoPDF.Examples
         
         private void ComposeBook(IDocumentContainer container, ICollection<BookChapter> chapters)
         {
-            var subtitleStyle = TextStyle.Default.Size(24).SemiBold().Color(Colors.Blue.Medium);
-            var normalStyle = TextStyle.Default.Size(14);
+            var subtitleStyle = TextStyle.Default.FontSize(24).SemiBold().FontColor(Colors.Blue.Medium);
+            var normalStyle = TextStyle.Default.FontSize(14);
 
             container.Page(page =>
             {
@@ -148,7 +148,7 @@ namespace LitoPDF.Examples
                     
                     foreach (var chapter in chapters)
                     {
-                        column.Item().InternalLink(chapter.Title).Row(row =>
+                        column.Item().SectionLink(chapter.Title).Row(row =>
                         {
                             row.RelativeItem().Text(chapter.Title).Style(normalStyle);
                             row.ConstantItem(100).AlignRight().Text(text => text.BeginPageNumberOfSection(chapter.Title).Style(normalStyle));
@@ -200,7 +200,7 @@ namespace LitoPDF.Examples
 
             void SectionTitle(ColumnDescriptor column, string text)
             {
-                column.Item().Location(text).Text(text).Style(subtitleStyle);
+                column.Item().Section(text).Text(text).Style(subtitleStyle);
                 column.Item().PaddingTop(10).PaddingBottom(50).BorderBottom(1).BorderColor(Colors.Grey.Lighten2).ExtendHorizontal();
             }
             

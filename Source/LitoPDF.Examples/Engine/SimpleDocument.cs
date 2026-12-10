@@ -26,12 +26,14 @@ namespace LitoPDF.Examples.Engine
         
         public DocumentMetadata GetMetadata()
         {
+            // The page limit, caching and debugging are process-wide settings (they used to be metadata properties).
+            Settings.DocumentLayoutExceptionThreshold = MaxPages;
+            Settings.EnableCaching = ApplyCaching;
+            Settings.EnableDebugging = ApplyDebugging;
+
             return new DocumentMetadata()
             {
-                RasterDpi = PageSizes.PointsPerInch * ImageScalingFactor,
-                DocumentLayoutExceptionThreshold = MaxPages,
-                ApplyCaching = ApplyCaching,
-                ApplyDebugging = ApplyDebugging
+                RasterDpi = PageSizes.PointsPerInch * ImageScalingFactor
             };
         }
         

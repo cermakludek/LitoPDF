@@ -1,4 +1,4 @@
-using System.Net;
+using System.Net.Http;
 using NUnit.Framework;
 using LitoPDF.Examples.Engine;
 using LitoPDF.Fluent;
@@ -22,10 +22,10 @@ namespace LitoPDF.Examples
             if (Greyscale)
                 url += "?grayscale";
 
-            using var client = new WebClient();
-            client.Headers.Add("user-agent", "LitoPDF/1.0 Unit Testing");
+            using var client = new HttpClient();
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("LitoPDF/1.0");
             
-            var response = client.DownloadData(url);
+            var response = client.GetByteArrayAsync(url).GetAwaiter().GetResult();
             container.Image(response);
         }
     }

@@ -1,4 +1,6 @@
-﻿using System;
+﻿// The Grid element is obsolete but still shipped; this file keeps it covered until it is removed.
+#pragma warning disable CS0618
+using System;
 using System.Linq;
 using System.Reflection.Metadata.Ecma335;
 using NUnit.Framework;
@@ -27,7 +29,7 @@ namespace LitoPDF.Examples
                         {
                             decoration.Before().Text(text =>
                             {
-                                text.DefaultTextStyle(TextStyle.Default.Size(20));
+                                text.DefaultTextStyle(TextStyle.Default.FontSize(20));
                                 
                                 text.CurrentPageNumber();
                                 text.Span(" / ");
