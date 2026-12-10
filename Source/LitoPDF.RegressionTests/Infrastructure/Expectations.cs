@@ -1,0 +1,102 @@
+using LitoPDF.GoldenDocuments;
+using LitoPDF.GoldenDocuments.Documents;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.Content;
+
+namespace LitoPDF.RegressionTests.Infrastructure;
+
+/// <summary>
+/// What the structural tests expect of each golden document. A document without an entry still gets the generic checks
+/// (text on every page, fonts embedded, text inside the page, determinism).
+/// </summary>
+internal sealed record Expectation(
+    int Pages,
+    (double Width, double Height) Size,
+    string[] Texts,
+    bool PageXOfY = true,
+    string[]? Links = null,
+    Action<PdfDocument>? Extra = null)
+{
+    public static readonly (double, double) A4 = (595.4, 842);
+    public static readonly (double, double) A4Landscape = (842, 595.4);
+    public static readonly (double, double) A5 = (419.6, 595.4);
+
+    public static IReadOnlyDictionary<string, Expectation> ByName { get; } = new Dictionary<string, Expectation>
+    {
+        [GoldenCatalog.GridExport5000.Name] = new(Pages: 358, A4Landscape,
+            ["Přehled výkazů – export", "Filtr: období 1. 1. 2026 – 31. 12. 2026, všichni pracovníci",
+             "Delší popis položky 1 s", "diakritikou žluťoučký kůň"]),
+
+        [GoldenCatalog.AcceptanceProtocol.Name] = new(Pages: 1, A4,
+            ["Akceptační protokol", "Odběratel potvrzuje převzetí těchto plnění:", "Úprava tiskových sestav – čeština, polština, slovenština"],
+            Links: ["placeholder://acp/remarks", "placeholder://acp/signature/supplier", "placeholder://acp/signature/client"]),
+
+        [GoldenCatalog.Small.Name] = new(Pages: 1, A4,
+            ["Oznámení o změně termínu", "Vážený zákazníku, oznamujeme Vám, že termín předání díla se posouvá na 15. 1. 2027."],
+            PageXOfY: false),
+
+        [GoldenCatalog.InvoiceRequest.Name] = new(Pages: 1, A4,
+            ["Požadavek na fakturaci", "Celkem k úhradě", "Poznámka pro účtárnu", "Vývoj modulu Cestovní příkazy – listopad 2026"]),
+
+        [GoldenCatalog.Timesheet.Name] = new(Pages: 2, A4,
+            ["Výkaz práce", "Petra Svobodová · listopad 2026", "Souhrn podle projektů", "Celkem odpracováno", "Schválil: Ing. Tomáš Dvořák"]),
+
+        [GoldenCatalog.PurchaseOrder.Name] = new(Pages: 1, A4,
+            ["Objednávka", "Výpočetní technika Řehoř s.r.o.", "Celkem s DPH", "Klávesnice s českým rozložením, drátová"]),
+
+        [GoldenCatalog.LeaveRequest.Name] = new(Pages: 1, A4,
+            ["Žádost o dovolenou", "Zůstatek po schválení", "Řádná dovolená"],
+            Extra: pdf => RotatedTextIs(pdf, "NÁVRH")),
+
+        [GoldenCatalog.TravelOrder.Name] = new(Pages: 1, A4,
+            ["Cestovní příkaz", "ul. Świętego Wawrzyńca 22, 31-060 Kraków", "Łódzkie Zakłady Mięsne Sp. z o.o."],
+            Extra: pdf => RotatedTextIs(pdf, "KOPIE")),
+
+        [GoldenCatalog.Multilingual.Name] = new(Pages: 1, A4,
+            MultilingualDocument.Languages
+                .SelectMany(x => new[] { x.Language, x.Lower, x.Upper, x.Pangram })
+                .Concat(["Żądanie wystawienia faktury", "Požiadavka na fakturáciu"])
+                .ToArray()),
+
+        [GoldenCatalog.LongWordNarrowColumn.Name] = new(Pages: 1, A4,
+            ["Dlouhé slovo v úzkém sloupci", LongWordNarrowColumn.CzechWord]),
+
+        [GoldenCatalog.RightToLeft.Name] = new(Pages: 1, A4,
+            ["Rozvržení zprava doleva", "První položka řádku je vpravo, poslední vlevo:"],
+            // the spans of the footer are ordered right to left as well ("1 z 1Strana"); a bidi run over spans comes with WI-07353
+            PageXOfY: false,
+            Extra: RightToLeftRowIsMirrored),
+
+        [GoldenCatalog.EmptyTable.Name] = new(Pages: 1, A4Landscape,
+            ["Žádné záznamy neodpovídají filtru.", "Celkem: 0 záznamů, 0,00 h", "Datum Pracovník Projekt Úkol Popis Hodiny Stav"]),
+
+        [GoldenCatalog.ThousandPages.Name] = new(Pages: ThousandPages.PageCount, A5,
+            ["Sborník záznamů – zkušební dokument", "Oddíl 1"]),
+    };
+
+    /// <summary>
+    /// The watermark is real text drawn rotated by 45 degrees: PdfPig gives its letters an "other" orientation and does
+    /// not join them into one word, so the rotated letters are read in content order.
+    /// </summary>
+    private static void RotatedTextIs(PdfDocument pdf, string expected)
+    {
+        var rotated = string.Concat(pdf.GetPage(1).Letters
+            .Where(x => x.TextOrientation == TextOrientation.Other)
+            .Select(x => x.Value));
+
+        if (rotated != expected)
+            throw new InvalidOperationException($"The rotated watermark text is '{rotated}', expected '{expected}'.");
+    }
+
+    /// <summary>In a right-to-left row the first item ("1. pevná") is on the right of the last one ("3. pevná").</summary>
+    private static void RightToLeftRowIsMirrored(PdfDocument pdf)
+    {
+        var words = pdf.GetPage(1).GetWords().ToList();
+        var first = words.Single(x => x.Text == "1.");
+        var last = words.Single(x => x.Text == "3.");
+
+        if (first.BoundingBox.Left <= last.BoundingBox.Left)
+            throw new InvalidOperationException(
+                $"The first row item is at x = {first.BoundingBox.Left:F1}, left of the last one at x = {last.BoundingBox.Left:F1}: the row is not mirrored.");
+    }
+}

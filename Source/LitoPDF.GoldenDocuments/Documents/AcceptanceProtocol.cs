@@ -7,7 +7,8 @@ namespace LitoPDF.GoldenDocuments.Documents;
 
 /// <summary>
 /// Client acceptance protocol: parties, a table of delivered items with totals, and signature areas marked with
-/// hyperlink placeholders (a link annotation over an empty box, later turned into a fillable field).
+/// hyperlink placeholders (a link annotation over an empty box, later turned into a fillable field). The link wraps an
+/// <c>Extend()</c>: a hyperlink annotation is as large as its content, and an empty text alone has no area, so no annotation.
 /// Imitates the acceptance protocol of Intercom.
 /// </summary>
 public sealed class AcceptanceProtocol : IDocument
@@ -88,7 +89,7 @@ public sealed class AcceptanceProtocol : IDocument
             });
 
             column.Item().Text("Výhrady odběratele:");
-            column.Item().Height(60).Border(1).BorderColor(Colors.Grey.Lighten1).Hyperlink("placeholder://acp/remarks").Text("");
+            column.Item().Height(60).Border(1).BorderColor(Colors.Grey.Lighten1).Hyperlink("placeholder://acp/remarks").Extend().Text("");
 
             column.Item().PaddingTop(20).Row(row =>
             {
@@ -119,7 +120,7 @@ public sealed class AcceptanceProtocol : IDocument
     private static void Signature(IContainer container, string label, string placeholder) =>
         container.Column(column =>
         {
-            column.Item().Height(50).BorderBottom(1).Hyperlink(placeholder).Text("");
+            column.Item().Height(50).BorderBottom(1).Hyperlink(placeholder).Extend().Text("");
             column.Item().PaddingTop(4).Text(label).FontSize(9);
             column.Item().Text("Jméno, datum, podpis").FontSize(8).FontColor(Colors.Grey.Darken1);
         });
