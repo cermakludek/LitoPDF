@@ -79,15 +79,16 @@ namespace LitoPDF.UnitTests.Pdf
             var json = Dictionary(document, associated[0]);
             var csv = Dictionary(document, associated[1]);
 
-            // the name tree: keys sorted by their bytes (UTF-16BE text strings start with FE FF, after ASCII "z")
+            // the name tree: keys sorted by their text ("P" before "z"), not by the bytes of their encoding (a UTF-16BE key
+            // starts with FE FF), as readers such as qpdf compare them
             var names = (DictionaryToken)catalog.Data["Names"];
             var tree = Dictionary(document, (IndirectReferenceToken)names.Data["EmbeddedFiles"]);
             var entries = ((ArrayToken)tree.Data["Names"]).Data;
             entries.Should().HaveCount(4);
-            TextOf(entries[0]).Should().Be("zz-data.json");
-            ((IndirectReferenceToken)entries[1]).Data.Should().Be(associated[0].Data);
-            TextOf(entries[2]).Should().Be("Příloha č. 1.csv");
-            ((IndirectReferenceToken)entries[3]).Data.Should().Be(associated[1].Data);
+            TextOf(entries[0]).Should().Be("Příloha č. 1.csv");
+            ((IndirectReferenceToken)entries[1]).Data.Should().Be(associated[1].Data);
+            TextOf(entries[2]).Should().Be("zz-data.json");
+            ((IndirectReferenceToken)entries[3]).Data.Should().Be(associated[0].Data);
 
             // the file specification
             Name(csv, "Type").Should().Be("Filespec");
@@ -117,7 +118,7 @@ namespace LitoPDF.UnitTests.Pdf
 
             // what a reader sees
             document.Advanced.TryGetEmbeddedFiles(out var files).Should().BeTrue();
-            files!.Select(x => x.Name).Should().Equal("zz-data.json", "Příloha č. 1.csv");
+            files!.Select(x => x.Name).Should().Equal("Příloha č. 1.csv", "zz-data.json");
             files!.Single(x => x.Name == "Příloha č. 1.csv").Bytes.ToArray().Should().Equal(Csv);
             files!.Single(x => x.Name == "zz-data.json").Bytes.ToArray().Should().Equal(Json);
         }
@@ -498,7 +499,7 @@ namespace LitoPDF.UnitTests.Pdf
 
             using var document = PdfDocument.Open(pdf, new ParsingOptions { UseLenientParsing = false, Password = "user" });
             document.Advanced.TryGetEmbeddedFiles(out var files).Should().BeTrue();
-            files!.Select(x => x.Name).Should().Equal("data.json", "Příloha č. 1.csv");
+            files!.Select(x => x.Name).Should().Equal("Příloha č. 1.csv", "data.json");
             files!.Single(x => x.Name == "data.json").Bytes.ToArray().Should().Equal(Json);
             files!.Single(x => x.Name == "Příloha č. 1.csv").Bytes.ToArray().Should().Equal(Csv);
             Text(FileSpecification(document, 0), "Desc").Should().Be("Rozpis položek – tajné");

@@ -53,7 +53,8 @@ namespace LitoPDF.Pdf
         }
 
         /// <summary>
-        /// Writes every attachment and returns the <c>EmbeddedFiles</c> name tree (one root node, keys sorted by their bytes)
+        /// Writes every attachment and returns the <c>EmbeddedFiles</c> name tree (one root node, keys sorted by the code points of
+        /// the file names, i.e. by their UTF-8 bytes)
         /// and the <c>/AF</c> array of file specification references in the caller's order; null when there are none.
         /// </summary>
         public static (PdfDictionary NameTree, PdfArray AssociatedFiles)? Write(PdfFileWriter writer, IReadOnlyList<DocumentAttachment> attachments,
@@ -63,7 +64,7 @@ namespace LitoPDF.Pdf
                 return null;
 
             var associatedFiles = new PdfArray();
-            var entries = new List<(byte[] Key, PdfReference Specification)>();
+            var entries = new List<(byte[] Key, byte[] Order, PdfReference Specification)>();
 
             foreach (var attachment in attachments)
             {
@@ -97,11 +98,13 @@ namespace LitoPDF.Pdf
 
                 var reference = writer.WriteObject(specification);
                 associatedFiles.Add(reference);
-                entries.Add((fileName.Bytes, reference));
+                // sorted by the text, not by the bytes of its encoding: a UTF-16BE key starts with FE FF and would follow every
+                // ASCII key; readers (qpdf) compare the decoded text, as for any text string key (7.9.6)
+                entries.Add((fileName.Bytes, System.Text.Encoding.UTF8.GetBytes(attachment.FileName), reference));
             }
 
             var names = new PdfArray();
-            foreach (var (key, specification) in entries.OrderBy(x => x.Key, ByteComparer.Instance))
+            foreach (var (key, _, specification) in entries.OrderBy(x => x.Order, ByteComparer.Instance))
             {
                 names.Add(new PdfString(key, hex: key.Length > 0 && key[0] == 0xFE));
                 names.Add(specification);
