@@ -11,6 +11,7 @@ using FossPDF.Infrastructure;
 
 namespace FossPDF.Examples
 {
+    [Explicit("Benchmark: run on demand, not in the regular test run.")]
     public class TextBenchmark
     {
         [Test]

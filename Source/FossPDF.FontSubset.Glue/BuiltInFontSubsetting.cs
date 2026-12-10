@@ -7,19 +7,16 @@ public static class BuiltInFontSubsetting
     public static Action<DocumentSpecificFontManager, IEnumerable<FontToBeSubset>> Callback =>
         (fontManager, subsets) =>
         {
-            var newFonts = new List<byte[]>(subsets.Count());
+            // Each task returns its own subset; the results are collected after all of them finish,
+            // so no shared list is written from several threads at once.
             var tasks = subsets.Select(fontToBeSubset => Task.Run(() =>
             {
-                var subset = fontToBeSubset.Glyphs;
                 var builder = new FontSubsetBuilder();
-                builder.AddGlyphs(subset);
+                builder.AddGlyphs(fontToBeSubset.Glyphs);
                 builder.SetFont(fontToBeSubset.ShaperFont);
-
-                var bytes = builder.Build();
-                newFonts.Add(bytes);
-                return Task.CompletedTask;
-            }));
-            Task.WaitAll(tasks.ToArray());
+                return builder.Build();
+            })).ToArray();
+            var newFonts = Task.WhenAll(tasks).GetAwaiter().GetResult();
 
             fontManager.ClearCacheReadyForSubsets();
 
@@ -28,7 +25,5 @@ public static class BuiltInFontSubsetting
                 using var ms = new MemoryStream(newFont);
                 fontManager.RegisterFont(ms);
             }
-
-            newFonts.Clear();
         };
 }

@@ -1,32 +1,21 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <Authors>MarcinZiabek</Authors>
-        <Company>CodeFlint</Company>
-        <PackageId>FossPDF</PackageId>
-        <Version>2026.5.1</Version>
-        <PackageDescription>FossPDF is an open-source, modern and battle-tested library that can help you with generating PDF documents by offering friendly, discoverable and predictable C# fluent API. Easily generate PDF reports, invoices, exports, etc.</PackageDescription>
+        <IsPackable>true</IsPackable>
+        <PackageId>Intelis.FossPDF</PackageId>
+        <AssemblyName>FossPDF</AssemblyName>
+        <RootNamespace>FossPDF</RootNamespace>
+        <PackageDescription>PDF generation library with a C# fluent API. Intelis fork of FossPDF (MIT), itself a fork of QuestPDF at its last MIT-licensed commit (2022.12).</PackageDescription>
         <PackageReleaseNotes>$([System.IO.File]::ReadAllText("$(MSBuildProjectDirectory)/Resources/ReleaseNotes.txt"))</PackageReleaseNotes>
-        <LangVersion>10</LangVersion>
-        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
         <PackageReadmeFile>PackageReadme.md</PackageReadmeFile>
-        <RepositoryUrl>https://github.com/lol768/FossPDF.NET.git</RepositoryUrl>
-        <RepositoryType>git</RepositoryType>
-        <PublishRepositoryUrl>true</PublishRepositoryUrl>
-        <EmbedUntrackedSources>true</EmbedUntrackedSources>
-        <Copyright>Marcin Ziąbek, QuestPDF and FossPDF contributors</Copyright>
-        <PackageTags>pdf report file export generate generation tool create creation render portable document format quest html library converter open source free standard core</PackageTags>
-        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageTags>pdf report document generation fluent layout</PackageTags>
         <Nullable>enable</Nullable>
-        <TargetFrameworks>netstandard2.1;net10.0</TargetFrameworks>
-        <IncludeSymbols>true</IncludeSymbols>
-        <SymbolPackageFormat>snupkg</SymbolPackageFormat>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
 
     <ItemGroup>
-      <PackageReference Include="SkiaSharp" Version="3.119.4" />
-      <PackageReference Include="SkiaSharp.HarfBuzz" Version="3.119.4" />
-      <PackageReference Include="IDisposableAnalyzers" Version="4.0.8" />
+      <PackageReference Include="SkiaSharp" />
+      <PackageReference Include="SkiaSharp.HarfBuzz" />
+      <PackageReference Include="IDisposableAnalyzers" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers" />
     </ItemGroup>
 
     <ItemGroup>
@@ -34,7 +23,6 @@
         <InternalsVisibleTo Include="FossPDF.ReportSample" />
         <InternalsVisibleTo Include="FossPDF.UnitTests" />
         <InternalsVisibleTo Include="FossPDF.Examples" />
-        <InternalsVisibleTo Include="FossPDF.Previewer" />
     </ItemGroup>
 
     <ItemGroup>
@@ -42,6 +30,7 @@
       <None Remove="ImagePlaceholder.png" />
 
       <None Include="Resources\PackageReadme.md" Pack="true" PackagePath="\" />
+      <None Include="Resources\DefaultFont\OFL.txt" Pack="true" PackagePath="licenses\Lato-OFL.txt" />
 
       <None Remove="Resources\DefaultFont\Lato-Black.ttf" />
       <EmbeddedResource Include="Resources\DefaultFont\Lato-Black.ttf" />

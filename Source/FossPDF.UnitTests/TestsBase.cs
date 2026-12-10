@@ -1,4 +1,4 @@
-﻿using FluentAssertions;
+﻿using AwesomeAssertions;
 using NUnit.Framework;
 
 namespace FossPDF.UnitTests
@@ -9,12 +9,12 @@ namespace FossPDF.UnitTests
         [OneTimeSetUp]
         public void RunBeforeAnyTests()
         {
-            AssertionOptions.AssertEquivalencyUsing(options => options
+            AssertionConfiguration.Current.Equivalency.Modify(options => options
                 .IncludingNestedObjects()
                 .IncludingInternalProperties()
                 .IncludingInternalFields()
                 .AllowingInfiniteRecursion()
-                .RespectingRuntimeTypes()
+                .PreferringRuntimeMemberTypes()
                 .WithTracing()
                 .WithStrictOrdering());
         }

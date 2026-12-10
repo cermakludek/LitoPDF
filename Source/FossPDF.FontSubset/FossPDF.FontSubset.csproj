@@ -1,20 +1,17 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <IsPackable>true</IsPackable>
+        <PackageId>Intelis.FossPDF.FontSubset</PackageId>
+        <PackageDescription>Font subsetting for Intelis.FossPDF on top of the HarfBuzz subsetter.</PackageDescription>
+        <PackageReadmeFile>PackageReadme.md</PackageReadmeFile>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-        <Version>2026.5.1</Version>
-        <PackageReadmeFile>PackageReadme.md</PackageReadmeFile>
-        <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <!-- WE WANT AN EXE -->
-        <OutputType>Exe</OutputType>
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="SkiaSharp.HarfBuzz" Version="3.119.4" />
-        <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="8.3.1.5"/>
+        <PackageReference Include="SkiaSharp.HarfBuzz" />
     </ItemGroup>
 
     <ItemGroup>

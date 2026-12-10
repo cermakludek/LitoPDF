@@ -33,6 +33,7 @@ namespace FossPDF.Examples
     public class LoremPicsumExample
     {
         [Test]
+        [Explicit("Downloads images from picsum.photos; needs network.")]
         public void LoremPicsum()
         {
             RenderingTest

@@ -1,0 +1,35 @@
+<Project>
+  <!-- Shared build settings of every project in Source/ (WI-07348). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
+    <IsPackable>false</IsPackable>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+
+    <!-- Locked restore: packages.lock.json is committed, CI restores with locked mode. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+
+    <!-- NuGet audit over the whole dependency graph, direct and transitive. -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+
+    <!-- Package metadata shared by the packable projects. -->
+    <Authors>Intelis, FossPDF and QuestPDF contributors</Authors>
+    <Company>Intelis</Company>
+    <Copyright>Copyright (c) 2021-2022 QuestPDF (Marcin Ziąbek); FossPDF contributors; Intelis</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/cermakludek/FossPDF.Net</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageProjectUrl>https://github.com/cermakludek/FossPDF.Net</PackageProjectUrl>
+
+    <!-- Version: YYYY.M.patch, overridden by the release pipeline from the tag. -->
+    <VersionPrefix>2026.12.0</VersionPrefix>
+  </PropertyGroup>
+
+  <!-- Reproducible builds on a build server (GitHub Actions or Azure Pipelines). -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true' Or '$(TF_BUILD)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+</Project>

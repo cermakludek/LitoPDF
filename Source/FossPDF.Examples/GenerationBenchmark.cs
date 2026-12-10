@@ -18,6 +18,8 @@ namespace FossPDF.Examples
         public float Size { get; set; }
     }
     
+    [Explicit("Benchmark: run on demand, not in the regular test run.")]
+    
     public class GenerationBenchmark
     {
         public const int TestSize = 4096;

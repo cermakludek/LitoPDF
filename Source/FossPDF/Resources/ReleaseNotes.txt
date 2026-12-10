@@ -1,3 +1,12 @@
+Version 2026.12.0 (Intelis fork):
+
+- Package IDs Intelis.FossPDF, Intelis.FossPDF.FontSubset, Intelis.FossPDF.FontSubset.Glue; target net10.0 only
+- Builds without warnings; PDBs embedded, SourceLink
+- Fix: collecting a document element no longer disposes a shared image still owned by Image
+- Fix: ScaleToFit without a child no longer throws while drawing
+- Fix: font subsetting no longer writes subset fonts into a shared list from several threads
+- Text font handling moved from obsolete SKPaint text properties to SKFont (identical output)
+- Previewer tool removed from this fork
 Version 2026.5.1:
 
 - Update to latest SkiaSharp
