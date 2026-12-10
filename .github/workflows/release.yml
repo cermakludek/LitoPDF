@@ -1,11 +1,13 @@
 name: Release
 
-# Packs the libraries from a version tag and publishes them to the Intelis Azure Artifacts feed (WI-07347).
+# Packs the libraries from a version tag and publishes them to nuget.org (WI-07347).
 # Tag format: vYYYY.M.patch on a commit of main (e.g. v2026.12.0). Tags are signed and pushed by a person.
 #
-# Needs (repository settings, set up once by a maintainer):
-#   variable AZURE_ARTIFACTS_FEED_URL  - NuGet v3 URL of the feed, .../_packaging/<feed>/nuget/v3/index.json
-#   secret   AZURE_ARTIFACTS_PAT       - Azure DevOps PAT with scope Packaging (Read & write) only
+# Publishing uses nuget.org Trusted Publishing: the GitHub OIDC token is exchanged for a short-lived
+# API key, no long-lived key is stored in the repository. Needs (set up once by a maintainer):
+#   nuget.org - a Trusted Publishing policy: owner cermakludek, repository LitoPDF,
+#               workflow file release.yml, environment release
+#   variable NUGET_USER - nuget.org profile name (not the e-mail) of the package owner
 
 on:
   push:
@@ -13,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write   # OIDC token for nuget.org Trusted Publishing
 
 env:
   DOTNET_NOLOGO: 1
@@ -56,10 +59,13 @@ jobs:
           name: packages
           path: packages
 
-      - name: Publish to Azure Artifacts
+      - name: Log in to nuget.org (Trusted Publishing)
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
+      - name: Publish to nuget.org
         env:
-          FEED_URL: ${{ vars.AZURE_ARTIFACTS_FEED_URL }}
-          FEED_PAT: ${{ secrets.AZURE_ARTIFACTS_PAT }}
-        run: |
-          dotnet nuget add source "$FEED_URL" --name intelis --username az --password "$FEED_PAT" --store-password-in-clear-text
-          dotnet nuget push "packages/*.nupkg" --source intelis --api-key az --skip-duplicate
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate

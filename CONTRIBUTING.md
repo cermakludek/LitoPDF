@@ -76,7 +76,8 @@ dotnet test LitoPDF.sln -c Release
 - Version `YYYY.M.patch` (e.g. `2026.12.0`); the patch number restarts in each month.
 - A release is a signed annotated tag `vYYYY.M.patch` on `main`
   (`git tag -s v2026.12.0 -m "LitoPDF 2026.12.0"`), pushed by a maintainer. The
-  `Release` workflow then builds, tests, packs and publishes to the Intelis Azure Artifacts feed.
+  `Release` workflow then builds, tests, packs and publishes to nuget.org (Trusted Publishing,
+  no stored API key).
 - Update `Source/LitoPDF/Resources/ReleaseNotes.txt` in the last commit before the tag.
 
 ## Commit messages
