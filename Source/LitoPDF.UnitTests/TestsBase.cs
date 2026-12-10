@@ -15,7 +15,6 @@ namespace LitoPDF.UnitTests
                 .IncludingInternalFields()
                 .AllowingInfiniteRecursion()
                 .PreferringRuntimeMemberTypes()
-                .WithTracing()
                 .WithStrictOrdering());
         }
     }
