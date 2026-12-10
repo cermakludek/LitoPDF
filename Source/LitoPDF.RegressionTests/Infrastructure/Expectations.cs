@@ -66,6 +66,14 @@ internal sealed record Expectation(
             ["Obrázky a kreslení", "Logo s průhledností na barevném podkladu", "JPEG s orientací EXIF 6 (otočeno o 90° doprava)",
              "Graf nakreslený na plátno (Canvas)"]),
 
+        [GoldenCatalog.IsdocInvoice.Name] = new(Pages: 1, A4,
+            ["Faktura – daňový doklad", "Modrý Kámen software s.r.o.", "Celkem k úhradě", "230 870,65 Kč", "Elektronická faktura ISDOC 6.0.2 (příloha invoice.isdoc)"],
+            Extra: AttachmentIs("invoice.isdoc", new EInvoice(EInvoiceFormat.Isdoc).Xml)),
+
+        [GoldenCatalog.FacturXInvoice.Name] = new(Pages: 1, A4,
+            ["Faktura – daňový doklad", "Zelená Louka a.s.", "Celkem k úhradě", "230 870,65 Kč", "Elektronická faktura Factur-X, profil EN 16931 (příloha factur-x.xml)"],
+            Extra: AttachmentIs("factur-x.xml", new EInvoice(EInvoiceFormat.FacturX).Xml)),
+
         [GoldenCatalog.LongWordNarrowColumn.Name] = new(Pages: 1, A4,
             ["Dlouhé slovo v úzkém sloupci", LongWordNarrowColumn.CzechWord]),
 
@@ -95,6 +103,16 @@ internal sealed record Expectation(
         if (rotated != expected)
             throw new InvalidOperationException($"The rotated watermark text is '{rotated}', expected '{expected}'.");
     }
+
+    /// <summary>The document carries exactly one attachment, with this name and these bytes (the e-invoice XML).</summary>
+    private static Action<PdfDocument> AttachmentIs(string name, byte[] content) => pdf =>
+    {
+        if (!pdf.Advanced.TryGetEmbeddedFiles(out var files) || files.Count != 1)
+            throw new InvalidOperationException($"The document should carry one attachment, '{name}'.");
+
+        if (files[0].Name != name || !files[0].Bytes.SequenceEqual(content))
+            throw new InvalidOperationException($"The attachment is '{files[0].Name}' ({files[0].Bytes.Length} B), expected '{name}' ({content.Length} B).");
+    };
 
     /// <summary>In a right-to-left row the first item ("1. pevná") is on the right of the last one ("3. pevná").</summary>
     private static void RightToLeftRowIsMirrored(PdfDocument pdf)

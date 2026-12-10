@@ -68,6 +68,14 @@ public static class GoldenCatalog
         "pages-1000", "1 000 A5 pages with explicit page breaks and page X of Y",
         GoldenDocumentKind.EdgeCase, () => new ThousandPages(), Heavy: true);
 
+    public static readonly GoldenDocument IsdocInvoice = new(
+        "isdoc-invoice", "ISDOC.PDF tax invoice: PDF/A-3 with the ISDOC 6.0.2 invoice embedded as invoice.isdoc",
+        GoldenDocumentKind.Business, () => new EInvoice(EInvoiceFormat.Isdoc), PdfA3Only: true);
+
+    public static readonly GoldenDocument FacturXInvoice = new(
+        "factur-x-invoice", "Factur-X / ZUGFeRD tax invoice, profile EN 16931: PDF/A-3 with factur-x.xml and the fx: XMP schema",
+        GoldenDocumentKind.Business, () => new EInvoice(EInvoiceFormat.FacturX), PdfA3Only: true);
+
     public static IReadOnlyList<GoldenDocument> All { get; } =
     [
         GridExport5000,
@@ -81,6 +89,8 @@ public static class GoldenCatalog
         Multilingual,
         ReportWithOutline,
         Images,
+        IsdocInvoice,
+        FacturXInvoice,
         LongWordNarrowColumn,
         RightToLeft,
         EmptyTable,

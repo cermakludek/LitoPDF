@@ -89,10 +89,19 @@ pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>       # validate existing PDF files
   `--conformance pdfa3u`), and each level is checked by its own profile, since a file declares exactly one level.
   qpdf and pdfcpu check `pdf/` and `pdf-a/3u`. PDF/UA-1 is reported only until WI-07356 adds `ua1` to the default of
   `-VeraPdfGatingProfiles`. With `-PdfDir` every profile checks that one directory.
+- E-invoices (gating, over the PDF/A-3u export): every PDF with an embedded `factur-x.xml` / `xrechnung.xml` is checked by
+  **Mustang** 2.27.0 (`--action validate --fail-on-warnings`: PDF/A-3, the XML against the Factur-X XSD and the EN 16931 /
+  Factur-X Schematron, the `fx:` XMP metadata), every PDF with an `invoice.isdoc` gets the embedded XML extracted by qpdf
+  and validated against the **ISDOC 6.0.2 XSD** of the official distribution (isdoc.cz). The ISDOC Schematron
+  (`isdoc-6.0.2.sch`, XSLT 2) is not run: no free validator for it is pinned yet. A golden e-invoice without its XML fails.
+- pdfcpu strict mode reports `/AFRelationship` as a PDF 2.0 key, but ISO 19005-3 annex E adds it to PDF 1.7 (a PDF/A-3
+  file must declare `%PDF-1.n`). For that complaint strict mode checks a copy with the key renamed (same length, offsets
+  unchanged), so the rest of the file still gates.
 - Reports go to `artifacts/pdf-validation` (in CI the artifact `pdf-validation`): `results.md` (document ×
   check matrix, also the job summary), `junit.xml`, `verapdf-rules.md` and the raw output of every tool.
-- Tool versions are pinned in the script: Docker images by digest, the qpdf and pdfcpu release binaries
-  by SHA-256 (verified after download, cached in `artifacts/validator-tools`). Update a version together
+- Tool versions are pinned in the script: Docker images by digest (veraPDF, Debian, Eclipse Temurin 21 JRE), the qpdf
+  and pdfcpu release binaries, the Mustang CLI jar (Maven Central) and the ISDOC schema archive by SHA-256 (verified
+  after download, cached in `artifacts/validator-tools`); every validator runs without network. Update a version together
   with its checksum or digest.
 
 ### PDF/A
@@ -113,9 +122,40 @@ supports only PDF/A-2b and refuses the other levels.
   glyph of its cluster) maps to an empty string, so the "u" levels hold and the text is extracted once.
 - `DocumentMetadata.Language` writes `/Lang` and `dc:language`; `DocumentMetadata.XmpProperties` adds own text
   properties, each namespace described by a PDF/A extension schema (veraPDF rejects undescribed properties).
-- Not yet: level "a" and PDF/UA (tagged PDF, WI-07356), embedded files of PDF/A-3 (WI-07357).
+- Not yet: level "a" and PDF/UA (tagged PDF, WI-07356). Embedded files: see Attachments and e-invoices below.
 - The writer's PDF/A tests are in `LitoPDF.UnitTests/Pdf/PdfAConformanceTests.cs` and
   `LitoPDF.RegressionTests/PdfAConformanceTests.cs`; conformance itself is proven by veraPDF over the golden documents.
+
+### Attachments and e-invoices
+
+LitoPDF's own writer embeds files associated with the whole document (WI-07357, `Source/LitoPDF/Pdf/EmbeddedFiles.cs`):
+`DocumentMetadata.Attachments`, or `metadata.Attach(fileName, bytes, mimeType, relationship, description, creationDate,
+modifiedDate)`; `AttachmentRelationship` is `Source`, `Data`, `Alternative`, `Supplement` or `Unspecified`.
+
+- Each file is an embedded file stream (`/Type /EmbeddedFile`, `/Subtype` the media type, Flate as the other streams,
+  `/Params` with `/Size`, the MD5 `/CheckSum`, `/CreationDate` and `/ModDate`) with a file specification (`/F` = `/UF` =
+  the file name, `/EF`, `/Desc`, `/AFRelationship`). The catalog lists them in the `EmbeddedFiles` name tree (keys sorted
+  by bytes, so viewers show them as attachments) and in `/AF` (ISO 19005-3 associated files), in the caller's order.
+- Attachment dates default to the document's dates, never to the clock; the output stays deterministic.
+- Rules (checked before the first page): unique file names; PDF/A-2 refuses attachments (it allows only PDF/A files,
+  which LitoPDF cannot verify); PDF/A-3 and no conformance allow any file; the SkiaSharp writer refuses attachments.
+- **Factur-X / ZUGFeRD 2** (`metadata.AttachFacturX(xml, FacturXProfile.En16931)`, Factur-X 1.0.07 chapter 6): the CII
+  XML as `factur-x.xml` (`xrechnung.xml` for XRECHNUNG), `text/xml`, relationship Data for MINIMUM and BASIC WL and
+  Alternative otherwise (Source and Data allowed for BASIC, EN 16931, EXTENDED); the XMP extension schema
+  `urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#` (prefix `fx`: `DocumentType` INVOICE, `DocumentFileName`,
+  `Version` 1.0, `ConformanceLevel`) through `XmpProperties`. The XML's guideline (BT-24) must match the profile.
+- **ISDOC.PDF** (`metadata.AttachIsdoc(xml)`, ISDOC 6.0.2 section 3.2): the ISDOC document as `invoice.isdoc`,
+  `text/xml`, relationship Alternative (default) or Source; the root element `Invoice` or `CommonDocument` of version 6,
+  UTF-8. `AttachIsdocPublicAdministrationMetadata` adds `metadata-invoice-nsessl.xml` (Supplement); further supplements
+  (`#ef=name` in the ISDOC) are plain attachments with `Supplement`. ISDOC 6.0.2 asks for PDF/A-3**a**; LitoPDF writes 3b/3u
+  until level "a" exists (WI-07356).
+- Both e-invoice profiles require PDF/A-3 (`PdfA3b` or `PdfA3u`). LitoPDF checks that the XML is well-formed and of the
+  right kind, not its schema or business rules: the caller validates the XML where it creates it.
+- Golden documents `isdoc-invoice` and `factur-x-invoice` (`Documents/EInvoice.cs`): one invoice model renders the page
+  and writes both XML forms, so they agree. They exist only as PDF/A-3 (`GoldenDocument.PdfA3Only`: PDF/A-3u unless the
+  export asks for 3b; the PDF/A-2 exports skip them); with the Skia writer (render parity only) they carry no attachment.
+- Tests: `LitoPDF.UnitTests/Pdf/AttachmentTests.cs` (structure read back, rules, profiles, XMP, determinism); the golden
+  e-invoices are validated by veraPDF, Mustang and the ISDOC XSD (PDF validation above).
 
 ### PDF writer
 

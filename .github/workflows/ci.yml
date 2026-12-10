@@ -91,8 +91,9 @@ jobs:
     # scripts/validate-pdfs.ps1 locally: qpdf --check and pdfcpu (relaxed and strict) gate the build, and so does
     # veraPDF for PDF/A-2b, 2u, 3b and 3u (WI-07355: the documents are exported once per PDF/A level, each checked
     # by its own profile); PDF/UA-1 is reported only. The gating switch for veraPDF is the default of
-    # -VeraPdfGatingProfiles in the script (WI-07356 PDF/UA adds 'ua1').
-    # Validator versions are pinned in the script (images by digest, binaries by SHA-256).
+    # -VeraPdfGatingProfiles in the script (WI-07356 PDF/UA adds 'ua1'). E-invoices (WI-07357) gate too: Mustang
+    # validates every PDF with factur-x.xml, the embedded invoice.isdoc is validated against the ISDOC 6.0.2 XSD.
+    # Validator versions are pinned in the script (images by digest, binaries, jar and schemas by SHA-256).
     name: validate-pdf
     runs-on: ubuntu-latest
     timeout-minutes: 30

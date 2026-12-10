@@ -53,6 +53,13 @@ switch (arguments.ToArray())
         Directory.CreateDirectory(directory);
         foreach (var document in Select(names))
         {
+            // a hybrid e-invoice exists only as PDF/A-3; PDF/A-2 cannot carry its XML
+            if (document.PdfA3Only && Fixed.Conformance is PdfConformance.PdfA2b or PdfConformance.PdfA2u)
+            {
+                Console.WriteLine($"{document.Name}\tskipped: PDF/A-3 only, not {Fixed.Conformance}");
+                continue;
+            }
+
             var path = Path.Combine(directory, document.Name + ".pdf");
             document.Create().GeneratePdf(path);
             Console.WriteLine($"{path}\t{new FileInfo(path).Length} B");
