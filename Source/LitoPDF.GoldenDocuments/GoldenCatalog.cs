@@ -20,11 +20,61 @@ public static class GoldenCatalog
         "small", "One page, heading and two paragraphs",
         GoldenDocumentKind.Business, () => new SmallDocument());
 
+    public static readonly GoldenDocument InvoiceRequest = new(
+        "invoice-request", "Invoice request: parties, invoiced lines with two VAT rates, VAT recapitulation",
+        GoldenDocumentKind.Business, () => new InvoiceRequest());
+
+    public static readonly GoldenDocument Timesheet = new(
+        "timesheet", "Monthly timesheet over two pages with a repeated header, project summary and signatures",
+        GoldenDocumentKind.Business, () => new Timesheet());
+
+    public static readonly GoldenDocument PurchaseOrder = new(
+        "purchase-order", "Purchase order: buyer, supplier, delivery address, items, totals with VAT, approval",
+        GoldenDocumentKind.Business, () => new PurchaseOrder());
+
+    public static readonly GoldenDocument LeaveRequest = new(
+        "leave-request", "Leave request draft with a diagonal semi-transparent NÁVRH watermark in the page foreground",
+        GoldenDocumentKind.Business, () => new LeaveRequest());
+
+    public static readonly GoldenDocument TravelOrder = new(
+        "travel-order", "Travel order to Kraków with legs, allowances and a diagonal KOPIE watermark",
+        GoldenDocumentKind.Business, () => new TravelOrder());
+
+    public static readonly GoldenDocument Multilingual = new(
+        "multilingual-cs-pl-sk", "Czech, Polish and Slovak: every letter with a diacritic, pangrams, mixed paragraph",
+        GoldenDocumentKind.Business, () => new MultilingualDocument());
+
+    public static readonly GoldenDocument LongWordNarrowColumn = new(
+        "long-word-narrow-column", "Words, identifiers and URLs longer than their narrow table column or row item",
+        GoldenDocumentKind.EdgeCase, () => new LongWordNarrowColumn());
+
+    public static readonly GoldenDocument RightToLeft = new(
+        "right-to-left", "Right-to-left content direction with Latin text (real RTL scripts need WI-07353)",
+        GoldenDocumentKind.EdgeCase, () => new RightToLeftLayout());
+
+    public static readonly GoldenDocument EmptyTable = new(
+        "empty-table", "Tables with a header (and footer) but no body rows",
+        GoldenDocumentKind.EdgeCase, () => new EmptyTable());
+
+    public static readonly GoldenDocument ThousandPages = new(
+        "pages-1000", "1 000 A5 pages with explicit page breaks and page X of Y",
+        GoldenDocumentKind.EdgeCase, () => new ThousandPages(), Heavy: true);
+
     public static IReadOnlyList<GoldenDocument> All { get; } =
     [
         GridExport5000,
         AcceptanceProtocol,
         Small,
+        InvoiceRequest,
+        Timesheet,
+        PurchaseOrder,
+        LeaveRequest,
+        TravelOrder,
+        Multilingual,
+        LongWordNarrowColumn,
+        RightToLeft,
+        EmptyTable,
+        ThousandPages,
     ];
 
     public static GoldenDocument Get(string name) =>
