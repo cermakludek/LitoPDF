@@ -9,7 +9,8 @@ namespace LitoPDF.Pdf.Objects
 {
     /// <summary>
     /// Writes the file structure of a PDF (ISO 32000-1 section 7.5): header, indirect objects as soon as they are
-    /// finished, the classic cross-reference table and the trailer. Object numbers are handed out in the order the
+    /// finished, the classic cross-reference table and the trailer (or, when objects were packed into object streams, a
+    /// cross-reference stream). Object numbers are handed out in the order the
     /// writer asks for them, so the numbering is stable for the same drawing sequence. The document ID is the first 16
     /// bytes of the SHA-256 of every byte written before the trailer (content and Info dictionary), so the same
     /// document with the same metadata always gets the same ID.
@@ -23,6 +24,20 @@ namespace LitoPDF.Pdf.Objects
 
         // offset of each object by number; -1 for a number reserved but not written yet; index 0 is the free head
         private readonly List<long> _offsets = [0];
+
+        // objects packed into object streams (section 7.5.7): the object stream holding each object (0: a regular object,
+        // whose offset is in _offsets; otherwise _offsets holds its index in that stream)
+        private readonly List<int> _containers = [0];
+        private readonly PdfByteBuffer _packed = new(16 * 1024);
+        private readonly PdfByteBuffer _packedIndex = new(2 * 1024);
+        private readonly List<int> _packedNumbers = [];
+        private bool _usesObjectStreams;
+
+        /// <summary>Objects per object stream: large enough to compress well, small enough to read one quickly.</summary>
+        public const int ObjectsPerStream = 200;
+
+        // an object number given to an object waiting in the open object stream
+        private const long Pending = -2;
 
         private long _position;
         private bool _finished;
@@ -61,6 +76,7 @@ namespace LitoPDF.Pdf.Objects
         public PdfReference Reserve()
         {
             _offsets.Add(-1);
+            _containers.Add(0);
             return new PdfReference(_offsets.Count - 1);
         }
 
@@ -80,6 +96,65 @@ namespace LitoPDF.Pdf.Objects
             value.WriteTo(_buffer);
             _buffer.Append("\nendobj\n");
             Flush();
+        }
+
+        /// <summary>
+        /// Puts an object (not a stream) into an object stream (ISO 32000-1 section 7.5.7) instead of writing it on its own:
+        /// for the many small objects of a structure tree, which then cost a fraction of their size. A file with packed
+        /// objects ends with a cross-reference stream (7.5.8) instead of the table; a file without them is unchanged.
+        /// </summary>
+        public void WritePackedObject(PdfReference reference, PdfObject value)
+        {
+            if (_finished)
+                throw new InvalidOperationException("The PDF is already finished.");
+
+            if (reference.Number >= _offsets.Count || _offsets[reference.Number] != -1)
+                throw new InvalidOperationException($"Object {reference.Number} was not reserved or is written already.");
+
+            _packedIndex.AppendInteger(reference.Number).Space().AppendInteger(_packed.Length).Space();
+            value.WriteTo(_packed);
+            _packed.NewLine();
+
+            _offsets[reference.Number] = Pending;
+            _packedNumbers.Add(reference.Number);
+
+            if (_packedNumbers.Count == ObjectsPerStream)
+                WriteObjectStream();
+        }
+
+        public PdfReference WritePackedObject(PdfObject value)
+        {
+            var reference = Reserve();
+            WritePackedObject(reference, value);
+            return reference;
+        }
+
+        /// <summary>Writes the open object stream: <c>/N</c> pairs of object number and offset, then the objects.</summary>
+        private void WriteObjectStream()
+        {
+            if (_packedNumbers.Count == 0)
+                return;
+
+            var stream = Reserve();
+
+            for (var i = 0; i < _packedNumbers.Count; i++)
+            {
+                _offsets[_packedNumbers[i]] = i;
+                _containers[_packedNumbers[i]] = stream.Number;
+            }
+
+            var first = _packedIndex.Length;
+            _packedIndex.Append(_packed.Span);
+
+            WriteCompressedStream(stream, new PdfDictionary()
+                .SetName("Type", "ObjStm")
+                .Set("N", new PdfInteger(_packedNumbers.Count))
+                .Set("First", new PdfInteger(first)), _packedIndex.Span);
+
+            _packed.Clear();
+            _packedIndex.Clear();
+            _packedNumbers.Clear();
+            _usesObjectStreams = true;
         }
 
         /// <summary>
@@ -114,11 +189,14 @@ namespace LitoPDF.Pdf.Objects
             return reference;
         }
 
-        public void WriteStream(PdfReference reference, PdfDictionary dictionary, ReadOnlySpan<byte> encodedData)
+        public void WriteStream(PdfReference reference, PdfDictionary dictionary, ReadOnlySpan<byte> encodedData) =>
+            WriteStream(reference, dictionary, encodedData, encrypt: true);
+
+        private void WriteStream(PdfReference reference, PdfDictionary dictionary, ReadOnlySpan<byte> encodedData, bool encrypt)
         {
             var written = dictionary;
 
-            if (Encryptor != null)
+            if (Encryptor != null && encrypt)
             {
                 if (Encryptor.EncryptsStream(dictionary))
                     encodedData = Encryptor.Encrypt(encodedData);
@@ -169,7 +247,11 @@ namespace LitoPDF.Pdf.Objects
         /// </summary>
         public void Finish(PdfReference root, PdfReference? info)
         {
-            // the encryption dictionary is the one object written unencrypted (ISO 32000-1 section 7.6.1)
+            // the last open object stream first: it is a stream, so it is encrypted as a whole (section 7.5.7); the objects
+            // in it were written plain
+            WriteObjectStream();
+
+            // the encryption dictionary is written unencrypted and never into an object stream (ISO 32000-1 section 7.6.1)
             PdfReference? encrypt = null;
             if (Encryptor != null)
             {
@@ -178,6 +260,12 @@ namespace LitoPDF.Pdf.Objects
                 Encryptor.Dictionary.WriteTo(_buffer);
                 _buffer.Append("\nendobj\n");
                 Flush();
+            }
+
+            if (_usesObjectStreams)
+            {
+                FinishWithCrossReferenceStream(root, info, encrypt);
+                return;
             }
 
             for (var number = 1; number < _offsets.Count; number++)
@@ -220,6 +308,75 @@ namespace LitoPDF.Pdf.Objects
             trailer.WriteTo(_buffer);
             _buffer.Append("\nstartxref\n").AppendInteger(xrefOffset).Append("\n%%EOF\n");
 
+            _target.Write(_buffer.Span);
+            _position += _buffer.Length;
+            _buffer.Clear();
+            _target.Flush();
+
+            _finished = true;
+        }
+
+        /// <summary>
+        /// Ends a file with object streams: a cross-reference stream (section 7.5.8, table 17 and 18) holding the trailer
+        /// entries, with entries of type 1 (offset) for regular objects and type 2 (object stream, index) for packed ones.
+        /// The offset field is as wide as the largest offset needs, so the output depends only on the content.
+        /// </summary>
+        private void FinishWithCrossReferenceStream(PdfReference root, PdfReference? info, PdfReference? encrypt)
+        {
+            var documentId = _hash.GetHashAndReset().AsSpan(0, 16).ToArray();
+            var xref = Reserve();
+            var xrefOffset = _position;
+            _offsets[xref.Number] = xrefOffset;
+
+            for (var number = 1; number < _offsets.Count; number++)
+            {
+                if (_offsets[number] < 0)
+                    throw new InvalidOperationException($"Object {number} was reserved but never written.");
+            }
+
+            var width = 1;
+            for (var max = Math.Max(xrefOffset, _offsets.Count); max > 0xFF; max >>= 8)
+                width++;
+
+            var entries = new byte[_offsets.Count * (1 + width + 2)];
+            var position = 0;
+
+            for (var number = 0; number < _offsets.Count; number++)
+            {
+                // entry 0: the head of the free list, generation 65535
+                var (type, field2, field3) = number == 0 ? (0, 0L, 0xFFFF)
+                    : _containers[number] == 0 ? (1, _offsets[number], 0)
+                    : (2, (long)_containers[number], (int)_offsets[number]);
+
+                entries[position++] = (byte)type;
+                for (var i = width - 1; i >= 0; i--)
+                    entries[position++] = (byte)(field2 >> (8 * i));
+                entries[position++] = (byte)(field3 >> 8);
+                entries[position++] = (byte)field3;
+            }
+
+            var dictionary = new PdfDictionary()
+                .SetName("Type", "XRef")
+                .Set("Size", new PdfInteger(_offsets.Count))
+                .Set("W", new PdfArray(1, width, 2))
+                .Set("Root", root)
+                .Set("Info", info)
+                .Set("Encrypt", encrypt)
+                .Set("ID", new PdfArray(new PdfString(documentId, hex: true), new PdfString(documentId, hex: true)));
+
+            // the cross-reference stream is never encrypted, nor are its strings (/ID; section 7.5.8.2)
+            _offsets[xref.Number] = -1;
+            if (Compression == PdfCompression.None)
+                WriteStream(xref, dictionary, entries, encrypt: false);
+            else
+            {
+                Compress(entries);
+                dictionary.Set("Filter", new PdfName("FlateDecode"));
+                WriteStream(xref, dictionary, _compressed.GetBuffer().AsSpan(0, (int)_compressed.Length), encrypt: false);
+            }
+
+            _buffer.Clear();
+            _buffer.Append("startxref\n").AppendInteger(xrefOffset).Append("\n%%EOF\n");
             _target.Write(_buffer.Span);
             _position += _buffer.Length;
             _buffer.Clear();

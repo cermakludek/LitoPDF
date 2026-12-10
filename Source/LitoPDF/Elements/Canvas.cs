@@ -1,4 +1,4 @@
-﻿using LitoPDF.Drawing;
+using LitoPDF.Drawing;
 using LitoPDF.Helpers;
 using LitoPDF.Infrastructure;
 using SkiaSharp;
@@ -23,7 +23,15 @@ namespace LitoPDF.Elements
             // LitoPDF's own PDF writer has no Skia canvas: the drawing becomes a raster image (RasterDpi)
             if (Handler != null && Canvas is Pdf.PdfDocumentCanvas pdfCanvas)
             {
+                // tagged PDF: a drawing is a figure; PDF/UA needs its alternative text (AlternativeText) unless it is Decorative
+                var structure = pdfCanvas.Structure;
+                var opened = structure != null && structure.Begin(this, Pdf.Tagging.StructureType.Figure);
+
                 pdfCanvas.DrawRasterized(Handler, availableSpace);
+
+                if (opened)
+                    structure!.End();
+
                 return;
             }
 

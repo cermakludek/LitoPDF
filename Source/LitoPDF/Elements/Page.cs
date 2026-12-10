@@ -60,6 +60,7 @@ namespace LitoPDF.Elements
                             decoration
                                 .Before()
                                 .DebugPointer("Page header")
+                                .Element(new ArtifactElement { Kind = Pdf.Tagging.ArtifactKind.PageHeader })
                                 .Element(Header);
 
                             decoration
@@ -72,6 +73,7 @@ namespace LitoPDF.Elements
                             decoration
                                 .After()
                                 .DebugPointer("Page footer")
+                                .Element(new ArtifactElement { Kind = Pdf.Tagging.ArtifactKind.PageFooter })
                                 .Element(Footer);
                         });
                     

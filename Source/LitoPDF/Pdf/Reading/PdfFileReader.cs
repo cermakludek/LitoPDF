@@ -492,6 +492,10 @@ namespace LitoPDF.Pdf.Reading
 
             var applyDecryption = decrypt && _decryptor != null && number != _encryptNumber;
 
+            // a cross-reference stream is not encrypted at all, its strings (/ID) included (section 7.5.8.2)
+            if (value is PdfDictionary { } xrefCandidate && xrefCandidate["Type"] is PdfName { Value: "XRef" })
+                applyDecryption = false;
+
             if (value is PdfDictionary dictionary)
             {
                 var afterDictionary = lexer.Position;

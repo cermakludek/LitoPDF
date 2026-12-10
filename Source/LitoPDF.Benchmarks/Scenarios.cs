@@ -1,4 +1,6 @@
+using LitoPDF.Drawing;
 using LitoPDF.Fluent;
+using LitoPDF.Infrastructure;
 using LitoPDF.GoldenDocuments;
 
 namespace LitoPDF.Benchmarks;
@@ -27,6 +29,11 @@ public static class Scenarios
 
     public static long Generate(GoldenDocument document) => document.Create().GeneratePdf().LongLength;
 
+    /// <summary>The document as a tagged PDF/A-3a that declares PDF/UA-1 (WI-07356), to measure the cost of tagging.</summary>
+    public static long GenerateTagged(GoldenDocument document) => new Tagged(document.Create()).GeneratePdf().LongLength;
+
+    public const string GridExportTaggedName = "grid-export-5000-pdfua";
+
     /// <summary>Generates <see cref="ParallelDocuments"/> acceptance protocols at once, each on its own task.</summary>
     public static long GenerateParallel()
     {
@@ -41,6 +48,8 @@ public static class Scenarios
     [
         new(GoldenCatalog.GridExport5000.Name, GoldenCatalog.GridExport5000.Description, SingleCore,
             () => Generate(GoldenCatalog.GridExport5000)),
+        new(GridExportTaggedName, GoldenCatalog.GridExport5000.Description + ", tagged PDF/A-3a + PDF/UA-1", SingleCore,
+            () => GenerateTagged(GoldenCatalog.GridExport5000)),
         new(GoldenCatalog.AcceptanceProtocol.Name, GoldenCatalog.AcceptanceProtocol.Description, SingleCore,
             () => Generate(GoldenCatalog.AcceptanceProtocol)),
         new(GoldenCatalog.Small.Name, GoldenCatalog.Small.Description, SingleCore,
@@ -56,4 +65,18 @@ public static class Scenarios
 
     /// <summary>Affinity mask of the first <paramref name="cores"/> logical processors.</summary>
     public static nint AffinityMask(int cores) => (nint)((1L << cores) - 1);
+}
+
+/// <summary>A golden document with PDF/A-3a and PDF/UA-1 instead of its own conformance.</summary>
+internal sealed class Tagged(IDocument inner) : IDocument
+{
+    public DocumentMetadata GetMetadata()
+    {
+        var metadata = inner.GetMetadata();
+        metadata.PdfConformance = PdfConformance.PdfA3a;
+        metadata.Accessibility = PdfAccessibility.PdfUA1;
+        return metadata;
+    }
+
+    public void Compose(IDocumentContainer container) => inner.Compose(container);
 }

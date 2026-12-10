@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using LitoPDF.Drawing.Exceptions;
@@ -48,9 +48,9 @@ namespace LitoPDF.Fluent
     
     public class TableDescriptor
     {
-        private Table HeaderTable { get; } = new();
+        private Table HeaderTable { get; } = new() { Part = TablePart.Header };
         private Table ContentTable { get; } = new();
-        private Table FooterTable { get; } = new();
+        private Table FooterTable { get; } = new() { Part = TablePart.Footer };
 
         public void ColumnsDefinition(Action<TableColumnsDefinitionDescriptor> handler)
         {
@@ -107,7 +107,9 @@ namespace LitoPDF.Fluent
             ConfigureTable(ContentTable);
             ConfigureTable(FooterTable);
             
+            // tagged PDF: one Table element for the whole table, however many pages it spans
             container
+                .Element(new StructureElement { Type = Pdf.Tagging.StructureType.Table })
                 .Decoration(decoration =>
                 {
                     decoration.Before().Element(HeaderTable);
