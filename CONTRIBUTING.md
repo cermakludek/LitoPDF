@@ -70,6 +70,29 @@ dotnet test LitoPDF.sln -c Release
 - Example tests that use Windows fonts (Calibri, Consolas, Segoe UI …) have the category
   `WindowsFonts`; on Linux run `dotnet test LitoPDF.sln --filter "TestCategory!=WindowsFonts"`.
 
+## PDF validation
+
+The golden documents (`Source/LitoPDF.GoldenDocuments`) are checked by external validators in the CI
+job `validate-pdf`. Run the same checks locally (PowerShell 7 and Docker, on Windows, Linux or macOS):
+
+```shell
+pwsh scripts/validate-pdfs.ps1                     # export all golden documents and validate them
+pwsh scripts/validate-pdfs.ps1 -Document small     # only the named documents
+pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>       # validate existing PDF files instead
+```
+
+- `qpdf --check` (structure) and `pdfcpu validate` in relaxed mode gate the build.
+- `pdfcpu validate` in strict mode is reported only: SkiaSharp writes a `%PDF-1.4` header but uses the
+  PDF 1.5 key `/Tabs`, the only strict finding (`-PdfcpuStrictGating` makes it gating).
+- veraPDF checks PDF/A-2b, 2u, 3b, 3u and PDF/UA-1 (the "u" profiles and PDF/UA include ToUnicode
+  coverage). Reported only while LitoPDF does not produce PDF/A or PDF/UA; the switch is the default of
+  `-VeraPdfGatingProfiles` in the script (PDF/A work adds `2b`, `2u`, `3b`, `3u`, PDF/UA work adds `ua1`).
+- Reports go to `artifacts/pdf-validation` (in CI the artifact `pdf-validation`): `results.md` (document ×
+  check matrix, also the job summary), `junit.xml`, `verapdf-rules.md` and the raw output of every tool.
+- Tool versions are pinned in the script: Docker images by digest, the qpdf and pdfcpu release binaries
+  by SHA-256 (verified after download, cached in `artifacts/validator-tools`). Update a version together
+  with its checksum or digest.
+
 ## Releases
 
 - Packages: `LitoPDF`, `LitoPDF.FontSubset`, `LitoPDF.FontSubset.Glue`; namespaces and assemblies have the same names.

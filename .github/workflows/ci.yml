@@ -84,3 +84,41 @@ jobs:
           name: test-results-${{ matrix.os }}
           path: TestResults
           if-no-files-found: ignore
+
+  validate-pdf:
+    # Exports the golden documents and checks them with external validators (WI-07351), the same way as
+    # scripts/validate-pdfs.ps1 locally: qpdf --check and pdfcpu (relaxed) gate the build; pdfcpu strict and
+    # veraPDF (PDF/A-2b, 2u, 3b, 3u, PDF/UA-1) are reported only. The gating switch for veraPDF is the
+    # default of -VeraPdfGatingProfiles in the script (WI-07355 PDF/A, WI-07356 PDF/UA flip it).
+    # Validator versions are pinned in the script (images by digest, binaries by SHA-256).
+    name: validate-pdf
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: Source/global.json
+
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Source/**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Validate golden documents
+        shell: pwsh
+        run: ./scripts/validate-pdfs.ps1
+
+      - name: Upload validation reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: pdf-validation
+          path: artifacts/pdf-validation
+          include-hidden-files: false
+          if-no-files-found: warn
