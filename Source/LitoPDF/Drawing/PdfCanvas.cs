@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using LitoPDF.Drawing.Exceptions;
 using LitoPDF.Helpers;
@@ -8,10 +8,32 @@ namespace LitoPDF.Drawing
 {
     internal class PdfCanvas : SkiaDocumentCanvasBase
     {
+        private readonly Stream _target;
+        private readonly Func<byte[]> _readBuffer;
+        private readonly DocumentMetadata _metadata;
+
         public PdfCanvas(Stream stream, DocumentMetadata documentMetadata)
-            : base(CreatePdf(stream, documentMetadata))
+            : this(stream, new MemoryStream(), documentMetadata)
         {
 
+        }
+
+        // The PDF is first written to a buffer, so the dates of the Info dictionary can be corrected
+        // before the bytes reach the caller's stream (see PdfDate).
+        private PdfCanvas(Stream target, MemoryStream buffer, DocumentMetadata documentMetadata)
+            : base(CreatePdf(buffer, documentMetadata))
+        {
+            _target = target;
+            _readBuffer = buffer.ToArray;
+            _metadata = documentMetadata;
+        }
+
+        public override void EndDocument()
+        {
+            base.EndDocument();
+
+            var pdf = PdfDate.PatchInfoDates(_readBuffer(), _metadata.CreationDate, _metadata.ModifiedDate);
+            _target.Write(pdf, 0, pdf.Length);
         }
 
         private static SKDocument CreatePdf(Stream stream, DocumentMetadata documentMetadata)
@@ -37,8 +59,9 @@ namespace LitoPDF.Drawing
                 Creator = metadata.Creator,
                 Producer = metadata.Producer,
 
-                Creation = metadata.CreationDate,
-                Modified = metadata.ModifiedDate,
+                // Only the wall-clock fields matter here; the offset Skia appends is corrected in PdfDate.
+                Creation = PdfDate.ToDateTimeOffset(metadata.CreationDate).UtcDateTime,
+                Modified = PdfDate.ToDateTimeOffset(metadata.ModifiedDate).UtcDateTime,
 
                 RasterDpi = metadata.RasterDpi,
                 EncodingQuality = metadata.ImageQuality,

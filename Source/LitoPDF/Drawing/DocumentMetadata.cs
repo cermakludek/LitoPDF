@@ -16,8 +16,16 @@ namespace LitoPDF.Drawing
         public string? Creator { get; set; }
         public string? Producer { get; set; }
 
-        public DateTime CreationDate { get; set; } = DateTime.Now;
-        public DateTime ModifiedDate { get; set; } = DateTime.Now;
+        /// <summary>
+        /// Creation date written to the PDF. A Utc or Unspecified value is taken as UTC, a Local value
+        /// is converted with the offset of the process time zone. The default is the moment the
+        /// metadata object is created, in UTC; set it explicitly (together with <see cref="ModifiedDate"/>)
+        /// for a byte-identical output of the same document.
+        /// </summary>
+        public DateTime CreationDate { get; set; } = DateTime.UtcNow;
+
+        /// <summary>Modification date written to the PDF; same rules as <see cref="CreationDate"/>.</summary>
+        public DateTime ModifiedDate { get; set; } = DateTime.UtcNow;
 
         [Obsolete("This API has been moved since version 2022.9. Please use the LitoPDF.Settings.DocumentLayoutExceptionThreshold static property.")]
         public int DocumentLayoutExceptionThreshold
