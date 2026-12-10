@@ -32,14 +32,14 @@ namespace LitoPDF
         
         /// <summary>
         /// This flag enables checking the font glyph availability.
-        /// If your text contains glyphs that are not present in the specified font,
-        /// 1) when this flag is enabled: the DocumentDrawingException is thrown. OR 
-        /// 2) when this flag is disabled: placeholder characters are visible in the produced PDF file. 
-        /// Enabling this flag may slightly decrease document generation performance.
-        /// However, it provides hints that used fonts are not sufficient to produce correct results.
+        /// If your text contains a character that neither the specified font nor any of its fallback fonts
+        /// (see <c>TextStyle.Fallback</c>) contains,
+        /// 1) when this flag is enabled: the DocumentDrawingException is thrown, naming the character and the fonts that contain it. OR
+        /// 2) when this flag is disabled: a placeholder box ("tofu") is drawn in the produced PDF file without any warning.
+        /// Characters that never draw a glyph (zero width and other default ignorable format characters) are not checked.
         /// </summary>
-        /// <remarks>By default, this flag is enabled only when the debugger IS attached.</remarks>
-        public static bool CheckIfAllTextGlyphsAreAvailable { get; set; } = System.Diagnostics.Debugger.IsAttached;
+        /// <remarks>By default, this flag is enabled, whether a debugger is attached or not.</remarks>
+        public static bool CheckIfAllTextGlyphsAreAvailable { get; set; } = true;
 
         static Settings()
         {

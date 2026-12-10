@@ -38,6 +38,11 @@ namespace LitoPDF.Elements.Text
             for (var i = 0; i < text.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1)
             {
                 var codepoint = char.ConvertToUtf32(text, i);
+
+                // a character that never draws a glyph stays in the current run, whatever font it is in
+                if (IsInvisible(codepoint))
+                    continue;
+
                 var newFallbackOption = MatchFallbackOption(fallbackOptions, codepoint, fontManager);
 
                 if (newFallbackOption == spanFallbackOption)
@@ -109,7 +114,7 @@ namespace LitoPDF.Elements.Text
                     $"1) Use one of the listed fonts as the primary font in your document. " +
                     $"2) Configure the fallback TextStyle using the 'TextStyle.Fallback' method with one of the listed fonts. " +
                     $"You can disable this check by setting the 'Settings.CheckIfAllTextGlyphsAreAvailable' option to 'false'. " +
-                    $"However, this may result with text glyphs being incorrectly rendered without any warning.");
+                    $"However, the character is then drawn as a placeholder box without any warning.");
             }
 
             static IEnumerable<string> FindFontsContainingGlyph(int codepoint)
@@ -122,6 +127,28 @@ namespace LitoPDF.Elements.Text
                     .Where(x => x.ContainsGlyph(codepoint))
                     .Select(x => x.FamilyName);
             }
+        }
+
+        /// <summary>
+        /// Characters that never draw a glyph: the Unicode default ignorable code points (format controls such as
+        /// the zero width space and joiners, the soft hyphen, variation selectors). HarfBuzz draws them as nothing,
+        /// so a font does not need to contain them. Control characters (e.g. a tab) are not among them:
+        /// a font without them draws a placeholder box.
+        /// </summary>
+        internal static bool IsInvisible(int codepoint)
+        {
+            return codepoint is 0x00AD or 0x034F or 0x061C or 0x115F or 0x1160 or 0x3164 or 0xFFA0
+                or (>= 0x17B4 and <= 0x17B5)
+                or (>= 0x180B and <= 0x180F)
+                or (>= 0x200B and <= 0x200F)
+                or (>= 0x202A and <= 0x202E)
+                or (>= 0x2060 and <= 0x206F)
+                or (>= 0xFE00 and <= 0xFE0F)
+                or 0xFEFF
+                or (>= 0xFFF0 and <= 0xFFF8)
+                or (>= 0x1BCA0 and <= 0x1BCA3)
+                or (>= 0x1D173 and <= 0x1D17A)
+                or (>= 0xE0000 and <= 0xE0FFF);
         }
 
         public static IEnumerable<ITextBlockItem> ApplyFontFallback(this ICollection<ITextBlockItem> textBlockItems,

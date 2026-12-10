@@ -50,7 +50,9 @@ namespace LitoPDF.Drawing
         {
             for (var i = 0; i < text.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1)
             {
-                if (!ContainsGlyph(font, char.ConvertToUtf32(text, i)))
+                var codepoint = char.ConvertToUtf32(text, i);
+
+                if (!Elements.Text.FontFallback.IsInvisible(codepoint) && !ContainsGlyph(font, codepoint))
                     return false;
             }
 
