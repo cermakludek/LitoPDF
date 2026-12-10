@@ -62,6 +62,9 @@ internal sealed record Expectation(
         [GoldenCatalog.ReportWithOutline.Name] = new(Pages: 6, A4,
             ["1 Úvod", "2.1.1 Mzdové náklady", "Riziko: závislost na klíčových lidech", "Příloha A – Seznam projektů"],
             Extra: OutlineIs(ReportWithOutline.Outline)),
+        [GoldenCatalog.Images.Name] = new(Pages: 2, A4,
+            ["Obrázky a kreslení", "Logo s průhledností na barevném podkladu", "JPEG s orientací EXIF 6 (otočeno o 90° doprava)",
+             "Graf nakreslený na plátno (Canvas)"]),
 
         [GoldenCatalog.LongWordNarrowColumn.Name] = new(Pages: 1, A4,
             ["Dlouhé slovo v úzkém sloupci", LongWordNarrowColumn.CzechWord]),
