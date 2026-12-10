@@ -50,6 +50,36 @@ namespace LitoPDF.Drawing
         public IList<XmpProperty> XmpProperties { get; set; } = new List<XmpProperty>();
 
         /// <summary>
+        /// Files embedded in the PDF and associated with the whole document (LitoPDF's own writer), e.g. the XML of an
+        /// e-invoice (<see cref="EInvoiceExtensions"/>). File names must be unique. Needs no conformance or PDF/A-3;
+        /// PDF/A-2 refuses attachments, and so does the SkiaSharp writer.
+        /// </summary>
+        public IList<DocumentAttachment> Attachments { get; set; } = new List<DocumentAttachment>();
+
+        /// <summary>Adds an attachment (<see cref="Attachments"/>) and returns this metadata.</summary>
+        /// <param name="fileName">The file name, e.g. <c>data.csv</c>; no path.</param>
+        /// <param name="content">The bytes of the file.</param>
+        /// <param name="mimeType">The media type, e.g. <c>text/csv</c>.</param>
+        /// <param name="relationship">How the file relates to the document.</param>
+        /// <param name="description">A description shown by viewers.</param>
+        /// <param name="creationDate">When the file was created; default the creation date of the document.</param>
+        /// <param name="modifiedDate">When the file was modified; default the modification date of the document.</param>
+        public DocumentMetadata Attach(string fileName, byte[] content, string mimeType,
+            AttachmentRelationship relationship = AttachmentRelationship.Unspecified, string? description = null,
+            DateTime? creationDate = null, DateTime? modifiedDate = null)
+        {
+            Attachments.Add(new DocumentAttachment(fileName, content, mimeType)
+            {
+                Relationship = relationship,
+                Description = description,
+                CreationDate = creationDate,
+                ModifiedDate = modifiedDate,
+            });
+
+            return this;
+        }
+
+        /// <summary>
         /// Stream compression of LitoPDF's own writer. Default <see cref="PdfCompression.Optimal"/>;
         /// <see cref="PdfCompression.None"/> writes readable content streams for debugging. Ignored by the SkiaSharp writer.
         /// </summary>

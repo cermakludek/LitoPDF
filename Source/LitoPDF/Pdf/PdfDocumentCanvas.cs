@@ -71,6 +71,9 @@ namespace LitoPDF.Pdf
 
             // a conflict among the caller's XMP properties fails before the first page, not after the last
             XmpPacket.GroupSchemas([.. metadata.XmpProperties ?? []]);
+
+            // attachments (WI-07357): unique names, no PDF/A-2, PDF/A-3 for the e-invoice profiles
+            EmbeddedFiles.Validate([.. metadata.Attachments ?? []], _conformance);
         }
 
         private PdfFileWriter Writer => _writer ?? throw new InvalidOperationException("The document has not begun.");
@@ -193,8 +196,19 @@ namespace LitoPDF.Pdf
             var info = InfoValues();
             AddConformanceEntries(catalog, info);
 
+            var names = new PdfDictionary();
             if (_destinations.Count > 0)
-                catalog.Set("Names", new PdfDictionary().Set("Dests", writer.WriteObject(BuildDestinationNameTree())));
+                names.Set("Dests", writer.WriteObject(BuildDestinationNameTree()));
+
+            // embedded files of the whole document (WI-07357): the name tree for viewers, /AF for PDF/A-3
+            if (EmbeddedFiles.Write(writer, [.. _metadata.Attachments ?? []], info.CreationDate, info.ModifiedDate) is var (embeddedFiles, associatedFiles))
+            {
+                names.Set("EmbeddedFiles", writer.WriteObject(embeddedFiles));
+                catalog.Set("AF", associatedFiles);
+            }
+
+            if (names.Count > 0)
+                catalog.Set("Names", names);
 
             // document outline (WI-07355): the navigation pane opens with the bookmarks, the reason a document has them
             if (!_outline.IsEmpty)

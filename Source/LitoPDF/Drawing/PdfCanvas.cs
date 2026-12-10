@@ -50,6 +50,10 @@ namespace LitoPDF.Drawing
 
         private static SKDocumentPdfMetadata MapMetadata(DocumentMetadata metadata)
         {
+            // an attachment left out silently would lose e.g. the structured data of an e-invoice
+            if (metadata.Attachments is { Count: > 0 })
+                throw new NotSupportedException("The SkiaSharp PDF writer cannot embed attachments. Use Settings.PdfWriter = PdfWriter.LitoPdf.");
+
             return new SKDocumentPdfMetadata
             {
                 Title = metadata.Title,
