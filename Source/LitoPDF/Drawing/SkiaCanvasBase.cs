@@ -32,9 +32,10 @@ namespace LitoPDF.Drawing
             PageCanvas.DrawRect(vector.X, vector.Y, size.Width, size.Height, paint);
         }
 
-        public void DrawText(SKTextBlob skTextBlob, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
+        public void DrawText(GlyphRun glyphRun, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
         {
-            PageCanvas.DrawText(skTextBlob, position.X, position.Y, fontManager.ToPaint(style));
+            using var textBlob = glyphRun.ToSkTextBlob();
+            PageCanvas.DrawText(textBlob, position.X, position.Y, fontManager.ToPaint(style));
         }
 
         public void DrawImage(SKImage image, Position vector, Size size)

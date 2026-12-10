@@ -41,7 +41,7 @@ namespace LitoPDF.Drawing
 
         }
 
-        public void DrawText(SKTextBlob skTextBlob, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
+        public void DrawText(GlyphRun glyphRun, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
         {
 
         }

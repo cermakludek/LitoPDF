@@ -234,16 +234,13 @@ namespace LitoPDF.Elements.Text.Items
             if (request.Canvas is FreeCanvas)
                 return;
 
-            var textDrawingCommand = TextShapingResult.PositionText(request.StartIndex, request.EndIndex, Style);
+            var glyphRun = TextShapingResult.PositionText(request.StartIndex, request.EndIndex, Style);
 
             if (Style.BackgroundColor is { } backgroundColor && backgroundColor != Colors.Transparent)
                 request.Canvas.DrawRectangle(new Position(0, request.TotalAscent), new Size(request.TextSize.Width, request.TextSize.Height), backgroundColor);
 
-            if (textDrawingCommand.HasValue)
-            {
-                request.Canvas.DrawText(textDrawingCommand.Value.SkTextBlob, new Position(0, glyphOffsetY), Style, request.PageContext.FontManager);
-                textDrawingCommand.Value.SkTextBlob.Dispose();
-            }
+            if (glyphRun != null)
+                request.Canvas.DrawText(glyphRun, new Position(0, glyphOffsetY), Style, request.PageContext.FontManager);
 
             // draw underline
             if (Style.HasUnderline ?? false)

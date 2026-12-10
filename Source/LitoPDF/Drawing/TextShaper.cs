@@ -121,6 +121,7 @@ namespace LitoPDF.Drawing
                 glyphs[i] = new ShapedGlyph
                 {
                     Codepoint = (ushort)glyphId,
+                    Cluster = glyphInfos[i].Cluster,
                     Position = new SKPoint(xOffset + glyphPositions[i].XOffset * scaleX,
                         yOffset - glyphPositions[i].YOffset * scaleY),
                     Width = glyphPositions[i].XAdvance * scaleX,
@@ -145,19 +146,23 @@ namespace LitoPDF.Drawing
                 }
             }
 
-            return new TextShapingResult(buffer.Direction, glyphs, scaleX, scaleY, _fontManager);
+            return new TextShapingResult(buffer.Direction, glyphs, scaleX, scaleY, _fontManager, text);
         }
 
         void PopulateBufferWithText(Buffer buffer, string text)
         {
-            // the former text paint never changed its default UTF-8 encoding
-            buffer.AddUtf8(text);
+            // UTF-16, so the cluster of every glyph is an index into the .NET string (needed for ToUnicode, WI-07352);
+            // the encoding does not change the shaping result
+            buffer.AddUtf16(text);
         }
     }
 
     public struct ShapedGlyph
     {
         public ushort Codepoint;
+
+        /// <summary>UTF-16 index of the first character of the cluster this glyph belongs to.</summary>
+        public uint Cluster;
         public SKPoint Position;
         public float Width;
 
@@ -167,11 +172,6 @@ namespace LitoPDF.Drawing
         public float SpacingBefore;
         public float? RBearing { get; set; }
         public float? LBearing { get; set; }
-    }
-
-    public struct DrawTextCommand
-    {
-        public SKTextBlob SkTextBlob;
     }
 
     public class TextShapingResult : IEnumerable<ShapedGlyph>
@@ -190,13 +190,51 @@ namespace LitoPDF.Drawing
                 ? Glyphs[index]
                 : Glyphs[Glyphs.Length - 1 - index];
 
-        public TextShapingResult(Direction direction, ShapedGlyph[] glyphs, float scaleX, float scaleY, DocumentSpecificFontManager fontManager)
+        /// <summary>The text that was shaped; glyph clusters are UTF-16 indexes into it.</summary>
+        private string Text { get; }
+
+        // per glyph (buffer order): UTF-16 end of its cluster; computed on the first PositionText call
+        private int[]? _clusterEnds;
+
+        public TextShapingResult(Direction direction, ShapedGlyph[] glyphs, float scaleX, float scaleY, DocumentSpecificFontManager fontManager, string text)
         {
             Direction = direction;
             Glyphs = glyphs;
             ScaleX = scaleX;
             ScaleY = scaleY;
             FontManager = fontManager;
+            Text = text;
+        }
+
+        /// <summary>
+        /// A cluster ends where the next higher cluster starts (or at the end of the text),
+        /// whatever the visual order of the glyphs is.
+        /// </summary>
+        private int[] ClusterEnds()
+        {
+            if (_clusterEnds != null)
+                return _clusterEnds;
+
+            var starts = new uint[Glyphs.Length];
+            for (var i = 0; i < Glyphs.Length; i++)
+                starts[i] = Glyphs[i].Cluster;
+
+            Array.Sort(starts);
+
+            var ends = new int[Glyphs.Length];
+            for (var i = 0; i < Glyphs.Length; i++)
+            {
+                var cluster = Glyphs[i].Cluster;
+
+                // first start greater than this cluster
+                var index = Array.BinarySearch(starts, cluster + 1);
+                if (index < 0)
+                    index = ~index;
+
+                ends[i] = index < starts.Length ? (int)starts[index] : Text.Length;
+            }
+
+            return _clusterEnds = ends;
         }
 
         public int BreakText(int startIndex, float maxWidth, bool removeExtents)
@@ -300,7 +338,7 @@ namespace LitoPDF.Drawing
                 : this[previousIndex].SpacingBefore;
         }
 
-        public DrawTextCommand? PositionText(int startIndex, int endIndex, TextStyle textStyle)
+        internal GlyphRun? PositionText(int startIndex, int endIndex, TextStyle textStyle)
         {
             if (Glyphs.Length == 0)
                 return null;
@@ -314,39 +352,31 @@ namespace LitoPDF.Drawing
             for (var i = startIndex; i <= endIndex; i++)
                 minX = Math.Min(minX, this[i].Position.X);
 
-
-            using var skTextBlobBuilder = new SKTextBlobBuilder();
-
-            var positionedRunBuffer =
-                skTextBlobBuilder.AllocatePositionedRun(FontManager.ToFont(textStyle), endIndex - startIndex + 1);
-            var glyphSpan = positionedRunBuffer.Glyphs;
-            var positionSpan = positionedRunBuffer.Positions;
+            var count = endIndex - startIndex + 1;
+            var glyphIds = new ushort[count];
+            var positions = new SKPoint[count];
+            var characterStarts = new int[count];
+            var characterLengths = new int[count];
+            var clusterEnds = ClusterEnds();
+            uint? previousCluster = null;
 
             for (var sourceIndex = startIndex; sourceIndex <= endIndex; sourceIndex++)
             {
                 var runIndex = sourceIndex - startIndex;
+                var bufferIndex = Direction == Direction.LeftToRight ? sourceIndex : Glyphs.Length - 1 - sourceIndex;
 
-                var glyph = this[sourceIndex];
-                glyphSpan[runIndex] = glyph.Codepoint;
-                positionSpan[runIndex] = new SKPoint(glyph.Position.X - minX, glyph.Position.Y);
+                var glyph = Glyphs[bufferIndex];
+                glyphIds[runIndex] = glyph.Codepoint;
+                positions[runIndex] = new SKPoint(glyph.Position.X - minX, glyph.Position.Y);
+
+                // the characters of a cluster go to its first glyph in this run, the further glyphs get none
+                var clusterStart = (int)glyph.Cluster;
+                characterStarts[runIndex] = clusterStart;
+                characterLengths[runIndex] = previousCluster == glyph.Cluster ? 0 : clusterEnds[bufferIndex] - clusterStart;
+                previousCluster = glyph.Cluster;
             }
 
-            var firstVisualCharacterIndex = Direction == Direction.LeftToRight
-                ? startIndex
-                : endIndex;
-
-            var lastVisualCharacterIndex = Direction == Direction.LeftToRight
-                ? endIndex
-                : startIndex;
-
-            var cmd = new DrawTextCommand
-            {
-                // the builder holds one non-empty run, so it always builds a blob
-                SkTextBlob = skTextBlobBuilder.Build() ?? throw new InvalidOperationException("Cannot build the text blob."),
-            };
-
-
-            return cmd;
+            return new GlyphRun(FontManager.ToFont(textStyle), glyphIds, positions, Text, characterStarts, characterLengths);
         }
 
         IEnumerator<ShapedGlyph> IEnumerable<ShapedGlyph>.GetEnumerator()
