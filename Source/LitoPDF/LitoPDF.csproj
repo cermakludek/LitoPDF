@@ -34,6 +34,9 @@
       <!-- Lato 2.015 (latofonts.com, OFL 1.1): full Latin incl. Czech, 18 styles -->
       <EmbeddedResource Include="Resources\DefaultFont\*.ttf" />
       <None Remove="ImagePlaceholder.png" />
+      <!-- sRGB ICC profile of the output intent (Compact ICC Profiles by Clinton Ingram, CC0 1.0) -->
+      <EmbeddedResource Include="Resources\ColorProfiles\sRGB-v2-magic.icc" LogicalName="LitoPDF.Resources.ColorProfiles.sRGB-v2-magic.icc" />
+      <None Include="Resources\ColorProfiles\CC0-1.0.txt" Pack="true" PackagePath="licenses\sRGB-profile-CC0-1.0.txt" />
 
       <None Include="Resources\PackageReadme.md" Pack="true" PackagePath="\" />
       <None Include="Resources\DefaultFont\OFL.txt" Pack="true" PackagePath="licenses\Lato-OFL.txt" />

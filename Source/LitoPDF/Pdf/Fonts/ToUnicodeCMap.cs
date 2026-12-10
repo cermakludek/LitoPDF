@@ -11,6 +11,12 @@ namespace LitoPDF.Pdf.Fonts
     /// Targets are UTF-16BE, with surrogate pairs and several characters for a glyph of a cluster or a ligature.
     /// Output is deterministic: entries in ascending code order, at most 100 entries per block.
     /// </summary>
+    /// <remarks>
+    /// A glyph that stands for no characters of its own (a further glyph of a cluster, e.g. a combining mark drawn as a
+    /// separate glyph, whose characters the first glyph of the cluster carries) maps to an empty string (<c>&lt;&gt;</c>):
+    /// text extraction gives the cluster's text exactly once, and every used code still has a Unicode mapping, as
+    /// PDF/A-2u/3u require (ISO 19005-2 section 6.2.11.7.2; veraPDF accepts the empty destination).
+    /// </remarks>
     internal static class ToUnicodeCMap
     {
         private const int MaxEntriesPerBlock = 100;
@@ -21,7 +27,6 @@ namespace LitoPDF.Pdf.Fonts
         public static byte[] Build(IReadOnlyDictionary<ushort, string> glyphText)
         {
             var entries = glyphText
-                .Where(x => !string.IsNullOrEmpty(x.Value))
                 .OrderBy(x => x.Key)
                 .Select(x => (Code: x.Key, Target: ToUtf16(x.Value)))
                 .ToList();
@@ -86,7 +91,8 @@ namespace LitoPDF.Pdf.Fonts
                 && next.Target[0] == previous.Target[0] + 1 && (next.Target[0] >> 8) == (previous.Target[0] >> 8);
         }
 
-        // UTF-16 code units of the text; an unpaired surrogate becomes U+FFFD, the length is capped without splitting a pair
+        // UTF-16 code units of the text; an unpaired surrogate becomes U+FFFD, U+0000, U+FEFF and U+FFFE are left out,
+        // the length is capped without splitting a pair
         private static char[] ToUtf16(string text)
         {
             var result = new List<char>(Math.Min(text.Length, MaxTargetLength));
@@ -103,6 +109,10 @@ namespace LitoPDF.Pdf.Fonts
                     result.Add(text[++i]);
                     continue;
                 }
+
+                // U+0000 and the byte order marks U+FEFF and U+FFFE are no text; PDF/A-u forbids them (ISO 19005-2 6.2.11.7.2)
+                if (c is '\0' or '\uFEFF' or '\uFFFE')
+                    continue;
 
                 if (result.Count + 1 > MaxTargetLength)
                     break;

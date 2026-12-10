@@ -51,7 +51,7 @@ Fluent API → elements → layout (unchanged)
 - **Images**: an image whose encoded data is JPEG is embedded unchanged (`DCTDecode`); every other image is decoded by
   Skia and written as 8-bit RGB (or Gray) with `FlateDecode`, its alpha as an `SMask`. Identical images are embedded
   once (content hash).
-- **Colour**: DeviceRGB now; B2 adds the sRGB OutputIntent (PDF/A).
+- **Colour**: DeviceRGB (and DeviceGray) with the sRGB output intent, which B2 (WI-07355) writes into every document together with the XMP metadata; PDF/A levels add their identification (see CONTRIBUTING.md, PDF/A).
 - **Determinism**: no clock, no random, no hash-ordered output. Object numbers follow drawing order; dictionaries are
   written in a fixed key order; the document ID is derived from the content and the metadata.
 - **Streaming**: finished pages are written to the output stream as they complete; fonts and images whose content is

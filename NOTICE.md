@@ -18,6 +18,7 @@ section *Clean-room rule*.
 | Skia (Google), native part of SkiaSharp | drawing engine | BSD 3-Clause |
 | HarfBuzzSharp and SkiaSharp.HarfBuzz | text shaping, font subsetting | MIT |
 | HarfBuzz, native part of HarfBuzzSharp | text shaping, font subsetting | MIT ("Old MIT") |
+| sRGB ICC profile `sRGB-v2-magic.icc` (Compact ICC Profiles by Clinton Ingram, github.com/saucecontrol/Compact-ICC-Profiles), unmodified | destination profile of the sRGB output intent of every PDF (PDF/A), embedded in `LitoPDF.dll` (`Source/LitoPDF/Resources/ColorProfiles`) | CC0 1.0 Universal, public domain dedication (`Source/LitoPDF/Resources/ColorProfiles/CC0-1.0.txt`) |
 
 Test and sample projects (not shipped) also use NUnit (MIT), AwesomeAssertions (MIT),
 BenchmarkDotNet (MIT), Microcharts (MIT), Svg.Skia (MIT), the Libre Barcode 39 font (OFL 1.1) and the

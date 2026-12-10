@@ -2,6 +2,7 @@ Version 2026.12.1:
 
 - PDF is written by LitoPDF's own managed writer (docs/adr/0001-own-pdf-writer.md): PDF 1.7, fonts always subset (Type0/CIDFont, Identity-H, ToUnicode for every glyph), JPEG embedded unchanged, other images Flate with a soft mask, deterministic output; files are much smaller (a one-page document about 30 kB instead of about 1 MB). Settings.PdfWriter = PdfWriter.Skia (or LITOPDF_PDF_WRITER=skia) brings back the SkiaSharp output
 - The Canvas element is embedded into PDF as a raster image at DocumentMetadata.RasterDpi
+- PDF/A-2b, 2u, 3b and 3u (DocumentMetadata.PdfConformance; PdfA = true still means PDF/A-2b): sRGB output intent, XMP metadata equal to the Info dictionary, page transparency groups, CMYK JPEG converted to RGB, every golden document validated by veraPDF in CI. Every PDF now carries XMP metadata and the sRGB output intent (about 3 kB). New DocumentMetadata.Language (catalog /Lang, dc:language), DocumentMetadata.XmpProperties (own XMP properties with their PDF/A extension schema) and DocumentMetadata.Compression (Optimal, Fastest, SmallestSize, None for debugging)
 - Breaking: text reaches canvases as glyph runs; the public type DrawTextCommand and the method TextShapingResult.PositionText are gone
 
 Version 2026.12.0 (first LitoPDF release):

@@ -18,6 +18,9 @@ namespace LitoPDF.Pdf.Resources
         public byte[] NameBytes { get; }
         public int LastPage { get; set; } = -1;
 
+        /// <summary>Whether the image has a soft mask (alpha), which makes the page that draws it use transparency.</summary>
+        public bool HasSoftMask { get; init; }
+
         /// <summary>
         /// Writes an image XObject (ISO 32000-1 section 8.9.5) with its data unchanged, the soft mask (11.6.5.3) as its own
         /// XObject before it.
@@ -41,7 +44,7 @@ namespace LitoPDF.Pdf.Resources
                 .Set("Height", new PdfInteger(image.Height))
                 .SetName("ColorSpace", image.ColorSpace)
                 .Set("BitsPerComponent", new PdfInteger(image.BitsPerComponent))
-                .SetName("Filter", image.Filter);
+                .Set("Filter", image.Filter == null ? null : new PdfName(image.Filter));
 
             if (image.InvertedCmyk)
                 dictionary.Set("Decode", new PdfArray(1, 0, 1, 0, 1, 0, 1, 0));

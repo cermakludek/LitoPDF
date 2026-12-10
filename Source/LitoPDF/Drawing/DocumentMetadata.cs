@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using LitoPDF.Infrastructure;
 
 namespace LitoPDF.Drawing
@@ -7,7 +8,56 @@ namespace LitoPDF.Drawing
     {
         public int ImageQuality { get; set; } = 101;
         public int RasterDpi { get; set; } = 72;
+
+        /// <summary>
+        /// Compatibility shorthand for <see cref="PdfConformance"/>: <c>true</c> with <see cref="PdfConformance"/> left at
+        /// <see cref="Drawing.PdfConformance.None"/> means <see cref="Drawing.PdfConformance.PdfA2b"/>, which is what the
+        /// flag produced with the SkiaSharp writer. When <see cref="PdfConformance"/> is set, it wins.
+        /// </summary>
         public bool PdfA { get; set; }
+
+        /// <summary>
+        /// The PDF/A level the document declares and conforms to (LitoPDF's own writer). Default
+        /// <see cref="Drawing.PdfConformance.None"/>. With a PDF/A level the writer embeds an sRGB output intent and the
+        /// PDF/A identification in the XMP metadata, and converts images it could not otherwise embed (CMYK JPEG) to RGB.
+        /// The SkiaSharp writer (<see cref="LitoPDF.PdfWriter.Skia"/>) supports only <see cref="Drawing.PdfConformance.PdfA2b"/>.
+        /// </summary>
+        public PdfConformance PdfConformance { get; set; }
+
+        /// <summary>
+        /// The natural language of the document as a BCP 47 tag, e.g. <c>cs-CZ</c> or <c>en</c>: written to the catalog
+        /// (<c>/Lang</c>) and to the XMP metadata (<c>dc:language</c>), so screen readers and text extraction know the
+        /// language. Default: not set. Ignored by the SkiaSharp writer.
+        /// </summary>
+        public string? Language
+        {
+            get => _language;
+            set
+            {
+                if (!string.IsNullOrEmpty(value) && !Pdf.Metadata.XmpPacket.IsLanguageTag(value))
+                    throw new ArgumentException($"'{value}' is not a BCP 47 language tag such as 'cs-CZ' or 'en'.", nameof(value));
+
+                _language = string.IsNullOrEmpty(value) ? null : value;
+            }
+        }
+
+        private string? _language;
+
+        /// <summary>
+        /// Additional properties of the caller written into the XMP metadata of the document (LitoPDF's own writer), with
+        /// their PDF/A extension schema descriptions. Ignored by the SkiaSharp writer.
+        /// </summary>
+        public IList<XmpProperty> XmpProperties { get; set; } = new List<XmpProperty>();
+
+        /// <summary>
+        /// Stream compression of LitoPDF's own writer. Default <see cref="PdfCompression.Optimal"/>;
+        /// <see cref="PdfCompression.None"/> writes readable content streams for debugging. Ignored by the SkiaSharp writer.
+        /// </summary>
+        public PdfCompression Compression { get; set; }
+
+        /// <summary>The conformance the writer produces: <see cref="PdfConformance"/>, or PDF/A-2b when only <see cref="PdfA"/> is set.</summary>
+        internal PdfConformance EffectiveConformance =>
+            PdfConformance != PdfConformance.None ? PdfConformance : PdfA ? PdfConformance.PdfA2b : PdfConformance.None;
 
         public string? Title { get; set; }
         public string? Author { get; set; }

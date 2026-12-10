@@ -4,12 +4,13 @@ using System.Buffers.Binary;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using LitoPDF.Drawing;
 using SkiaSharp;
 
 namespace LitoPDF.Pdf.Images
 {
     /// <summary>
-    /// Implementation of <see cref="ImageEncoder.Encode"/> (WI-07352, docs/adr/0001-own-pdf-writer.md).
+    /// Implementation of <see cref="ImageEncoder.Encode(SKImage)"/> (WI-07352, docs/adr/0001-own-pdf-writer.md).
     /// <list type="bullet">
     /// <item>JPEG data is embedded unchanged with <c>DCTDecode</c> when a PDF reader decodes it the way Skia draws it
     /// (<see cref="CanPassThrough"/>).</item>
@@ -27,7 +28,14 @@ namespace LitoPDF.Pdf.Images
         public const string DctDecode = "DCTDecode";
         public const string FlateDecode = "FlateDecode";
 
-        public static PdfImage Encode(SKImage image)
+        public static PdfImage Encode(SKImage image) => Encode(image, allowCmyk: true, PdfCompression.Optimal);
+
+        /// <summary>
+        /// Encodes an image; <paramref name="allowCmyk"/> false decodes a CMYK JPEG instead of passing it through,
+        /// <paramref name="compression"/> sets the Flate level of decoded images (<see cref="PdfCompression.None"/>: raw
+        /// samples without a filter).
+        /// </summary>
+        public static PdfImage Encode(SKImage image, bool allowCmyk, PdfCompression compression)
         {
             ArgumentNullException.ThrowIfNull(image);
 
@@ -39,14 +47,15 @@ namespace LitoPDF.Pdf.Images
 
                     if (JpegHeader.IsJpeg(bytes)
                         && JpegHeader.TryParse(bytes) is { } header
-                        && CanPassThrough(header, image.Width, image.Height))
+                        && CanPassThrough(header, image.Width, image.Height)
+                        && (allowCmyk || header.Components != 4))
                     {
                         return PassThrough(bytes, header);
                     }
                 }
             }
 
-            return Decode(image);
+            return Decode(image, compression);
         }
 
         /// <summary>
@@ -110,7 +119,7 @@ namespace LitoPDF.Pdf.Images
             };
         }
 
-        private static PdfImage Decode(SKImage image)
+        private static PdfImage Decode(SKImage image, PdfCompression compression)
         {
             var width = image.Width;
             var height = image.Height;
@@ -139,8 +148,8 @@ namespace LitoPDF.Pdf.Images
                 Width = width,
                 Height = height,
                 ColorSpace = grey ? DeviceGray : DeviceRgb,
-                Filter = FlateDecode,
-                Data = Deflate(pixels, width, height, grey ? Channels.Gray : Channels.Rgb),
+                Filter = compression == PdfCompression.None ? null : FlateDecode,
+                Data = Deflate(pixels, width, height, grey ? Channels.Gray : Channels.Rgb, compression),
                 Hash = hash,
                 SoftMask = opaque
                     ? null
@@ -149,8 +158,8 @@ namespace LitoPDF.Pdf.Images
                         Width = width,
                         Height = height,
                         ColorSpace = DeviceGray,
-                        Filter = FlateDecode,
-                        Data = Deflate(pixels, width, height, Channels.Alpha),
+                        Filter = compression == PdfCompression.None ? null : FlateDecode,
+                        Data = Deflate(pixels, width, height, Channels.Alpha, compression),
                         Hash = hash + "-smask"
                     }
             };
@@ -212,7 +221,7 @@ namespace LitoPDF.Pdf.Images
         }
 
         /// <summary>The chosen channels of RGBA pixels, row by row, as a zlib stream (the format of <c>FlateDecode</c>).</summary>
-        private static byte[] Deflate(byte[] pixels, int width, int height, Channels channels)
+        private static byte[] Deflate(byte[] pixels, int width, int height, Channels channels, PdfCompression compression)
         {
             var components = channels == Channels.Rgb ? 3 : 1;
             var rowLength = width * components;
@@ -222,7 +231,9 @@ namespace LitoPDF.Pdf.Images
             {
                 using var output = new MemoryStream();
 
-                using (var zlib = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true))
+                using (Stream zlib = compression == PdfCompression.None
+                           ? output
+                           : new ZLibStream(output, Objects.PdfFileWriter.ToCompressionLevel(compression), leaveOpen: true))
                 {
                     var source = 0;
 
