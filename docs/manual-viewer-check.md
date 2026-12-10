@@ -27,7 +27,7 @@ missing" warning in the document properties.
 | `multilingual-cs-pl-sk` | Every Czech, Polish and Slovak letter with a diacritic is shown (no boxes, no missing accents: ě š č ř ž ý á í é ů ú ň ť ď ľ ĺ ŕ ô ä ą ć ę ł ń ó ś ź ż and the capitals). **Copy and paste** the pangram lines into a text editor: the pasted text equals the shown text, diacritics included, no extra spaces inside words. **Search** (Ctrl+F / Cmd+F) for `žluťoučký`, `łódź` and `Kŕdeľ` finds them. |
 | `small` | Heading, two paragraphs, italic "S pozdravem". Select all text and paste: reading order is correct. |
 | `invoice-request` | Tables with rules, grey note box, bold totals; numbers right-aligned; "Strana 1 z 1" in the footer. |
-| `acceptance-protocol` | The three empty boxes (remarks, two signatures) are **clickable links** (the pointer changes; Reader may ask before opening `placeholder://…`, do not open it). No link elsewhere. |
+| `acceptance-protocol` | The remarks box is a **multi-line text field** and the two signature lines are **signature fields** (Reader highlights them as fields; hovering shows the tooltip). Type Czech text into the remarks (`Chybí školení správců, ěščřžýáíéůú`): every letter is shown, the text wraps inside the box. Click a signature field: Reader offers to sign. Save, reopen: the typed text is still there. Printed (print preview) the empty fields add nothing to the page. No link anywhere. |
 | `leave-request` | Diagonal **watermark** "NÁVRH" in light, semi-transparent red **over** the content, text under it still readable; the watermark is not black and not opaque. |
 | `travel-order` | Watermark "KOPIE" as above; Polish address with ś, ł, ż correct. |
 | `timesheet` | Two pages; the table header repeats on page 2; "Strana 1 z 2" and "Strana 2 z 2". |
@@ -58,8 +58,8 @@ dotnet run -c Release --project LitoPDF.GoldenDocuments -- export ../artifacts/m
   the heading is announced as a heading of level 1, paragraphs follow in visual order, page headers, footers and the
   `NÁVRH` watermark of `leave-request` are not read. In a table (`invoice-request`) move by cells (Ctrl+Alt+arrows):
   NVDA announces the column header of each cell. In `images` the figures are read by their alternative text. In
-  `acceptance-protocol` the Tab key moves through the three links in reading order and each is announced with its
-  description.
+  `acceptance-protocol` the Tab key moves through the three form fields in reading order and each is announced with its
+  tooltip (the remarks field, then the two signature fields).
 - Record the PAC and NVDA versions and the findings as below.
 
 ## Record the result

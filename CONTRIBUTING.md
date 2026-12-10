@@ -216,6 +216,43 @@ debugging (`Fastest` and `SmallestSize` trade size for speed; the default is `Op
 Features beyond what Skia can write go to `ICanvas` as calls the Skia canvases ignore, e.g. the document outline
 (`Bookmark`, `Heading`, `DrawBookmark`, `Pdf/PdfOutline.cs`; tests in `LitoPDF.UnitTests/Pdf/OutlineTests.cs`).
 
+### Form fields
+
+Interactive form fields (AcroForm, ISO 32000-1 section 12.7; WI-07357) are elements of the fluent API
+(`Fluent/FormFieldExtensions.cs`): `TextField(name, TextFieldOptions)` (single-line or multi-line, default value, read-only,
+max length, font size, tooltip), `CheckBox(name, isChecked)`, `RadioButton(group, value, selected)` and
+`SignatureField(name)`. The field covers the space the parent gives the element; borders and labels are ordinary content.
+The element calls `ICanvas.DrawFormField`, which the Skia canvases ignore (images, SVG, XPS and the Skia PDF show the
+content only); the own writer collects the widgets in `Pdf/Forms/PdfForm.cs` and writes fields, widgets and the
+`/AcroForm` dictionary after the last page.
+
+- **Structure**: one dictionary that is field and widget for a field drawn once; a parent with `/Kids` for a field drawn
+  several times (same name = same field, same kind required) and for every radio group. Widgets: `/F 4` (print), `/P`,
+  `/Rect` (bounding box of the element), `/AP` with only `/N`; check boxes and radio buttons `/MK /CA (4)` (check style), a
+  stroked check mark as the on state and an empty `/Off` state. No `NeedAppearances`, no actions, no JavaScript.
+- **Values and flags** follow Intercom's former post-processor (`docs/intercom-migration-forms.md`): text `/V ()` when empty,
+  single-line DoNotScroll (`/Ff 8388608`), multi-line `/Ff 4096`; radio groups `/Ff 32768` with `/V /Off` until chosen;
+  check boxes `/Yes` / `/Off`; signature fields `/FT /Sig` without a value. A default value is written as `/V` and `/DV`.
+- **Form font**: text fields use `/DA (/Lato <size> Tf 0 g)` with `/DR` holding an embedded subset of Lato Regular
+  (`Pdf/Forms/FormFont.cs`): Basic Latin, Latin-1, Latin Extended-A and common punctuation (328 glyphs, about 28 kB), so
+  a value typed later in Czech, Slovak, Polish or German has its letters in the file; plus the glyphs of default values.
+  The full Lato (657 kB) would make a one-page protocol ten times larger. Default values are drawn into the appearance
+  stream with this font (one glyph per character, no shaping, lines broken at spaces); a character the font lacks fails the
+  document instead of writing `.notdef`.
+- **PDF/A**: fields keep PDF/A-2/3 (appearance for every widget, only embedded fonts, no forbidden keys); veraPDF checks
+  the golden `acceptance-protocol` at every level. A viewer that fills a PDF/A form may break the conformance with its
+  own appearance, and Acrobat opens PDF/A files read-only until the user enables editing: a document meant to be filled is
+  usually better without a PDF/A level.
+- **Rendering comparison**: PDFium without a form environment and pdf.js in canvas mode (`AnnotationMode.ENABLE_FORMS`)
+  leave widgets out, poppler draws their appearance, and the Skia-writer reference has no fields at all. The golden
+  documents therefore keep their fields empty (appearance without marks), and the parity check passes unchanged. A golden
+  document with a filled field would need either `annotationMode: ENABLE` in pdf.js plus `init_forms()` in PDFium, or a
+  `KNOWN_DIFFERENCES` entry for its page.
+- **Tagged PDF** (WI-07356): every widget gets a `Form` structure element of its own in the current scope, whose only kid is an OBJR to the widget, and `/StructParent` on the widget (`StructureTree.AddWidgetAnnotation`); pages with widgets get `/Tabs /S`; the field's `/TU` (tooltip) is its accessible name, and PDF/UA-1 refuses a field without one. Labels next to fields stay ordinary tagged text. The golden `acceptance-protocol` passes veraPDF PDF/UA-1, 2a and 3a.
+- **Encryption** (`DocumentMetadata.Encryption`): fields, widgets, the AcroForm and the appearance streams are written through the`n  writer like every object, so their strings (`/T`, `/TU`, `/V`, `/DV`, `/DA`) and streams are encrypted; the form font's`n  program, compressed once per process, is encrypted per document.`n- Tests: `LitoPDF.UnitTests/Pdf/FormFieldTests.cs` (fields read back with PdfPig, appearances, form font, PDF/A, tagging, encryption,
+  determinism) and the Intercom compatibility harness `IntercomAcceptanceForm.cs` (faithful copies of Intercom's reader of the signed
+  protocol and of its form filler).
+
 ### Merging, layers and encryption
 
 `PdfMerge` (WI-07357) composes one PDF from LitoPDF documents and existing PDFs: whole documents or selected pages

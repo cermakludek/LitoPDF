@@ -36,13 +36,13 @@
   },
   "scenarios": {
     "acceptance-protocol": {
-      "allocatedBytes": 1501110,
+      "allocatedBytes": 1795094,
       "meanMs": 6.692,
       "peakWorkingSetBytes": 87986176,
       "cores": 1
     },
     "acceptance-protocol-parallel-8": {
-      "allocatedBytes": 11574937,
+      "allocatedBytes": 13889526,
       "meanMs": 15.919,
       "peakWorkingSetBytes": 99758080,
       "cores": 4

@@ -9,6 +9,7 @@ using LitoPDF.Helpers;
 using LitoPDF.Infrastructure;
 using LitoPDF.Pdf.Content;
 using LitoPDF.Pdf.Fonts;
+using LitoPDF.Pdf.Forms;
 using LitoPDF.Pdf.Images;
 using LitoPDF.Pdf.Metadata;
 using LitoPDF.Pdf.Objects;
@@ -50,6 +51,7 @@ namespace LitoPDF.Pdf
         private readonly Dictionary<string, SKColor> _colors = new(StringComparer.Ordinal);
         private readonly Dictionary<string, NamedDestination> _destinations = new(StringComparer.Ordinal);
         private readonly PdfOutline _outline = new();
+        private readonly PdfForm _form = new();
 
         // the page being drawn
         private int _pageIndex = -1;
@@ -60,6 +62,7 @@ namespace LitoPDF.Pdf
         private readonly List<FontResource> _pageFonts = [];
         private readonly List<ImageResource> _pageImages = [];
         private readonly List<AlphaState> _pageAlphaStates = [];
+        private readonly List<PdfReference> _pageWidgets = [];
         private readonly List<(PdfDictionary Annotation, PdfReference? Reference)> _pageAnnotations = [];
 
         // the logical structure of a tagged PDF (WI-07356, Tagging/StructureTree.cs); null when the document is not tagged
@@ -149,6 +152,7 @@ namespace LitoPDF.Pdf
             _pageImages.Clear();
             _pageAlphaStates.Clear();
             _pageAnnotations.Clear();
+            _pageWidgets.Clear();
             _structure?.BeginPage(_pageIndex, _pageReference);
             _pageHasTransparency = false;
         }
@@ -181,6 +185,14 @@ namespace LitoPDF.Pdf
                 }
             }
 
+            // form field widgets (WI-07357) after the links, in drawing order; their objects are written with the form
+            if (_pageWidgets.Count > 0)
+            {
+                annotations ??= new PdfArray();
+                foreach (var widget in _pageWidgets)
+                    annotations.Add(widget);
+            }
+
             var page = new PdfDictionary()
                 .SetName("Type", "Page")
                 .Set("Parent", _pagesReference)
@@ -206,6 +218,7 @@ namespace LitoPDF.Pdf
             _pageReference = null;
             _content.Reset();
             _pageAnnotations.Clear();
+            _pageWidgets.Clear();
         }
 
         private PdfDictionary BuildPageResources()
@@ -283,6 +296,9 @@ namespace LitoPDF.Pdf
             if (!_outline.IsEmpty)
                 catalog.Set("Outlines", _outline.Write(writer)).SetName("PageMode", "UseOutlines");
 
+            // interactive form (WI-07357): fields, widgets, the form font and the AcroForm dictionary
+            if (!_form.IsEmpty)
+                catalog.Set("AcroForm", _form.Write(writer));
             if (_structure != null)
                 AddStructureEntries(catalog);
 
@@ -687,6 +703,36 @@ namespace LitoPDF.Pdf
             var pageReference = _pageReference ?? throw new InvalidOperationException("There is no page to draw on.");
             var (x, y) = _matrix.Transform(0, 0);
             _outline.Add(title, level, pageReference, x, y);
+        }
+
+        #endregion
+
+        #region Form fields
+
+        /// <summary>
+        /// Adds a widget of a form field over the element's rectangle at the current position (the bounding box of the
+        /// transformed rectangle, like a link) on the current page (<see cref="PdfForm"/>). The widget is listed in the page's
+        /// <c>/Annots</c>; its dictionary is written with the form after the last page.
+        /// </summary>
+        public void DrawFormField(FormFieldDefinition field, Size size)
+        {
+            var pageReference = _pageReference ?? throw new InvalidOperationException("There is no page to draw on.");
+            var (left, bottom, right, top) = _matrix.TransformBounds(0, 0, size.Width, size.Height);
+
+            if (_structure != null && _structure.RequiresAlternativeText && string.IsNullOrWhiteSpace(field.Tooltip))
+            {
+                throw new InvalidOperationException(
+                    $"PDF/UA requires an accessible name for every form field: give the field '{field.Name}' a tooltip " +
+                    "(TextFieldOptions.Tooltip or the tooltip argument), which is written as its /TU.");
+            }
+
+            var widget = _form.AddWidget(Writer, field, pageReference, left, bottom, right, top);
+            _pageWidgets.Add(widget.Reference);
+
+            // tagged PDF (WI-07356): a Form structure element with the widget as its object reference; the page gets
+            // /Tabs /S in EndPage, as for every page with annotations
+            if (_structure != null)
+                widget.Dictionary.Set("StructParent", new PdfInteger(_structure.AddWidgetAnnotation(widget.Reference)));
         }
 
         #endregion

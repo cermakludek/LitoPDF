@@ -23,5 +23,6 @@ namespace LitoPDF.UnitTests.TestEngine
         public void DrawSectionLink(string sectionName, Size size) => throw new NotImplementedException();
         public void DrawSection(string sectionName) => throw new NotImplementedException();
         public void DrawBookmark(string title, int level, bool isHeading) => throw new NotImplementedException();
+        public void DrawFormField(LitoPDF.Elements.FormFieldDefinition field, Size size) => throw new NotImplementedException();
     }
 }

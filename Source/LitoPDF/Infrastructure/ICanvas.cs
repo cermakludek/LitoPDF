@@ -22,6 +22,12 @@ namespace LitoPDF.Infrastructure
         /// </summary>
         void DrawBookmark(string title, int level, bool isHeading);
 
+        /// <summary>
+        /// Adds a widget of an interactive form field (ISO 32000-1 section 12.7) over the rectangle of <paramref name="size"/> at
+        /// the current position, by <see cref="Elements.FormField"/>. Canvases without forms ignore it.
+        /// </summary>
+        void DrawFormField(Elements.FormFieldDefinition field, Size size);
+
         void Rotate(float angle);
         void Scale(float scaleX, float scaleY);
     }

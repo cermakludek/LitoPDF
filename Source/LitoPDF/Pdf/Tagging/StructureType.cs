@@ -30,6 +30,7 @@ namespace LitoPDF.Pdf.Tagging
         TD,
         Figure,
         Link,
+        Form,
     }
 
     /// <summary>What an artifact is (ISO 32000-1 section 14.8.2.2, table 330).</summary>

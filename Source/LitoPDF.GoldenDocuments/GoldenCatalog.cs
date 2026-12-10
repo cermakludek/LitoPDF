@@ -13,7 +13,7 @@ public static class GoldenCatalog
         GoldenDocumentKind.Business, () => new GridExport(5000), Heavy: true);
 
     public static readonly GoldenDocument AcceptanceProtocol = new(
-        "acceptance-protocol", "Client acceptance protocol with hyperlink placeholders for signatures",
+        "acceptance-protocol", "Client acceptance protocol with form fields for the remarks and the signatures",
         GoldenDocumentKind.Business, () => new AcceptanceProtocol());
 
     public static readonly GoldenDocument Small = new(

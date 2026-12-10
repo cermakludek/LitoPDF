@@ -95,6 +95,9 @@ namespace LitoPDF.Pdf.Tagging
         /// <summary>Whether content drawn now is an artifact (inside a page header, a decorative element …).</summary>
         public bool InArtifact => _artifacts.Count > 0;
 
+        /// <summary>PDF/UA: every image needs an alternative text and every form field an accessible name (<c>/TU</c>).</summary>
+        public bool RequiresAlternativeText => _requireAlternativeText;
+
         #region Structure scopes
 
         /// <summary>
@@ -326,6 +329,27 @@ namespace LitoPDF.Pdf.Tagging
             var key = _nextKey++;
             _parentTree.Add(new KeyValuePair<int, PdfReference>(key, _writer.WritePackedObject(array)));
             _pageMcids.Clear();
+            return key;
+        }
+
+        /// <summary>
+        /// Adds a form field widget to the structure (ISO 32000-1 section 14.8.4.4.3, PDF/UA-1 section 7.18.4): a <c>Form</c>
+        /// element of its own in the innermost scope, whose only kid is the widget (an object reference). The field's
+        /// <c>/TU</c> is its accessible name; the label next to the field stays ordinary tagged content. Returns the widget's
+        /// <c>/StructParent</c> key.
+        /// </summary>
+        public int AddWidgetAnnotation(PdfReference annotation)
+        {
+            var parent = ContainerFor(Materialize(_depth - 1), StructureType.Form);
+            var form = new Node(StructureType.Form, parent, _writer.Reserve());
+            parent.Kids.Add(new Kid(form));
+            _nodes.Add(form);
+
+            form.Page = _pageIndex;
+            form.Kids.Add(new Kid(annotation, _pageIndex));
+
+            var key = _nextKey++;
+            _parentTree.Add(new KeyValuePair<int, PdfReference>(key, form.Reference));
             return key;
         }
 

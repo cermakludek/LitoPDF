@@ -1,8 +1,10 @@
 using LitoPDF.GoldenDocuments;
 using LitoPDF.GoldenDocuments.Documents;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Annotations;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Outline;
+using UglyToad.PdfPig.Tokens;
 
 namespace LitoPDF.RegressionTests.Infrastructure;
 
@@ -30,7 +32,10 @@ internal sealed record Expectation(
 
         [GoldenCatalog.AcceptanceProtocol.Name] = new(Pages: 1, A4,
             ["Akceptační protokol", "Odběratel potvrzuje převzetí těchto plnění:", "Úprava tiskových sestav – čeština, polština, slovenština"],
-            Links: ["placeholder://acp/remarks", "placeholder://acp/signature/supplier", "placeholder://acp/signature/client"]),
+            Extra: FormFieldsAre(
+                (AcceptanceProtocol.RemarksField, "Tx", 1 << 12),
+                (AcceptanceProtocol.SupplierSignatureField, "Sig", null),
+                (AcceptanceProtocol.ClientSignatureField, "Sig", null))),
 
         [GoldenCatalog.Small.Name] = new(Pages: 1, A4,
             ["Oznámení o změně termínu", "Vážený zákazníku, oznamujeme Vám, že termín předání díla se posouvá na 15. 1. 2027."],
@@ -125,6 +130,29 @@ internal sealed record Expectation(
             throw new InvalidOperationException(
                 $"The first row item is at x = {first.BoundingBox.Left:F1}, left of the last one at x = {last.BoundingBox.Left:F1}: the row is not mirrored.");
     }
+
+    /// <summary>
+    /// The AcroForm read back by PdfPig: the fields in order with their type (<c>/FT</c>) and flags (<c>/Ff</c>), each with one
+    /// printable widget on page 1 that has a normal appearance stream.
+    /// </summary>
+    private static Action<PdfDocument> FormFieldsAre(params (string Name, string Type, int? Flags)[] expected) => pdf =>
+    {
+        if (!pdf.TryGetForm(out var form))
+            throw new InvalidOperationException("The document has no AcroForm.");
+
+        var scanner = pdf.Structure.TokenScanner;
+        var actual = form.Fields.Select(field => (
+            Name: field.Information.PartialName ?? "?",
+            Type: field.Dictionary.Get<NameToken>(NameToken.Ft, scanner).Data,
+            Flags: field.Dictionary.TryGet(NameToken.Create("Ff"), scanner, out NumericToken? flags) ? flags?.Int : null)).ToList();
+
+        if (!actual.SequenceEqual(expected))
+            throw new InvalidOperationException($"The form fields are {string.Join(", ", actual)}, expected {string.Join(", ", expected)}.");
+
+        var widgets = pdf.GetPage(1).GetAnnotations().Where(x => x.Type == AnnotationType.Widget).ToList();
+        if (widgets.Count != expected.Length || widgets.Any(x => !x.AnnotationDictionary.ContainsKey(NameToken.Ap) || x.Flags != AnnotationFlags.Print))
+            throw new InvalidOperationException("Every field has one printable widget with an appearance on page 1.");
+    };
 
     /// <summary>The document outline read back by PdfPig: titles, nesting and the page of every item, in order.</summary>
     private static Action<PdfDocument> OutlineIs(IReadOnlyList<ReportWithOutline.OutlineItem> expected) => pdf =>

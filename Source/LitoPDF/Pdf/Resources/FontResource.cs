@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using LitoPDF.Drawing;
 using LitoPDF.Pdf.Fonts;
 using LitoPDF.Pdf.Objects;
 using SkiaSharp;
@@ -57,7 +58,13 @@ namespace LitoPDF.Pdf.Resources
         /// Writes the font (ISO 32000-1 section 9.7): the Type0 font into the reserved object, its CIDFont, the font
         /// descriptor, the font program and the ToUnicode CMap.
         /// </summary>
-        public void Write(PdfFileWriter writer, EmbeddedFont font)
+        /// <param name="writer">The writer.</param>
+        /// <param name="font">The embedded font data.</param>
+        /// <param name="flateProgram">
+        /// The font program already Flate-compressed at the writer's <see cref="PdfFileWriter.Compression"/> (a font written
+        /// into many documents, the form font of WI-07357), used instead of compressing it again; ignored without compression.
+        /// </param>
+        public void Write(PdfFileWriter writer, EmbeddedFont font, byte[]? flateProgram = null)
         {
             var programDictionary = new PdfDictionary();
             string fontFileKey;
@@ -84,7 +91,9 @@ namespace LitoPDF.Pdf.Resources
                     throw new ArgumentOutOfRangeException(nameof(font), font.ProgramKind, "Unknown font program kind.");
             }
 
-            var program = writer.WriteCompressedStream(programDictionary, font.Program);
+            var program = flateProgram != null && writer.Compression != PdfCompression.None
+                ? writer.WriteStream(programDictionary.SetName("Filter", "FlateDecode"), flateProgram)
+                : writer.WriteCompressedStream(programDictionary, font.Program);
             var toUnicode = writer.WriteCompressedStream(new PdfDictionary(), font.ToUnicode);
 
             var values = font.Descriptor;
