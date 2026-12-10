@@ -19,7 +19,7 @@ namespace LitoPDF.UnitTests.Pdf.Merging
     /// <summary>
     /// AES-256 encryption (standard security handler revision 6) of the own writer and of merges (WI-07357). The files are
     /// kept as <c>litopdf-writer/encrypted-*.pdf</c>; <c>scripts/validate-pdfs.ps1</c> opens them with qpdf and the user
-    /// password named in the file name (<c>…​.password-user.pdf</c>).
+    /// password named in the file name (<c>&lt;name&gt;.password-user.pdf</c>).
     /// </summary>
     [TestFixture]
     public class EncryptionTests
