@@ -44,6 +44,7 @@ namespace LitoPDF.UnitTests.Pdf
             Title = "Faktura FV-2026-0042",
             CreationDate = Created,
             ModifiedDate = Modified,
+            Language = "cs-CZ",
             PdfConformance = conformance,
         };
 
@@ -169,6 +170,7 @@ namespace LitoPDF.UnitTests.Pdf
 
         [TestCase(PdfConformance.PdfA2b)]
         [TestCase(PdfConformance.PdfA2u)]
+        [TestCase(PdfConformance.PdfA2a)]
         public void PdfA2_WithAnAttachment_IsRefused(PdfConformance conformance)
         {
             var metadata = Metadata(conformance).Attach("data.csv", Csv, "text/csv");
@@ -433,6 +435,43 @@ namespace LitoPDF.UnitTests.Pdf
             var act = () => PdfWriterScope.GenerateWithLitoPdf(TextDocument(metadata));
 
             act.Should().Throw<InvalidOperationException>().WithMessage("*PDF/A-*");
+        }
+
+        #endregion
+
+        #region Tagged PDF (WI-07356)
+
+        [Test]
+        public void PdfA3aAndPdfUa1_CarryEInvoices_AndDescribeEveryFile()
+        {
+            var metadata = Metadata(PdfConformance.PdfA3a)
+                .AttachIsdoc(Isdoc())
+                .Attach("data.csv", Csv, "text/csv", AttachmentRelationship.Supplement);
+            metadata.Language = "cs-CZ";
+            metadata.Accessibility = PdfAccessibility.PdfUA1;
+
+            var pdf = PdfWriterScope.GenerateWithLitoPdf(TextDocument(metadata));
+            PdfWriterScope.Keep("attachments-pdfa3a-ua1", pdf);
+
+            using var document = PdfDocument.Open(pdf);
+            document.Structure.Catalog.CatalogDictionary.Data.Should().ContainKey("StructTreeRoot");
+            Text(FileSpecification(document, 0), "Desc").Should().Be("ISDOC invoice");
+            // ISO 14289-1 7.11 recommends /Desc: a tagged document falls back to the file name
+            Text(FileSpecification(document, 1), "Desc").Should().Be("data.csv");
+            document.Advanced.TryGetEmbeddedFiles(out var files).Should().BeTrue();
+            files!.Select(x => x.Name).Should().Equal("data.csv", "invoice.isdoc");
+        }
+
+        [Test]
+        public void FacturX_IsAcceptedWithPdfA3a()
+        {
+            var metadata = Metadata(PdfConformance.PdfA3a).AttachFacturX(CrossIndustryInvoice("urn:cen.eu:en16931:2017"), FacturXProfile.En16931);
+            metadata.Language = "cs-CZ";
+
+            var pdf = PdfWriterScope.GenerateWithLitoPdf(TextDocument(metadata));
+
+            using var document = PdfDocument.Open(pdf);
+            Text(FileSpecification(document, 0), "F").Should().Be("factur-x.xml");
         }
 
         #endregion

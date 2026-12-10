@@ -7,8 +7,9 @@ namespace LitoPDF.Drawing
     /// </summary>
     /// <remarks>
     /// Levels "b" (basic: the visual appearance is preserved) and "u" (as "b", and all text maps to Unicode, so it can be
-    /// searched and copied) are supported by LitoPDF's own writer. Level "a" (accessible, tagged PDF) and PDF/UA need a
-    /// structure tree and come later; their values are reserved.
+    /// searched and copied) and "a" (accessible: "u" and a tagged PDF) are supported by LitoPDF's own writer. PDF/UA-1 is
+    /// declared separately (<see cref="DocumentMetadata.Accessibility"/>) and combines with any level, e.g. PDF/A-3a with
+    /// PDF/UA-1.
     /// </remarks>
     public enum PdfConformance
     {
@@ -27,7 +28,15 @@ namespace LitoPDF.Drawing
         /// <summary>PDF/A-3u (ISO 19005-3, level U).</summary>
         PdfA3u = 4,
 
-        // 5 and 6 are reserved for PdfA2a and PdfA3a (tagged PDF)
+        /// <summary>
+        /// PDF/A-2a (ISO 19005-2, level A: PDF/A-2u and a tagged PDF with its logical structure). Implies tagging
+        /// (<see cref="DocumentMetadata.Accessibility"/> at least <see cref="PdfAccessibility.Tagged"/>) and needs
+        /// <see cref="DocumentMetadata.Language"/>.
+        /// </summary>
+        PdfA2a = 5,
+
+        /// <summary>PDF/A-3a (ISO 19005-3, level A); as <see cref="PdfA2a"/>.</summary>
+        PdfA3a = 6,
     }
 
     /// <summary>How LitoPDF's own writer compresses streams (<see cref="DocumentMetadata.Compression"/>).</summary>

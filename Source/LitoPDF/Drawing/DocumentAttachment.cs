@@ -32,7 +32,7 @@ namespace LitoPDF.Drawing
     /// associated files (<c>/AF</c>, ISO 19005-3). Written by LitoPDF's own writer only.
     /// </summary>
     /// <remarks>
-    /// PDF/A-3 (<see cref="PdfConformance.PdfA3b"/>, <see cref="PdfConformance.PdfA3u"/>) allows attachments of any type;
+    /// PDF/A-3 (<see cref="PdfConformance.PdfA3a"/>, <see cref="PdfConformance.PdfA3b"/>, <see cref="PdfConformance.PdfA3u"/>) allows attachments of any type;
     /// PDF/A-2 allows only PDF/A files, which the writer cannot verify, so a PDF/A-2 document with attachments is refused.
     /// The dates of the attachment default to the dates of the document, never to the clock, so the output stays
     /// deterministic.

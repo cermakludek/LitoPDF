@@ -89,11 +89,12 @@ jobs:
   validate-pdf:
     # Exports the golden documents and checks them with external validators (WI-07351), the same way as
     # scripts/validate-pdfs.ps1 locally: qpdf --check and pdfcpu (relaxed and strict) gate the build, and so does
-    # veraPDF for PDF/A-2b, 2u, 3b and 3u (WI-07355: the documents are exported once per PDF/A level, each checked
-    # by its own profile); PDF/UA-1 is reported only. The gating switch for veraPDF is the default of
-    # -VeraPdfGatingProfiles in the script (WI-07356 PDF/UA adds 'ua1'). E-invoices (WI-07357) gate too: Mustang
-    # validates every PDF with factur-x.xml, the embedded invoice.isdoc is validated against the ISDOC 6.0.2 XSD.
-    # Validator versions are pinned in the script (images by digest, binaries, jar and schemas by SHA-256).
+    # veraPDF for PDF/A-2b, 2u, 2a, 3b, 3u, 3a and PDF/UA-1 (WI-07355, WI-07356: the documents are exported once per
+    # PDF/A level, each checked by its own profile; the level A exports are tagged and declare PDF/UA-1, which is
+    # checked on pdf-a/3a). The gating switch for veraPDF is the default of -VeraPdfGatingProfiles in the script.
+    # E-invoices (WI-07357) gate too: Mustang validates every PDF with factur-x.xml, the embedded invoice.isdoc is
+    # validated against the ISDOC 6.0.2 XSD (vendored). Validator versions are pinned in the script (images by digest,
+    # binaries and the Mustang jar by SHA-256).
     name: validate-pdf
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -112,6 +113,13 @@ jobs:
           path: ${{ env.NUGET_PACKAGES }}
           key: nuget-${{ runner.os }}-${{ hashFiles('Source/**/packages.lock.json') }}
           restore-keys: nuget-${{ runner.os }}-
+
+      # qpdf, pdfcpu and the Mustang jar, downloaded by the script and verified by SHA-256 on every run; the key changes
+      # with the script, which holds every pin, so a new pin starts a new cache (a cache miss just downloads again)
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: artifacts/validator-tools
+          key: validator-tools-${{ hashFiles('scripts/validate-pdfs.ps1') }}
 
       - name: Validate golden documents
         shell: pwsh

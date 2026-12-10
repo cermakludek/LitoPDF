@@ -29,6 +29,24 @@ namespace LitoPDF.Elements
 
         internal override void Draw(Size availableSpace)
         {
+            // tagged PDF: the layers other than the primary one (page background and foreground, watermarks) are artifacts
+            if (Pdf.PdfDocumentCanvas.StructureOf(Canvas) is { } structure)
+            {
+                // measured before any is drawn, as below
+                foreach (var layer in Children.Where(x => x.Measure(availableSpace).Type != SpacePlanType.Wrap).ToList())
+                {
+                    if (!layer.IsPrimary)
+                        structure.BeginArtifact(Pdf.Tagging.ArtifactKind.Plain);
+
+                    layer.Draw(availableSpace);
+
+                    if (!layer.IsPrimary)
+                        structure.EndArtifact();
+                }
+
+                return;
+            }
+
             Children
                 .Where(x => x.Measure(availableSpace).Type != SpacePlanType.Wrap)
                 .ToList()

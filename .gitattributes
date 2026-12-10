@@ -1,3 +1,6 @@
 # The renderer images of scripts/render-compare are built in Linux containers: keep LF (Dockerfile line continuations,
 # hashed lock files) in every checkout, also with core.autocrlf on Windows.
 scripts/render-compare/** text eol=lf
+
+# The ISDOC 6.0.2 schemas are vendored byte for byte (their SHA-256 is pinned in scripts/validate-pdfs.ps1).
+scripts/validators/isdoc/*.xsd -text

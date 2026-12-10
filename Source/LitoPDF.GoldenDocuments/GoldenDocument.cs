@@ -15,8 +15,8 @@ namespace LitoPDF.GoldenDocuments;
 /// Visual regression compares only their first pages; structural checks and validators still see the whole document.
 /// </param>
 /// <param name="PdfA3Only">
-/// True for documents that exist only as PDF/A-3 (hybrid e-invoices with an embedded XML, WI-07357): they are PDF/A-3u
-/// unless the export asks for PDF/A-3b, and the export for a PDF/A-2 level skips them.
+/// True for documents that exist only as PDF/A-3 (hybrid e-invoices with an embedded XML, WI-07357): they are PDF/A-3a and
+/// PDF/UA-1 unless the export asks for PDF/A-3b or 3u, and the export for a PDF/A-2 level skips them.
 /// </param>
 public sealed record GoldenDocument(
     string Name,

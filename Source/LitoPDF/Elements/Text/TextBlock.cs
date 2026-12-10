@@ -163,6 +163,10 @@ namespace LitoPDF.Elements.Text
             if (lines.Count == 0)
                 return;
 
+            // tagged PDF: a text block is a paragraph, continued on the next page by the same element
+            var structure = Pdf.PdfDocumentCanvas.StructureOf(Canvas);
+            var opened = structure != null && structure.Begin(this, Pdf.Tagging.StructureType.P);
+
             var topOffset = 0f;
             foreach (var line in lines)
             {
@@ -200,6 +204,9 @@ namespace LitoPDF.Elements.Text
 
                 topOffset += line.LineHeight;
             }
+
+            if (opened)
+                structure!.End();
 
             var finishedItems = 0;
             foreach (var line in lines)

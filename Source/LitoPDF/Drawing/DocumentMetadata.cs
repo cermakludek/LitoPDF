@@ -114,6 +114,16 @@ namespace LitoPDF.Drawing
         /// </summary>
         public bool BookmarksFromHeadings { get; set; } = true;
 
+        /// <summary>
+        /// Tagged PDF and PDF/UA-1 (LitoPDF's own writer). Default <see cref="PdfAccessibility.None"/>: no structure tree,
+        /// the output is unchanged by the semantic calls (<see cref="Fluent.SemanticExtensions"/>).
+        /// </summary>
+        public PdfAccessibility Accessibility { get; set; }
+
+        /// <summary>Whether the own writer writes a tagged PDF (structure tree, marked content, artifacts).</summary>
+        internal bool IsTagged => Accessibility != PdfAccessibility.None
+                                  || EffectiveConformance is PdfConformance.PdfA2a or PdfConformance.PdfA3a;
+
         [Obsolete("This API has been moved since version 2022.9. Please use the LitoPDF.Settings.DocumentLayoutExceptionThreshold static property.")]
         public int DocumentLayoutExceptionThreshold
         {

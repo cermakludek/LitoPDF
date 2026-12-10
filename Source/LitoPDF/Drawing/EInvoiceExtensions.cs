@@ -36,8 +36,8 @@ namespace LitoPDF.Drawing
     /// <item><b>ISDOC.PDF</b> (<see cref="AttachIsdoc"/>): the Czech ISDOC invoice as <c>invoice.isdoc</c>,
     /// <c>text/xml</c> (ISDOC 6.0.2, section 3.2).</item>
     /// </list>
-    /// Both need <see cref="DocumentMetadata.PdfConformance"/> PDF/A-3 (<see cref="PdfConformance.PdfA3b"/> or
-    /// <see cref="PdfConformance.PdfA3u"/>); the writer refuses the document otherwise. LitoPDF checks that the XML is
+    /// Both need <see cref="DocumentMetadata.PdfConformance"/> PDF/A-3 (<see cref="PdfConformance.PdfA3a"/>,
+    /// <see cref="PdfConformance.PdfA3b"/> or <see cref="PdfConformance.PdfA3u"/>); the writer refuses the document otherwise. LitoPDF checks that the XML is
     /// well-formed and of the right kind, not that it is valid against its schema or business rules: validate the XML
     /// where it is created.
     /// </summary>
@@ -152,7 +152,8 @@ namespace LitoPDF.Drawing
         /// <param name="modifiedDate">When the ISDOC document was last modified; default the modification date of the document.</param>
         /// <returns>The metadata, for chaining.</returns>
         /// <remarks>
-        /// ISDOC 6.0.2 asks for PDF/A-3a (tagged PDF); LitoPDF writes PDF/A-3b and 3u until level "a" is supported.
+        /// ISDOC 6.0.2 asks for PDF/A-3a: set <see cref="DocumentMetadata.PdfConformance"/> to <see cref="PdfConformance.PdfA3a"/>
+        /// (a tagged PDF; with <see cref="PdfAccessibility.PdfUA1"/> it is accessible as well).
         /// Further files the ISDOC document refers to (<c>Supplement</c>, <c>#ef=name</c>) are attached with
         /// <see cref="DocumentMetadata.Attach"/> and <see cref="AttachmentRelationship.Supplement"/>.
         /// </remarks>
@@ -201,6 +202,7 @@ namespace LitoPDF.Drawing
             metadata.Attachments.Add(new DocumentAttachment(IsdocPublicAdministrationMetadataFileName, xml, "text/xml")
             {
                 Relationship = AttachmentRelationship.Supplement,
+                Description = "Metadata for the records management of the public administration",
                 ModifiedDate = modifiedDate,
                 RequiredByProfile = "ISDOC.PDF",
             });

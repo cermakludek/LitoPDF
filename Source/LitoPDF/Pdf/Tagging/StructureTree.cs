@@ -1,0 +1,605 @@
+using System;
+using System.Collections.Generic;
+using LitoPDF.Pdf.Content;
+using LitoPDF.Pdf.Objects;
+
+namespace LitoPDF.Pdf.Tagging
+{
+    /// <summary>What a piece of page content is, for marking it (<see cref="StructureTree.MarkContent"/>).</summary>
+    internal enum ContentKind : byte
+    {
+        Text,
+        Image,
+
+        /// <summary>A filled shape: a background, border, line, underline. Decoration unless it is part of a figure.</summary>
+        Shape,
+    }
+
+    /// <summary>The <c>/Scope</c> of a table header cell (ISO 32000-1 section 14.8.5.7, table 349).</summary>
+    internal enum HeaderScope : byte
+    {
+        None,
+        Column,
+        Row,
+    }
+
+    /// <summary>
+    /// The logical structure of a tagged PDF (ISO 32000-1 sections 14.6 to 14.8), built while the pages are drawn.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Elements open and close structure scopes in drawing order (<see cref="Begin"/>, <see cref="End"/>). A scope is
+    /// identified by a key, normally the layout element itself: when the element continues on the next page (a paragraph,
+    /// a table, a cell), the scope with the same key continues the same structure element, so a table over ten pages is
+    /// one <c>Table</c>. A structure element is created lazily, when the first content or child element arrives, so
+    /// elements that draw nothing leave no empty tags; children are ordered by the arrival of their first content, which
+    /// is the logical reading order of the layout. Rows and cells may arrive out of order (row spans, z-index), so the
+    /// children of table sections and rows are sorted by their row and column.
+    /// </para>
+    /// <para>
+    /// Content is marked by <see cref="MarkContent"/> before it is written: consecutive content of the same structure
+    /// element shares one marked-content sequence (<c>/Tag &lt;&lt;/MCID n&gt;&gt; BDC … EMC</c>), and decoration (shapes
+    /// outside figures, everything inside an artifact scope) is enclosed in <c>/Artifact</c> sequences. Sequences never
+    /// nest and never cross a text object or a page. Per page the MCIDs map to their structure elements in an array of the
+    /// parent tree (<c>/StructParents</c>); every link annotation gets its own parent tree entry (<c>/StructParent</c>)
+    /// and an object reference (<c>OBJR</c>) in its <c>Link</c> element. All structure objects go into compressed object
+    /// streams (<see cref="PdfFileWriter.WritePackedObject(PdfReference, PdfObject)"/>): a table of thousands of cells
+    /// adds tens of thousands of small objects.
+    /// </para>
+    /// </remarks>
+    internal sealed class StructureTree
+    {
+        private readonly PdfFileWriter _writer;
+        private readonly bool _requireAlternativeText;
+
+        private readonly PdfReference _rootReference;
+        private readonly Node _document;
+        private readonly List<Node> _nodes = [];
+        private readonly Dictionary<object, Node> _nodesByKey = new(ReferenceEqualityComparer.Instance);
+        private readonly List<PdfReference> _pages = [];
+
+        // the parent tree (section 14.7.4.4): keys in increasing order, each a page's MCID array or an annotation's element
+        private readonly List<KeyValuePair<int, PdfReference>> _parentTree = [];
+        private int _nextKey;
+
+        // open structure scopes; frame objects are reused, so opening a scope allocates nothing
+        private readonly List<Frame> _frames = [];
+        private int _depth;
+
+        private readonly List<ArtifactKind> _artifacts = [];
+
+        // requested levels of the headings on the path to the last one, and the type each heading got
+        private readonly List<int> _headingPath = [];
+        private readonly Dictionary<object, StructureType> _headingTypes = new(ReferenceEqualityComparer.Instance);
+
+        // the page being drawn
+        private int _pageIndex = -1;
+        private readonly List<Node> _pageMcids = [];
+        private Sequence _open;
+        private ArtifactKind _openArtifact;
+        private Node? _openNode;
+
+        public StructureTree(PdfFileWriter writer, bool requireAlternativeText)
+        {
+            _writer = writer;
+            _requireAlternativeText = requireAlternativeText;
+
+            _rootReference = writer.Reserve();
+            _document = new Node(StructureType.Document, null, writer.Reserve());
+            _nodes.Add(_document);
+
+            _frames.Add(new Frame { Type = StructureType.Document, Node = _document });
+            _depth = 1;
+        }
+
+        /// <summary>Whether content drawn now is an artifact (inside a page header, a decorative element …).</summary>
+        public bool InArtifact => _artifacts.Count > 0;
+
+        #region Structure scopes
+
+        /// <summary>
+        /// Opens a structure scope of <paramref name="type"/> identified by <paramref name="key"/>. Returns false when the
+        /// scope adds no element — inside an artifact, inside a figure (whose content is the figure), or a paragraph inside
+        /// an element that holds its text itself — and then <see cref="End"/> must not be called.
+        /// </summary>
+        /// <param name="key">Identifies the structure element across pages, normally the layout element.</param>
+        /// <param name="type">The standard structure type.</param>
+        /// <param name="scope">The scope of a table header cell.</param>
+        /// <param name="rowSpan">Rows spanned by a table cell.</param>
+        /// <param name="columnSpan">Columns spanned by a table cell.</param>
+        /// <param name="text">The alternative text of a figure (<c>/Alt</c>), the description of a link (its annotation's <c>/Contents</c>).</param>
+        /// <param name="order">Sort position among its siblings when the parent sorts its children (row of a table row, column of a cell).</param>
+        public bool Begin(object key, StructureType type, string? text = null, int order = 0,
+            HeaderScope scope = HeaderScope.None, int rowSpan = 1, int columnSpan = 1)
+        {
+            if (_artifacts.Count > 0)
+                return false;
+
+            var parent = _frames[_depth - 1].Type;
+
+            if (parent == StructureType.Figure)
+                return false;
+
+            if (type == StructureType.P && parent.HoldsText())
+                return false;
+
+            if (type == StructureType.Figure && text == null && _requireAlternativeText)
+            {
+                throw new InvalidOperationException(
+                    "PDF/UA requires an alternative text for every image and figure. Describe it with " +
+                    ".AlternativeText(\"…\") or exclude it from the content with .Decorative().");
+            }
+
+            if (type is >= StructureType.H1 and <= StructureType.H6)
+                type = HeadingType(key, type);
+
+            if (_depth == _frames.Count)
+                _frames.Add(new Frame());
+
+            var frame = _frames[_depth++];
+            frame.Key = key;
+            frame.Type = type;
+            frame.Text = text;
+            frame.Order = order;
+            frame.Scope = scope;
+            frame.RowSpan = rowSpan;
+            frame.ColumnSpan = columnSpan;
+            frame.Node = null;
+            return true;
+        }
+
+        /// <summary>
+        /// The structure type of a heading: its level in the heading hierarchy, which follows the same rule as the outline
+        /// (a heading nests under the nearest preceding heading of a lower requested level). A document whose levels skip
+        /// (a level-3 heading right under a level-1 heading) or that starts below level 1 thus gets H1 first and no skipped
+        /// level, as PDF/UA-1 section 7.4.2 requires for numbered headings; consistent levels are kept as they are.
+        /// </summary>
+        private StructureType HeadingType(object key, StructureType requested)
+        {
+            if (_headingTypes.TryGetValue(key, out var known))
+                return known;
+
+            var level = requested - StructureType.H1 + 1;
+
+            while (_headingPath.Count > 0 && _headingPath[^1] >= level)
+                _headingPath.RemoveAt(_headingPath.Count - 1);
+
+            _headingPath.Add(level);
+            var type = (StructureType)((int)StructureType.H1 + _headingPath.Count - 1);
+            _headingTypes.Add(key, type);
+            return type;
+        }
+
+        public void End()
+        {
+            if (_depth <= 1)
+                throw new InvalidOperationException("There is no structure scope to end.");
+
+            var frame = _frames[--_depth];
+            frame.Key = null;
+            frame.Node = null;
+            frame.Text = null;
+        }
+
+        public void BeginArtifact(ArtifactKind kind) => _artifacts.Add(kind);
+
+        public void EndArtifact()
+        {
+            if (_artifacts.Count == 0)
+                throw new InvalidOperationException("There is no artifact to end.");
+
+            _artifacts.RemoveAt(_artifacts.Count - 1);
+        }
+
+        /// <summary>The structure element of an open scope, created (with its ancestors) when it is first needed.</summary>
+        private Node Materialize(int index)
+        {
+            var frame = _frames[index];
+
+            if (frame.Node != null)
+                return frame.Node;
+
+            if (_nodesByKey.TryGetValue(frame.Key!, out var existing))
+                return frame.Node = existing;
+
+            var parent = ContainerFor(Materialize(index - 1), frame.Type);
+            var node = new Node(frame.Type, parent, _writer.Reserve())
+            {
+                Text = frame.Text,
+                Order = frame.Order,
+                Scope = frame.Scope,
+                RowSpan = frame.RowSpan,
+                ColumnSpan = frame.ColumnSpan
+            };
+
+            parent.Kids.Add(new Kid(node));
+            _nodes.Add(node);
+            _nodesByKey.Add(frame.Key!, node);
+            return frame.Node = node;
+        }
+
+        /// <summary>
+        /// A list item contains only its label and body (section 14.8.4.3.3): anything else placed directly in a list item
+        /// goes into the item's body, created when first needed.
+        /// </summary>
+        private Node ContainerFor(Node parent, StructureType child)
+        {
+            if (parent.Type != StructureType.LI || child is StructureType.Lbl or StructureType.LBody)
+                return parent;
+
+            if (parent.ImplicitBody == null)
+            {
+                parent.ImplicitBody = new Node(StructureType.LBody, parent, _writer.Reserve());
+                parent.Kids.Add(new Kid(parent.ImplicitBody));
+                _nodes.Add(parent.ImplicitBody);
+            }
+
+            return parent.ImplicitBody;
+        }
+
+        #endregion
+
+        #region Pages and content
+
+        public void BeginPage(int pageIndex, PdfReference page)
+        {
+            _pageIndex = pageIndex;
+            _pages.Add(page);
+            _pageMcids.Clear();
+            _open = Sequence.None;
+            _openNode = null;
+        }
+
+        /// <summary>
+        /// Encloses the content about to be written in the right marked-content sequence: an artifact, or the structure
+        /// element of the innermost scope with a new MCID. Called by the canvas before every drawing operation.
+        /// </summary>
+        public void MarkContent(ContentStreamBuilder content, ContentKind kind)
+        {
+            if (_artifacts.Count > 0)
+            {
+                OpenArtifact(content, _artifacts[^1]);
+                return;
+            }
+
+            var index = _depth - 1;
+
+            if (kind == ContentKind.Shape && _frames[index].Type != StructureType.Figure)
+            {
+                OpenArtifact(content, ArtifactKind.Plain);
+                return;
+            }
+
+            var node = ContainerFor(Materialize(index), StructureType.P);
+
+            if (_open == Sequence.Content && ReferenceEquals(_openNode, node))
+                return;
+
+            Close(content);
+
+            var mcid = _pageMcids.Count;
+            _pageMcids.Add(node);
+            node.Page ??= _pageIndex;
+            node.Kids.Add(new Kid(_pageIndex, mcid));
+
+            content.BeginMarkedContent(StructureTypes.NameBytesOf(node.Type), mcid);
+            _open = Sequence.Content;
+            _openNode = node;
+        }
+
+        private void OpenArtifact(ContentStreamBuilder content, ArtifactKind kind)
+        {
+            if (_open == Sequence.Artifact && _openArtifact == kind)
+                return;
+
+            Close(content);
+            content.BeginArtifact(kind);
+            _open = Sequence.Artifact;
+            _openArtifact = kind;
+        }
+
+        private void Close(ContentStreamBuilder content)
+        {
+            if (_open == Sequence.None)
+                return;
+
+            content.EndMarkedContent();
+            _open = Sequence.None;
+            _openNode = null;
+        }
+
+        /// <summary>
+        /// Ends the marked content of the page and writes its parent tree array; returns the page's <c>/StructParents</c>
+        /// key, or null when the page has no tagged content (only artifacts).
+        /// </summary>
+        public int? EndPage(ContentStreamBuilder content)
+        {
+            Close(content);
+
+            if (_pageMcids.Count == 0)
+                return null;
+
+            var array = new PdfArray();
+            foreach (var node in _pageMcids)
+                array.Add(node.Reference);
+
+            var key = _nextKey++;
+            _parentTree.Add(new KeyValuePair<int, PdfReference>(key, _writer.WritePackedObject(array)));
+            _pageMcids.Clear();
+            return key;
+        }
+
+        /// <summary>
+        /// Adds a link annotation to the structure (section 14.7.4.4 and 14.8.4.4.2): to the <c>Link</c> element of the
+        /// innermost scope, or — for a link in an artifact, or outside a link scope — to a <c>Link</c> element of its own.
+        /// Returns the annotation's <c>/StructParent</c> key; <paramref name="description"/> is the link's description, if
+        /// the scope has one.
+        /// </summary>
+        public int AddLinkAnnotation(PdfReference annotation, out string? description)
+        {
+            Node link;
+            var top = _frames[_depth - 1];
+
+            if (_artifacts.Count == 0 && top.Type == StructureType.Link)
+            {
+                link = Materialize(_depth - 1);
+                description = link.Text;
+            }
+            else
+            {
+                var parent = ContainerFor(Materialize(_depth - 1), StructureType.Link);
+                link = new Node(StructureType.Link, parent, _writer.Reserve());
+                parent.Kids.Add(new Kid(link));
+                _nodes.Add(link);
+                description = null;
+            }
+
+            link.Page ??= _pageIndex;
+            link.Kids.Add(new Kid(annotation, _pageIndex));
+
+            var key = _nextKey++;
+            _parentTree.Add(new KeyValuePair<int, PdfReference>(key, link.Reference));
+            return key;
+        }
+
+        #endregion
+
+        #region Writing
+
+        /// <summary>Writes every structure element, the parent tree and the structure tree root; returns the root.</summary>
+        public PdfReference Write()
+        {
+            foreach (var node in _nodes)
+            {
+                if (node.Type == StructureType.Table)
+                    UnwrapSectionsWithoutBody(node);
+            }
+
+            foreach (var node in _nodes)
+            {
+                // a table section removed by UnwrapSectionsWithoutBody keeps its object number: a null object fills it
+                _writer.WritePackedObject(node.Reference, node.Removed ? PdfNull.Instance : BuildElement(node));
+            }
+
+            var nums = new PdfArray();
+            foreach (var entry in _parentTree)
+            {
+                nums.Add(new PdfInteger(entry.Key));
+                nums.Add(entry.Value);
+            }
+
+            var parentTree = _writer.WritePackedObject(new PdfDictionary().Set("Nums", nums));
+
+            _writer.WritePackedObject(_rootReference, new PdfDictionary()
+                .SetName("Type", "StructTreeRoot")
+                .Set("K", _document.Reference)
+                .Set("ParentTree", parentTree)
+                .Set("ParentTreeNextKey", new PdfInteger(_nextKey)));
+
+            return _rootReference;
+        }
+
+        /// <summary>
+        /// A table with header or footer rows but no body rows (an empty export) has no TBody, and a THead or TFoot needs
+        /// one (PDF/UA-1 and ISO 32000-1 section 14.8.4.3.4 group rows into all three or none): its rows become rows of
+        /// the table directly; header cells stay TH with their scope.
+        /// </summary>
+        private static void UnwrapSectionsWithoutBody(Node table)
+        {
+            var hasBody = false;
+            var hasSection = false;
+
+            foreach (var kid in table.Kids)
+            {
+                hasBody |= kid.Node?.Type == StructureType.TBody;
+                hasSection |= kid.Node?.Type is StructureType.THead or StructureType.TFoot;
+            }
+
+            if (hasBody || !hasSection)
+                return;
+
+            var kids = new List<Kid>(table.Kids.Count);
+
+            foreach (var kid in table.Kids)
+            {
+                if (kid.Node?.Type is not (StructureType.THead or StructureType.TFoot))
+                {
+                    kids.Add(kid);
+                    continue;
+                }
+
+                var section = kid.Node;
+                if (section.Kids.Count > 1)
+                    SortByOrder(section.Kids);
+
+                foreach (var row in section.Kids)
+                {
+                    if (row.Node != null)
+                        row.Node.Parent = table;
+                    kids.Add(row);
+                }
+
+                section.Removed = true;
+            }
+
+            table.Kids.Clear();
+            table.Kids.AddRange(kids);
+        }
+
+        private PdfDictionary BuildElement(Node node)
+        {
+            var element = new PdfDictionary()
+                .SetName("Type", "StructElem")
+                .SetName("S", node.Type.Name())
+                .Set("P", node.Parent?.Reference ?? _rootReference);
+
+            if (node.Page is { } page)
+                element.Set("Pg", _pages[page]);
+
+            if (node.Type == StructureType.Figure && node.Text != null)
+                element.Set("Alt", PdfString.FromText(node.Text));
+
+            if (node.Scope != HeaderScope.None || node.RowSpan > 1 || node.ColumnSpan > 1)
+            {
+                var attributes = new PdfDictionary().SetName("O", "Table");
+
+                if (node.Scope != HeaderScope.None)
+                    attributes.SetName("Scope", node.Scope == HeaderScope.Column ? "Column" : "Row");
+
+                if (node.RowSpan > 1)
+                    attributes.Set("RowSpan", new PdfInteger(node.RowSpan));
+
+                if (node.ColumnSpan > 1)
+                    attributes.Set("ColSpan", new PdfInteger(node.ColumnSpan));
+
+                element.Set("A", attributes);
+            }
+
+            // rows and cells can be drawn out of their logical order (row spans, z-index): sort them by row and column
+            if (node.Type is StructureType.THead or StructureType.TBody or StructureType.TFoot or StructureType.TR && node.Kids.Count > 1)
+                SortByOrder(node.Kids);
+
+            var kids = new PdfArray();
+            foreach (var kid in node.Kids)
+                kids.Add(BuildKid(node, kid));
+
+            return element.Set("K", kids);
+        }
+
+        private PdfObject BuildKid(Node parent, Kid kid)
+        {
+            if (kid.Node != null)
+                return kid.Node.Reference;
+
+            if (kid.Object != null)
+            {
+                return new PdfDictionary()
+                    .SetName("Type", "OBJR")
+                    .Set("Pg", _pages[kid.Page])
+                    .Set("Obj", kid.Object);
+            }
+
+            // a marked-content reference: the MCID alone on the element's own page, otherwise with its page (14.7.4.2)
+            if (kid.Page == parent.Page)
+                return new PdfInteger(kid.Mcid);
+
+            return new PdfDictionary()
+                .SetName("Type", "MCR")
+                .Set("Pg", _pages[kid.Page])
+                .Set("MCID", new PdfInteger(kid.Mcid));
+        }
+
+        private static void SortByOrder(List<Kid> kids)
+        {
+            // a stable insertion sort: the children are nearly sorted already
+            for (var i = 1; i < kids.Count; i++)
+            {
+                var current = kids[i];
+                var order = current.Node?.Order ?? int.MaxValue;
+                var j = i - 1;
+
+                while (j >= 0 && (kids[j].Node?.Order ?? int.MaxValue) > order)
+                {
+                    kids[j + 1] = kids[j];
+                    j--;
+                }
+
+                kids[j + 1] = current;
+            }
+        }
+
+        #endregion
+
+        private enum Sequence : byte
+        {
+            None,
+            Content,
+            Artifact,
+        }
+
+        private sealed class Frame
+        {
+            public object? Key;
+            public StructureType Type;
+            public string? Text;
+            public int Order;
+            public HeaderScope Scope;
+            public int RowSpan;
+            public int ColumnSpan;
+            public Node? Node;
+        }
+
+        /// <summary>A structure element (section 14.7.2, table 323).</summary>
+        private sealed class Node(StructureType type, Node? parent, PdfReference reference)
+        {
+            public StructureType Type { get; } = type;
+            public Node? Parent { get; set; } = parent;
+            public PdfReference Reference { get; } = reference;
+            public List<Kid> Kids { get; } = [];
+
+            /// <summary>Index of the page of the first content (<c>/Pg</c>).</summary>
+            public int? Page { get; set; }
+
+            public string? Text { get; init; }
+            public int Order { get; init; }
+            public HeaderScope Scope { get; init; }
+            public int RowSpan { get; init; } = 1;
+            public int ColumnSpan { get; init; } = 1;
+            public Node? ImplicitBody { get; set; }
+            public bool Removed { get; set; }
+        }
+
+        /// <summary>A child of a structure element: an element, a marked-content reference or an object reference.</summary>
+        private readonly struct Kid
+        {
+            public Kid(Node node)
+            {
+                Node = node;
+                Object = null;
+                Page = -1;
+                Mcid = -1;
+            }
+
+            public Kid(int page, int mcid)
+            {
+                Node = null;
+                Object = null;
+                Page = page;
+                Mcid = mcid;
+            }
+
+            public Kid(PdfReference annotation, int page)
+            {
+                Node = null;
+                Object = annotation;
+                Page = page;
+                Mcid = -1;
+            }
+
+            public Node? Node { get; }
+            public PdfReference? Object { get; }
+            public int Page { get; }
+            public int Mcid { get; }
+        }
+    }
+}

@@ -12,19 +12,22 @@
       qpdf --check            structure and stream encoding           gating
       pdfcpu validate relaxed ISO 32000 conformance                   gating
       pdfcpu validate strict  ISO 32000 conformance incl. versions    gating (switch -PdfcpuStrictGating)
-      veraPDF                 PDF/A-2b, 2u, 3b, 3u                    gating (switch -VeraPdfGatingProfiles)
-      veraPDF                 PDF/UA-1                                reported only until WI-07356
+      veraPDF                 PDF/A-2b, 2u, 2a, 3b, 3u, 3a, PDF/UA-1  gating (switch -VeraPdfGatingProfiles)
       Mustang                 Factur-X / ZUGFeRD (PDF/A-3, CII XML      gating, every PDF with factur-x.xml / xrechnung.xml
                               schema + Schematron, fx: XMP)
       ISDOC XSD               embedded invoice.isdoc vs. ISDOC 6.0.2    gating, every PDF with invoice.isdoc
 
     pdfcpu strict mode does not know that PDF/A-3 (ISO 19005-3 annex E) adds /AFRelationship to PDF 1.7. When that is its
     only complaint ($PdfcpuStrictKnown), strict mode checks a copy with the key renamed (same length, offsets unchanged),
-    so the rest of the file is still checked and gates. The e-invoice checks read the PDF/A-3u export.
+    so the rest of the file is still checked and gates. The e-invoice checks read the PDF/A-3a export (the golden
+    e-invoices are PDF/A-3a + PDF/UA-1 by default) and the PDF/A-3u export (suffix -pdfa3u). The ISDOC XSDs are vendored
+    in scripts/validators/isdoc; the Mustang jar is downloaded once (CI caches the tool directory, keyed by this script).
 
-    The golden documents are exported once without a PDF/A declaration (pdf/: qpdf, pdfcpu, PDF/UA-1) and once per
-    PDF/A level (pdf-a/2b, 2u, 3b, 3u: each checked by the veraPDF profile of its own level; qpdf and pdfcpu also
-    check pdf-a/3u). A file declares exactly one PDF/A part and level, so it is checked only against that profile.
+    The golden documents are exported once without a PDF/A declaration (pdf/: qpdf, pdfcpu) and once per PDF/A level
+    (pdf-a/2b, 2u, 2a, 3b, 3u, 3a: each checked by the veraPDF profile of its own level; qpdf and pdfcpu also check
+    pdf-a/3u and pdf-a/3a). A file declares exactly one PDF/A part and level, so it is checked only against that profile.
+    The level A exports are tagged and declare PDF/UA-1 as well (--conformance pdfa2a,pdfua1 and pdfa3a,pdfua1, WI-07356);
+    the PDF/UA-1 profile checks pdf-a/3a.
 
     qpdf and pdfcpu are the projects' Linux x86_64 release binaries, downloaded once into the tool cache,
     verified against the SHA-256 pinned below and run inside a pinned Debian image without network.
@@ -52,8 +55,8 @@
     Export only these golden documents (names from `LitoPDF.GoldenDocuments list`). Default: all.
 
 .PARAMETER VeraPdfGatingProfiles
-    GATING SWITCH for veraPDF: the profiles every document must pass. Default '2b','2u','3b','3u' (PDF/A, WI-07355);
-    WI-07356 (PDF/UA) adds 'ua1'.
+    GATING SWITCH for veraPDF: the profiles every document must pass. Default '2b','2u','2a','3b','3u','3a','ua1'
+    (PDF/A, WI-07355; level A and PDF/UA-1, WI-07356).
 
 .PARAMETER PdfcpuStrictGating
     Make pdfcpu strict mode gating; on by default (LitoPDF's writer writes %PDF-1.7). Turn it off with
@@ -72,8 +75,8 @@ param(
     [string] $OutputDir,
     [string] $PdfDir,
     [string[]] $Document = @(),
-    # GATING SWITCH (veraPDF): PDF/A since WI-07355; WI-07356 adds 'ua1'.
-    [string[]] $VeraPdfGatingProfiles = @('2b', '2u', '3b', '3u'),
+    # GATING SWITCH (veraPDF): PDF/A since WI-07355; level A and PDF/UA-1 since WI-07356.
+    [string[]] $VeraPdfGatingProfiles = @('2b', '2u', '2a', '3b', '3u', '3a', 'ua1'),
     [switch] $PdfcpuStrictGating = $true,
     [string] $ToolCache
 )
@@ -110,11 +113,12 @@ $Mustang = @{
     Sha256  = 'b1e6b4acc5ff0ea9458d3c57f21291f2614560a10e9ac9bb47df826b5b7641b0'
     Archive = 'Mustang-CLI-2.27.0.jar'
 }
-$IsdocSchema = @{
-    Name    = 'isdoc-schema-6.0.2'
-    Url     = 'https://isdoc.cz/dist/isdoc-schema-6.0.2-20220323.zip'
-    Sha256  = '028e248a39f23e18d2ecdfa41b6d36ef62488221ee48a4b729e47cc09898cfda'
-    Archive = 'isdoc-schema-6.0.2-20220323.zip'
+# The ISDOC schemas are vendored in scripts/validators/isdoc (their licence allows redistribution with the notice, see
+# NOTICE.md there), so CI does not depend on isdoc.cz; the files are checked against these SHA-256 before use.
+$IsdocSchemaDir = Join-Path $PSScriptRoot 'validators/isdoc'
+$IsdocSchemas = @{
+    'isdoc-invoice-6.0.2.xsd'        = 'fb5de36fe7b5517acb8aa0c7950d91f8e28910e63b8cdcaaf7db0b0f4f0420bb'
+    'isdoc-commondocument-6.0.2.xsd' = 'd8cb0e1fba301e247ba580cc955cff5b6a7d2cf161f7a10cacbe8855b63b42e8'
 }
 # The golden e-invoices and the check each must get; a golden e-invoice whose XML is not found fails that check.
 $GoldenEInvoices = @{ 'factur-x-invoice' = 'mustang'; 'isdoc-invoice' = 'isdoc-xsd' }
@@ -126,12 +130,14 @@ $PdfcpuStrictKnown = @(@{ Pattern = 'entry=AFRelationship: unsupported in versio
 $VeraPdfProfiles = [ordered]@{
     '2b'  = 'PDF/A-2b'
     '2u'  = 'PDF/A-2u'
+    '2a'  = 'PDF/A-2a'
     '3b'  = 'PDF/A-3b'
     '3u'  = 'PDF/A-3u'
+    '3a'  = 'PDF/A-3a'
     'ua1' = 'PDF/UA-1'
 }
 # The PDF/A profiles; the golden documents are exported once per level (LitoPDF.GoldenDocuments --conformance pdfa<level>).
-$PdfAProfiles = @('2b', '2u', '3b', '3u')
+$PdfAProfiles = @('2b', '2u', '2a', '3b', '3u', '3a')
 
 # Accept "2b,2u" as well as an array (pwsh -File passes a single string).
 $Document = @($Document | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
@@ -237,7 +243,7 @@ New-Item -ItemType Directory -Force $OutputDir | Out-Null
 Set-Content -Path $marker -Value 'Created by scripts/validate-pdfs.ps1; deleted and recreated on every run.'
 
 # Which directory each check reads. The golden documents are exported once without a PDF/A declaration (pdf/,
-# checked by qpdf, pdfcpu and the non-gating PDF/UA-1 profile) and once per PDF/A level (pdf-a/<level>/, each checked
+# checked by qpdf and pdfcpu) and once per PDF/A level (pdf-a/<level>/, each checked
 # by the veraPDF profile of its own level, since a file declaring PDF/A-2u is not a PDF/A-3u file); qpdf and pdfcpu
 # check the PDF/A-3u export as well. With -PdfDir every check reads that directory.
 $structureSets = [ordered]@{}                # check-name suffix -> directory
@@ -252,7 +258,8 @@ else {
     $PdfDir = Join-Path $OutputDir 'pdf'
     $project = Join-Path $RepoRoot 'Source/LitoPDF.GoldenDocuments'
     $exports = [ordered]@{ $PdfDir = 'none' }
-    foreach ($level in $PdfAProfiles) { $exports[(Join-Path $OutputDir "pdf-a/$level")] = "pdfa$level" }
+    # level A is tagged; its exports declare PDF/UA-1 too, so one file is checked against both standards
+    foreach ($level in $PdfAProfiles) { $exports[(Join-Path $OutputDir "pdf-a/$level")] = if ($level.EndsWith('a')) { "pdfa$level,pdfua1" } else { "pdfa$level" } }
     $build = @()
     foreach ($directory in $exports.Keys) {
         Write-Step "Exporting the golden documents (conformance $($exports[$directory]))"
@@ -262,8 +269,10 @@ else {
     }
     $structureSets[''] = $PdfDir
     $structureSets['-pdfa3u'] = Join-Path $OutputDir 'pdf-a/3u'
+    $structureSets['-pdfa3a'] = Join-Path $OutputDir 'pdf-a/3a'
     foreach ($veraProfile in $VeraPdfProfiles.Keys) {
-        $veraSources[$veraProfile] = if ($PdfAProfiles -contains $veraProfile) { Join-Path $OutputDir "pdf-a/$veraProfile" } else { $PdfDir }
+        $veraSources[$veraProfile] = if ($PdfAProfiles -contains $veraProfile) { Join-Path $OutputDir "pdf-a/$veraProfile" }
+            elseif ($veraProfile -eq 'ua1') { Join-Path $OutputDir 'pdf-a/3a' } else { $PdfDir }
     }
 }
 $pdfs = @(Get-ChildItem -File -Path $PdfDir -Filter '*.pdf' | Sort-Object Name)
@@ -284,7 +293,10 @@ New-Item -ItemType Directory -Force $ToolCache | Out-Null
 $qpdfDir = Get-VerifiedTool $Qpdf
 $pdfcpuDir = Get-VerifiedTool $Pdfcpu
 $mustangDir = Get-VerifiedTool $Mustang
-$isdocSchemaDir = Get-VerifiedTool $IsdocSchema
+foreach ($schema in $IsdocSchemas.Keys) {
+    $hash = (Get-FileHash -Algorithm SHA256 (Join-Path $IsdocSchemaDir $schema)).Hash.ToLowerInvariant()
+    if ($hash -ne $IsdocSchemas[$schema]) { throw "SHA-256 mismatch for the vendored $schema`: expected $($IsdocSchemas[$schema]), got $hash." }
+}
 $pdfcpuBinary = '/tools/pdfcpu/' + (Get-ChildItem -Recurse -File -Path $pdfcpuDir -Filter 'pdfcpu' | Select-Object -First 1 |
         ForEach-Object { [IO.Path]::GetRelativePath($pdfcpuDir, $_.FullName).Replace('\', '/') })
 
@@ -416,14 +428,14 @@ foreach ($veraProfile in $VeraPdfProfiles.Keys) {
 # ---------------------------------------------------------------------------------------------------------
 # 5. E-invoices: every PDF with an embedded Factur-X / ZUGFeRD XML goes to Mustang, every embedded ISDOC to its XSD
 # ---------------------------------------------------------------------------------------------------------
-$eInvoiceSource = if ($structureSets.Contains('-pdfa3u')) { $structureSets['-pdfa3u'] } else { $PdfDir }
-$isdocOut = Join-Path $OutputDir 'isdoc'
-$mustangOut = Join-Path $OutputDir 'mustang'
-New-Item -ItemType Directory -Force $isdocOut, $mustangOut | Out-Null
-$isdocXsd = Get-ChildItem -Recurse -File -Path $isdocSchemaDir -Filter '*.xsd' | Where-Object { $_.Directory.Name -eq 'xsd' } | Select-Object -First 1 | ForEach-Object DirectoryName
+# The golden e-invoices are PDF/A-3a + PDF/UA-1 by default (pdf-a/3a, checks 'mustang', 'isdoc-xsd') and are checked as
+# PDF/A-3u as well (pdf-a/3u, checks with the suffix '-pdfa3u'); with -PdfDir that one directory.
+$eInvoiceSets = [ordered]@{}
+if ($structureSets.Contains('-pdfa3a')) { $eInvoiceSets[''] = $structureSets['-pdfa3a']; $eInvoiceSets['-pdfa3u'] = $structureSets['-pdfa3u'] }
+else { $eInvoiceSets[''] = $PdfDir }
 $mustangVersion = (Invoke-Docker @('run', '--rm', '--platform', 'linux/amd64', '--network', 'none', '-v', "${mustangDir}:/tools/mustang:ro", $JavaImage,
         'java', '-jar', "/tools/mustang/$($Mustang.Archive)", '--help')).Stdout.Split("`n")[0].Trim()
-Write-Host "    $mustangVersion; ISDOC schema $($IsdocSchema.Name)"
+Write-Host "    $mustangVersion; ISDOC 6.0.2 XSD (vendored)"
 
 # Validates an ISDOC document against the XSD of its root element (Invoice or CommonDocument); returns the messages.
 function Test-IsdocSchema([string] $Path) {
@@ -435,8 +447,7 @@ function Test-IsdocSchema([string] $Path) {
     $messages = [Collections.Generic.List[string]]::new()
     if ($version -ne '6.0.2') { $messages.Add("version '$version' is not 6.0.2") }
     $schemas = [Xml.Schema.XmlSchemaSet]::new()
-    $schemas.XmlResolver = [Xml.XmlUrlResolver]::new()   # the XSD imports xmldsig-core-schema.xsd next to it
-    [void]$schemas.Add('http://isdoc.cz/namespace/2013', (Join-Path $isdocXsd $schemaFile))
+    [void]$schemas.Add('http://isdoc.cz/namespace/2013', (Join-Path $IsdocSchemaDir $schemaFile))
     $schemas.Compile()
     $settings = [Xml.XmlReaderSettings]::new()
     $settings.DtdProcessing = 'Prohibit'
@@ -449,49 +460,57 @@ function Test-IsdocSchema([string] $Path) {
     , $messages.ToArray()
 }
 
-$toolRun = Get-ToolRun $eInvoiceSource
-$found = @{}
-foreach ($pdf in @(Get-ChildItem -File -Path $eInvoiceSource -Filter '*.pdf' | Sort-Object Name)) {
-    $name = $pdf.BaseName
-    $list = Invoke-Docker ($toolRun + @('/tools/qpdf/bin/qpdf', '--list-attachments', "/pdf/$($pdf.Name)"))
-    $attachments = @($list.Stdout.Split("`n") | ForEach-Object { if ($_ -match '^(\S.*?) -> \d+,\d+\s*$') { $Matches[1] } })
+foreach ($suffix in $eInvoiceSets.Keys) {
+    $eInvoiceSource = $eInvoiceSets[$suffix]
+    $mustangCheck = "mustang$suffix"
+    $isdocCheck = "isdoc-xsd$suffix"
+    $isdocOut = Join-Path $OutputDir $isdocCheck
+    $mustangOut = Join-Path $OutputDir $mustangCheck
+    New-Item -ItemType Directory -Force $isdocOut, $mustangOut | Out-Null
+    $toolRun = Get-ToolRun $eInvoiceSource
+    $found = @{}
+    foreach ($pdf in @(Get-ChildItem -File -Path $eInvoiceSource -Filter '*.pdf' | Sort-Object Name)) {
+        $name = $pdf.BaseName
+        $list = Invoke-Docker ($toolRun + @('/tools/qpdf/bin/qpdf', '--list-attachments', "/pdf/$($pdf.Name)"))
+        $attachments = @($list.Stdout.Split("`n") | ForEach-Object { if ($_ -match '^(\S.*?) -> \d+,\d+\s*$') { $Matches[1] } })
 
-    if ($attachments | Where-Object { $_ -in 'factur-x.xml', 'xrechnung.xml', 'zugferd-invoice.xml' }) {
-        $found[$name] = 'mustang'
-        Write-Step "Mustang: $($pdf.Name)"
-        $log = "mustang/$name.xml"
-        # exit code 0 valid; the report's last <summary status="..."/> is the overall result (PDF/A, XML schema, Schematron, XMP)
-        $run = Invoke-Docker @('run', '--rm', '--platform', 'linux/amd64', '--network', 'none', '-w', '/tmp',
-            '-v', "${eInvoiceSource}:/pdf:ro", '-v', "${mustangDir}:/tools/mustang:ro", $JavaImage,
-            'java', '-jar', "/tools/mustang/$($Mustang.Archive)", '--action', 'validate', '--source', "/pdf/$($pdf.Name)",
-            '--fail-on-warnings', '--disable-file-logging') (Join-Path $OutputDir $log) (Join-Path $mustangOut "$name.stderr.txt")
-        $status = ([regex]::Matches($run.Stdout, '<summary status="(\w+)"\s*/>') | Select-Object -Last 1 | ForEach-Object { $_.Groups[1].Value })
-        if ($run.ExitCode -eq 0 -and $status -eq 'valid') { Add-Result 'mustang' $name $true 'pass' 'valid (PDF/A-3, XML schema and Schematron, XMP)' $log }
-        else {
-            $errors = @([regex]::Matches($run.Stdout, '<error[^>]*>([^<]*)</error>') | ForEach-Object { $_.Groups[1].Value.Trim() } | Select-Object -First 3)
-            Add-Result 'mustang' $name $true 'fail' "exit $($run.ExitCode), status '$status': $($errors -join '; ')" $log
+        if ($attachments | Where-Object { $_ -in 'factur-x.xml', 'xrechnung.xml', 'zugferd-invoice.xml' }) {
+            $found[$name] = 'mustang'
+            Write-Step "Mustang$(if ($suffix) { " ($($suffix.TrimStart('-')))" }): $($pdf.Name)"
+            $log = "$mustangCheck/$name.xml"
+            # exit code 0 valid; the report's last <summary status="..."/> is the overall result (PDF/A, XML schema, Schematron, XMP)
+            $run = Invoke-Docker @('run', '--rm', '--platform', 'linux/amd64', '--network', 'none', '-w', '/tmp',
+                '-v', "${eInvoiceSource}:/pdf:ro", '-v', "${mustangDir}:/tools/mustang:ro", $JavaImage,
+                'java', '-jar', "/tools/mustang/$($Mustang.Archive)", '--action', 'validate', '--source', "/pdf/$($pdf.Name)",
+                '--fail-on-warnings', '--disable-file-logging') (Join-Path $OutputDir $log) (Join-Path $mustangOut "$name.stderr.txt")
+            $status = ([regex]::Matches($run.Stdout, '<summary status="(\w+)"\s*/>') | Select-Object -Last 1 | ForEach-Object { $_.Groups[1].Value })
+            if ($run.ExitCode -eq 0 -and $status -eq 'valid') { Add-Result $mustangCheck $name $true 'pass' 'valid (PDF/A-3, XML schema and Schematron, XMP)' $log }
+            else {
+                $errors = @([regex]::Matches($run.Stdout, '<error[^>]*>([^<]*)</error>') | ForEach-Object { $_.Groups[1].Value.Trim() } | Select-Object -First 3)
+                Add-Result $mustangCheck $name $true 'fail' "exit $($run.ExitCode), status '$status': $($errors -join '; ')" $log
+            }
+        }
+
+        if ($attachments -contains 'invoice.isdoc') {
+            $found[$name] = 'isdoc-xsd'
+            Write-Step "ISDOC XSD$(if ($suffix) { " ($($suffix.TrimStart('-')))" }): $($pdf.Name)"
+            $log = "$isdocCheck/$name.txt"
+            $xmlFile = Join-Path $isdocOut "$name.isdoc"
+            # qpdf writes the attachment bytes unchanged into the output directory
+            $extract = (Get-Sandbox $eInvoiceSource) + @('-v', "${isdocOut}:/out", '-v', "${qpdfDir}:/tools/qpdf:ro", '-e', 'LD_LIBRARY_PATH=/tools/qpdf/lib',
+                $BaseImage, 'sh', '-c', "/tools/qpdf/bin/qpdf --show-attachment=invoice.isdoc '/pdf/$($pdf.Name)' > '/out/$name.isdoc'")
+            $run = Invoke-Docker $extract
+            if ($run.ExitCode -ne 0 -or -not (Test-Path $xmlFile)) { Add-Result $isdocCheck $name $true 'error' "qpdf could not extract invoice.isdoc: $($run.Stderr.Trim())" $log; continue }
+            $messages = Test-IsdocSchema $xmlFile
+            [IO.File]::WriteAllText((Join-Path $OutputDir $log), ($(if ($messages.Count) { $messages -join "`n" } else { 'valid' })), [Text.UTF8Encoding]::new($false))
+            if ($messages.Count -eq 0) { Add-Result $isdocCheck $name $true 'pass' 'invoice.isdoc valid against the ISDOC 6.0.2 XSD' $log }
+            else { Add-Result $isdocCheck $name $true 'fail' "$($messages.Count) message(s): $($messages | Select-Object -First 2)" $log }
         }
     }
-
-    if ($attachments -contains 'invoice.isdoc') {
-        $found[$name] = 'isdoc-xsd'
-        Write-Step "ISDOC XSD: $($pdf.Name)"
-        $log = "isdoc/$name.txt"
-        $xmlFile = Join-Path $isdocOut "$name.isdoc"
-        # qpdf writes the attachment bytes unchanged into the output directory
-        $extract = (Get-Sandbox $eInvoiceSource) + @('-v', "${isdocOut}:/out", '-v', "${qpdfDir}:/tools/qpdf:ro", '-e', 'LD_LIBRARY_PATH=/tools/qpdf/lib',
-            $BaseImage, 'sh', '-c', "/tools/qpdf/bin/qpdf --show-attachment=invoice.isdoc '/pdf/$($pdf.Name)' > '/out/$name.isdoc'")
-        $run = Invoke-Docker $extract
-        if ($run.ExitCode -ne 0 -or -not (Test-Path $xmlFile)) { Add-Result 'isdoc-xsd' $name $true 'error' "qpdf could not extract invoice.isdoc: $($run.Stderr.Trim())" $log; continue }
-        $messages = Test-IsdocSchema $xmlFile
-        [IO.File]::WriteAllText((Join-Path $OutputDir $log), ($(if ($messages.Count) { $messages -join "`n" } else { 'valid' })), [Text.UTF8Encoding]::new($false))
-        if ($messages.Count -eq 0) { Add-Result 'isdoc-xsd' $name $true 'pass' 'invoice.isdoc valid against the ISDOC 6.0.2 XSD' $log }
-        else { Add-Result 'isdoc-xsd' $name $true 'fail' "$($messages.Count) message(s): $($messages | Select-Object -First 2)" $log }
-    }
-}
-foreach ($golden in $GoldenEInvoices.Keys) {
-    if ((Test-Path (Join-Path $eInvoiceSource "$golden.pdf")) -and $found[$golden] -ne $GoldenEInvoices[$golden]) {
-        Add-Result $GoldenEInvoices[$golden] $golden $true 'fail' 'the golden e-invoice has no embedded e-invoice XML' ''
+    foreach ($golden in $GoldenEInvoices.Keys) {
+        if ((Test-Path (Join-Path $eInvoiceSource "$golden.pdf")) -and $found[$golden] -ne $GoldenEInvoices[$golden]) {
+            Add-Result ($GoldenEInvoices[$golden] + $suffix) $golden $true 'fail' 'the golden e-invoice has no embedded e-invoice XML' ''
+        }
     }
 }
 

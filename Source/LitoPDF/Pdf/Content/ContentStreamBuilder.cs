@@ -281,5 +281,44 @@ namespace LitoPDF.Pdf.Content
         }
 
         #endregion
+
+        #region Marked content
+
+        /// <summary>
+        /// Begins a marked-content sequence of a structure element (ISO 32000-1 sections 14.6 and 14.7.4.2):
+        /// <c>/Tag &lt;&lt;/MCID n&gt;&gt; BDC</c>. Only between text objects.
+        /// </summary>
+        public void BeginMarkedContent(byte[] tag, int mcid)
+        {
+            EnsureOutsideText();
+            _buffer.Append((byte)'/').Append(tag).Append(" <</MCID ").AppendInteger(mcid).Append(">> BDC\n");
+        }
+
+        /// <summary>Begins an artifact (section 14.8.2.2): <c>/Artifact BMC</c>, or with a property list of its type.</summary>
+        public void BeginArtifact(Tagging.ArtifactKind kind)
+        {
+            EnsureOutsideText();
+            _buffer.Append(kind switch
+            {
+                Tagging.ArtifactKind.PageHeader => "/Artifact <</Type /Pagination /Subtype /Header>> BDC\n",
+                Tagging.ArtifactKind.PageFooter => "/Artifact <</Type /Pagination /Subtype /Footer>> BDC\n",
+                Tagging.ArtifactKind.Pagination => "/Artifact <</Type /Pagination>> BDC\n",
+                _ => "/Artifact BMC\n"
+            });
+        }
+
+        public void EndMarkedContent()
+        {
+            EnsureOutsideText();
+            _buffer.Append("EMC\n");
+        }
+
+        private void EnsureOutsideText()
+        {
+            if (_inText)
+                throw new InvalidOperationException("A marked-content sequence cannot begin or end inside a text object.");
+        }
+
+        #endregion
     }
 }

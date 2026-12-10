@@ -13,6 +13,7 @@ using LitoPDF.Pdf.Images;
 using LitoPDF.Pdf.Metadata;
 using LitoPDF.Pdf.Objects;
 using LitoPDF.Pdf.Resources;
+using LitoPDF.Pdf.Tagging;
 using SkiaSharp;
 
 namespace LitoPDF.Pdf
@@ -58,7 +59,10 @@ namespace LitoPDF.Pdf
         private readonly List<FontResource> _pageFonts = [];
         private readonly List<ImageResource> _pageImages = [];
         private readonly List<AlphaState> _pageAlphaStates = [];
-        private readonly List<PdfDictionary> _pageAnnotations = [];
+        private readonly List<(PdfDictionary Annotation, PdfReference? Reference)> _pageAnnotations = [];
+
+        // the logical structure of a tagged PDF (WI-07356, Tagging/StructureTree.cs); null when the document is not tagged
+        private StructureTree? _structure;
         private bool _pageHasTransparency;
 
         private bool _finished;
@@ -67,7 +71,19 @@ namespace LitoPDF.Pdf
         {
             _target = target;
             _metadata = metadata;
+
+            // PDF/UA-1 (ISO 14289-1 section 7.1): the title identifies the document and is shown instead of the file name
+            if (metadata.Accessibility == PdfAccessibility.PdfUA1 && string.IsNullOrWhiteSpace(metadata.Title))
+                throw new InvalidOperationException("PDF/UA requires a document title: set DocumentMetadata.Title.");
+
             _conformance = metadata.EffectiveConformance;
+
+            // the natural language of the content (PDF/UA-1 section 7.2, ISO 19005-2 section 6.8.4 for level A)
+            if ((metadata.Accessibility == PdfAccessibility.PdfUA1 || _conformance is PdfConformance.PdfA2a or PdfConformance.PdfA3a)
+                && metadata.Language == null)
+            {
+                throw new InvalidOperationException("PDF/UA and PDF/A level A require the language of the document: set DocumentMetadata.Language (e.g. 'cs-CZ').");
+            }
 
             // a conflict among the caller's XMP properties fails before the first page, not after the last
             XmpPacket.GroupSchemas([.. metadata.XmpProperties ?? []]);
@@ -77,6 +93,15 @@ namespace LitoPDF.Pdf
         }
 
         private PdfFileWriter Writer => _writer ?? throw new InvalidOperationException("The document has not begun.");
+
+        /// <summary>
+        /// The structure tree of a tagged document, or null. Elements open structure and artifact scopes on it while they
+        /// draw (<see cref="StructureOf"/>); the canvas marks every piece of content it writes.
+        /// </summary>
+        internal StructureTree? Structure => _structure;
+
+        /// <summary>The structure tree behind <paramref name="canvas"/>, when it is the own writer's canvas of a tagged document.</summary>
+        internal static StructureTree? StructureOf(ICanvas canvas) => (canvas as PdfDocumentCanvas)?._structure;
 
         private bool PageIsOpen => _pageReference != null;
 
@@ -90,6 +115,10 @@ namespace LitoPDF.Pdf
 
             // the page tree comes last, but every page names it as its parent
             _pagesReference = _writer.Reserve();
+
+            _structure = _metadata.IsTagged
+                ? new StructureTree(_writer, requireAlternativeText: _metadata.Accessibility == PdfAccessibility.PdfUA1)
+                : null;
         }
 
         public void BeginPage(Size size)
@@ -107,6 +136,7 @@ namespace LitoPDF.Pdf
             _pageImages.Clear();
             _pageAlphaStates.Clear();
             _pageAnnotations.Clear();
+            _structure?.BeginPage(_pageIndex, _pageReference);
             _pageHasTransparency = false;
         }
 
@@ -115,14 +145,27 @@ namespace LitoPDF.Pdf
             var pageReference = _pageReference ?? throw new InvalidOperationException("There is no page to end.");
             var writer = Writer;
 
+            // closes the last marked-content sequence, so it must come before the content stream is written
+            var structParents = _structure?.EndPage(_content);
+
             var contents = writer.WriteCompressedStream(new PdfDictionary(), _content.Data);
 
             PdfArray? annotations = null;
             if (_pageAnnotations.Count > 0)
             {
                 annotations = new PdfArray();
-                foreach (var annotation in _pageAnnotations)
-                    annotations.Add(writer.WriteObject(annotation));
+                foreach (var (annotation, reference) in _pageAnnotations)
+                {
+                    if (reference == null)
+                    {
+                        annotations.Add(writer.WriteObject(annotation));
+                    }
+                    else
+                    {
+                        writer.WriteObject(reference, annotation);
+                        annotations.Add(reference);
+                    }
+                }
             }
 
             var page = new PdfDictionary()
@@ -133,6 +176,16 @@ namespace LitoPDF.Pdf
                 .Set("Contents", contents)
                 .Set("Annots", annotations)
                 .Set("Group", _pageHasTransparency ? TransparencyGroup() : null);
+
+            if (_structure != null)
+            {
+                // the parent tree entry of the page's marked content; the tab order of a page with annotations follows
+                // the structure (PDF/UA-1 section 7.18.3)
+                page.Set("StructParents", structParents is { } key ? new PdfInteger(key) : null);
+
+                if (annotations != null)
+                    page.SetName("Tabs", "S");
+            }
 
             writer.WriteObject(pageReference, page);
             _pages.Add(pageReference);
@@ -201,7 +254,7 @@ namespace LitoPDF.Pdf
                 names.Set("Dests", writer.WriteObject(BuildDestinationNameTree()));
 
             // embedded files of the whole document (WI-07357): the name tree for viewers, /AF for PDF/A-3
-            if (EmbeddedFiles.Write(writer, [.. _metadata.Attachments ?? []], info.CreationDate, info.ModifiedDate) is var (embeddedFiles, associatedFiles))
+            if (EmbeddedFiles.Write(writer, [.. _metadata.Attachments ?? []], info.CreationDate, info.ModifiedDate, tagged: _structure != null) is var (embeddedFiles, associatedFiles))
             {
                 names.Set("EmbeddedFiles", writer.WriteObject(embeddedFiles));
                 catalog.Set("AF", associatedFiles);
@@ -214,6 +267,9 @@ namespace LitoPDF.Pdf
             if (!_outline.IsEmpty)
                 catalog.Set("Outlines", _outline.Write(writer)).SetName("PageMode", "UseOutlines");
 
+            if (_structure != null)
+                AddStructureEntries(catalog);
+
             var pages = new PdfDictionary()
                 .SetName("Type", "Pages")
                 .Set("Kids", new PdfArray(_pages))
@@ -224,6 +280,19 @@ namespace LitoPDF.Pdf
             var infoReference = writer.WriteObject(BuildInfo(info));
 
             writer.Finish(catalogReference, infoReference);
+        }
+
+        /// <summary>
+        /// Catalog entries of a tagged PDF (ISO 32000-1 sections 14.7.2 and 14.7.1, table 321; PDF/UA-1 section 7.1): the
+        /// structure tree root, <c>/MarkInfo &lt;&lt;/Marked true&gt;&gt;</c>, and viewer preferences that show the
+        /// document title instead of the file name.
+        /// </summary>
+        private void AddStructureEntries(PdfDictionary catalog)
+        {
+            catalog
+                .Set("StructTreeRoot", _structure!.Write())
+                .Set("MarkInfo", new PdfDictionary().Set("Marked", PdfBoolean.True))
+                .Set("ViewerPreferences", new PdfDictionary().Set("DisplayDocTitle", PdfBoolean.True));
         }
 
         /// <summary>
@@ -257,7 +326,8 @@ namespace LitoPDF.Pdf
             ModifiedDate: PdfDate.ToDateTimeOffset(_metadata.ModifiedDate),
             Language: _metadata.Language,
             Conformance: _conformance,
-            Properties: [.. _metadata.XmpProperties ?? []]);
+            Properties: [.. _metadata.XmpProperties ?? []],
+            PdfUA1: _metadata.Accessibility == PdfAccessibility.PdfUA1);
 
         /// <summary>
         /// Document-level entries of the catalog for PDF/A (ISO 19005-2) and for every document: the XMP metadata stream
@@ -342,6 +412,7 @@ namespace LitoPDF.Pdf
             if (skColor.Alpha == 0)
                 return;
 
+            _structure?.MarkContent(_content, ContentKind.Shape);
             SetAlpha(skColor.Alpha);
             _content.SetFillColor(Rgb(skColor));
 
@@ -382,6 +453,7 @@ namespace LitoPDF.Pdf
             if (color.Alpha == 0)
                 return;
 
+            _structure?.MarkContent(_content, ContentKind.Text);
             SetAlpha(color.Alpha);
             var rgb = Rgb(color);
             _content.SetFillColor(rgb);
@@ -481,6 +553,7 @@ namespace LitoPDF.Pdf
             // the image space unit square with its first row at the top → the rectangle in the layout's Y-down space
             var placement = new PdfMatrix(size.Width, 0, 0, -size.Height, position.X, position.Y + size.Height);
 
+            _structure?.MarkContent(_content, ContentKind.Image);
             SetAlpha(255);
             _content.DrawXObject(resource.NameBytes, placement.Then(_matrix));
         }
@@ -521,7 +594,7 @@ namespace LitoPDF.Pdf
                     .SetName("S", "URI")
                     .Set("URI", PdfString.FromUtf8(url)));
 
-            _pageAnnotations.Add(annotation);
+            AddAnnotation(annotation, url);
         }
 
         public void DrawSectionLink(string sectionName, Size size)
@@ -531,7 +604,30 @@ namespace LitoPDF.Pdf
                     .SetName("S", "GoTo")
                     .Set("D", PdfString.FromUtf8(sectionName)));
 
-            _pageAnnotations.Add(annotation);
+            AddAnnotation(annotation, sectionName);
+        }
+
+        /// <summary>
+        /// Adds a link annotation to the page. In a tagged document the annotation gets its object number now, because its
+        /// <c>Link</c> structure element refers to it, a <c>/StructParent</c> entry, and a description in <c>/Contents</c>
+        /// (PDF/UA-1 section 7.18.5): the link's text, or else <paramref name="target"/>.
+        /// </summary>
+        private void AddAnnotation(PdfDictionary annotation, string target)
+        {
+            if (_structure == null)
+            {
+                _pageAnnotations.Add((annotation, null));
+                return;
+            }
+
+            var reference = Writer.Reserve();
+            var key = _structure.AddLinkAnnotation(reference, out var description);
+
+            annotation
+                .Set("Contents", PdfString.FromText(string.IsNullOrWhiteSpace(description) ? target : description))
+                .Set("StructParent", new PdfInteger(key));
+
+            _pageAnnotations.Add((annotation, reference));
         }
 
         /// <summary>

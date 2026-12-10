@@ -24,6 +24,18 @@ namespace LitoPDF.Elements
 
         protected override bool IsHeading => true;
 
+        internal override void Draw(Size availableSpace)
+        {
+            // tagged PDF: the content is the heading element H1–H6 of its level (its text blocks add no paragraphs)
+            var structure = Pdf.PdfDocumentCanvas.StructureOf(Canvas);
+            var opened = structure != null && structure.Begin(this, Pdf.Tagging.StructureTypes.Heading(Level));
+
+            base.Draw(availableSpace);
+
+            if (opened)
+                structure!.End();
+        }
+
         protected override string GetTitle()
         {
             if (ResolvedTitle != null)

@@ -37,18 +37,18 @@ namespace LitoPDF.Pdf
                     throw new InvalidOperationException($"Two attachments have the file name '{attachment.FileName}'; file names must be unique.");
             }
 
-            if (conformance is PdfConformance.PdfA2b or PdfConformance.PdfA2u)
+            if (conformance is PdfConformance.PdfA2b or PdfConformance.PdfA2u or PdfConformance.PdfA2a)
             {
                 throw new InvalidOperationException(
                     $"PDF/A-2 ({conformance}) allows only PDF/A files as attachments, which LitoPDF cannot verify. " +
-                    "Use PDF/A-3 (PdfA3b or PdfA3u), which allows attachments of any type, or no PDF/A conformance.");
+                    "Use PDF/A-3 (PdfA3a, PdfA3b or PdfA3u), which allows attachments of any type, or no PDF/A conformance.");
             }
 
             var profile = attachments.FirstOrDefault(x => x.RequiredByProfile != null)?.RequiredByProfile;
-            if (profile != null && conformance is not (PdfConformance.PdfA3b or PdfConformance.PdfA3u))
+            if (profile != null && conformance is not (PdfConformance.PdfA3a or PdfConformance.PdfA3b or PdfConformance.PdfA3u))
             {
                 throw new InvalidOperationException(
-                    $"A {profile} document must be PDF/A-3: set DocumentMetadata.PdfConformance to PdfA3b or PdfA3u (now {conformance}).");
+                    $"A {profile} document must be PDF/A-3: set DocumentMetadata.PdfConformance to PdfA3a, PdfA3b or PdfA3u (now {conformance}).");
             }
         }
 
@@ -57,7 +57,7 @@ namespace LitoPDF.Pdf
         /// and the <c>/AF</c> array of file specification references in the caller's order; null when there are none.
         /// </summary>
         public static (PdfDictionary NameTree, PdfArray AssociatedFiles)? Write(PdfFileWriter writer, IReadOnlyList<DocumentAttachment> attachments,
-            DateTimeOffset documentCreated, DateTimeOffset documentModified)
+            DateTimeOffset documentCreated, DateTimeOffset documentModified, bool tagged)
         {
             if (attachments.Count == 0)
                 return null;
@@ -83,13 +83,16 @@ namespace LitoPDF.Pdf
                     .SetName("Subtype", attachment.MimeType)
                     .Set("Params", parameters), content);
 
+                // ISO 14289-1 (PDF/UA-1) 7.11 asks for /F and /UF and recommends /Desc: a tagged document describes every
+                // file, by its file name when the caller gave no description
+                var description = !string.IsNullOrEmpty(attachment.Description) ? attachment.Description : tagged ? attachment.FileName : null;
                 var fileName = PdfString.FromText(attachment.FileName);
                 var specification = new PdfDictionary()
                     .SetName("Type", "Filespec")
                     .Set("F", fileName)
                     .Set("UF", fileName)
                     .Set("EF", new PdfDictionary().Set("F", stream).Set("UF", stream))
-                    .Set("Desc", string.IsNullOrEmpty(attachment.Description) ? null : PdfString.FromText(attachment.Description))
+                    .Set("Desc", description == null ? null : PdfString.FromText(description))
                     .SetName("AFRelationship", attachment.Relationship.ToString());
 
                 var reference = writer.WriteObject(specification);
