@@ -1,26 +1,30 @@
+using System.Buffers.Binary;
+using System.Text.Json;
 using LitoPDF;
 using LitoPDF.Fluent;
 using LitoPDF.GoldenDocuments;
 
-// Exports the golden documents for the external validators (qpdf, pdfcpu, veraPDF) and for manual review.
+// Exports the golden documents for the external validators (qpdf, pdfcpu, veraPDF), the rendering comparison and manual review.
 //   export <dir> [name ...] [--writer skia|litopdf]   writes <dir>/<name>.pdf for every (or the named) golden document,
 //                                                    with the given PDF writer (default: Settings.PdfWriter)
+//   images <dir> [name ...] [--dpi N]                writes the Skia raster of the pages (GenerateImages, default 96 DPI) to
+//                                                    <dir>/<name>/page-NNN.png (heavy documents: the first 3 pages) and
+//                                                    <dir>/<name>/pages.json (page count of the whole document, DPI, pixel sizes)
 //   list                                             prints the names
 
 var arguments = args.ToList();
-var writerIndex = arguments.IndexOf("--writer");
 
-if (writerIndex >= 0)
+if (TakeOption("--writer") is { } writerText)
 {
-    if (writerIndex + 1 >= arguments.Count || !Enum.TryParse<PdfWriter>(arguments[writerIndex + 1], ignoreCase: true, out var writer) || !Enum.IsDefined(writer))
-    {
-        Console.Error.WriteLine("--writer needs 'skia' or 'litopdf'.");
-        return 2;
-    }
+    if (!Enum.TryParse<PdfWriter>(writerText, ignoreCase: true, out var writer) || !Enum.IsDefined(writer))
+        return Fail("--writer needs 'skia' or 'litopdf'.");
 
     Settings.PdfWriter = writer;
-    arguments.RemoveRange(writerIndex, 2);
 }
+
+var dpi = 96;
+if (TakeOption("--dpi") is { } dpiText && (!int.TryParse(dpiText, out dpi) || dpi is < 18 or > 600))
+    return Fail("--dpi needs a whole number from 18 to 600.");
 
 switch (arguments.ToArray())
 {
@@ -31,8 +35,7 @@ switch (arguments.ToArray())
 
     case ["export", var directory, .. var names]:
         Directory.CreateDirectory(directory);
-        var selected = names.Length == 0 ? GoldenCatalog.All : names.Select(GoldenCatalog.Get).ToList();
-        foreach (var document in selected)
+        foreach (var document in Select(names))
         {
             var path = Path.Combine(directory, document.Name + ".pdf");
             document.Create().GeneratePdf(path);
@@ -40,7 +43,50 @@ switch (arguments.ToArray())
         }
         return 0;
 
+    case ["images", var directory, .. var names]:
+        foreach (var document in Select(names))
+        {
+            var target = Path.Combine(directory, document.Name);
+            if (Directory.Exists(target))
+                Directory.Delete(target, recursive: true);
+            Directory.CreateDirectory(target);
+
+            var raster = GoldenRaster.Render(document, dpi);
+            var pages = new List<object>();
+            for (var index = 0; index < raster.Pages.Count; index++)
+            {
+                var png = raster.Pages[index];
+                File.WriteAllBytes(Path.Combine(target, $"page-{index + 1:000}.png"), png);
+                // IHDR: width and height are the big-endian integers at bytes 16 and 20 of every PNG
+                pages.Add(new { width = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)), height = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)) });
+            }
+
+            var manifest = new { document = document.Name, heavy = document.Heavy, dpi, pageCount = raster.PageCount, pages };
+            File.WriteAllText(Path.Combine(target, "pages.json"), JsonSerializer.Serialize(manifest, new JsonSerializerOptions { WriteIndented = true }));
+            Console.WriteLine($"{target}\t{raster.Pages.Count} of {raster.PageCount} page(s) at {dpi} DPI");
+        }
+        return 0;
+
     default:
-        Console.Error.WriteLine("Usage: LitoPDF.GoldenDocuments export <dir> [name ...] [--writer skia|litopdf] | list");
-        return 2;
+        return Fail("Usage: LitoPDF.GoldenDocuments export <dir> [name ...] [--writer skia|litopdf] | images <dir> [name ...] [--dpi N] | list");
+}
+
+string? TakeOption(string name)
+{
+    var index = arguments.IndexOf(name);
+    if (index < 0)
+        return null;
+
+    var value = index + 1 < arguments.Count ? arguments[index + 1] : "";
+    arguments.RemoveRange(index, Math.Min(2, arguments.Count - index));
+    return value;
+}
+
+static IReadOnlyList<GoldenDocument> Select(string[] names) =>
+    names.Length == 0 ? GoldenCatalog.All : names.Select(GoldenCatalog.Get).ToList();
+
+static int Fail(string message)
+{
+    Console.Error.WriteLine(message);
+    return 2;
 }
