@@ -58,6 +58,10 @@ internal sealed record Expectation(
                 .Concat(["Żądanie wystawienia faktury", "Požiadavka na fakturáciu"])
                 .ToArray()),
 
+        [GoldenCatalog.Images.Name] = new(Pages: 2, A4,
+            ["Obrázky a kreslení", "Logo s průhledností na barevném podkladu", "JPEG s orientací EXIF 6 (otočeno o 90° doprava)",
+             "Graf nakreslený na plátno (Canvas)"]),
+
         [GoldenCatalog.LongWordNarrowColumn.Name] = new(Pages: 1, A4,
             ["Dlouhé slovo v úzkém sloupci", LongWordNarrowColumn.CzechWord]),
 
