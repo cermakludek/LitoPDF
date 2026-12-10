@@ -117,15 +117,7 @@ public sealed class ImagesDocument : IDocument
             using var sun = new SKPaint { IsAntialias = true, Color = new SKColor(0xFF, 0xD5, 0x4F) };
             canvas.DrawCircle(270, 45, 28, sun);
             using var arrow = new SKPaint { IsAntialias = true, Color = new SKColor(0xC6, 0x28, 0x28) };
-            using var path = new SKPath();
-            path.MoveTo(60, 20);
-            path.LineTo(100, 75);
-            path.LineTo(75, 75);
-            path.LineTo(75, 175);
-            path.LineTo(45, 175);
-            path.LineTo(45, 75);
-            path.LineTo(20, 75);
-            path.Close();
+            using var path = SKPath.ParseSvgPathData("M60 20 L100 75 L75 75 L75 175 L45 175 L45 75 L20 75 Z");
             canvas.DrawPath(path, arrow);
         }
         return Encode(bitmap, SKEncodedImageFormat.Jpeg, 90);
@@ -156,19 +148,17 @@ public sealed class ImagesDocument : IDocument
         var left = 10f;
         var bottom = size.Height - 10;
         var width = (size.Width - 20) / values.Length;
-        using var trend = new SKPath();
+        var previous = default(SKPoint?);
         for (var i = 0; i < values.Length; i++)
         {
             var height = values[i] * (size.Height - 20);
             var x = left + i * width;
             canvas.DrawRect(x + width * 0.2f, bottom - height, width * 0.6f, height, bar);
             var point = new SKPoint(x + width / 2, bottom - height - 6);
-            if (i == 0)
-                trend.MoveTo(point);
-            else
-                trend.LineTo(point);
+            if (previous is { } start)
+                canvas.DrawLine(start, point, line);
+            previous = point;
         }
-        canvas.DrawPath(trend, line);
         canvas.DrawLine(left, 5, left, bottom, axis);
         canvas.DrawLine(left, bottom, size.Width - 5, bottom, axis);
     }
