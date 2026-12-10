@@ -93,6 +93,39 @@ pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>       # validate existing PDF files
   by SHA-256 (verified after download, cached in `artifacts/validator-tools`). Update a version together
   with its checksum or digest.
 
+## Benchmarks
+
+`Source/LitoPDF.Benchmarks` measures the golden documents (`LitoPDF.GoldenDocuments`) with BenchmarkDotNet:
+the 5 000-row grid export, the acceptance protocol and the small document on **one core** (affinity mask and
+`DOTNET_PROCESSOR_COUNT=1`, like the one vCPU of the production App Service plan), and 8 acceptance protocols
+generated at once on **four cores** (the size of a GitHub-hosted runner; fewer when the machine has fewer).
+Peak memory is measured separately: each scenario runs three times in a fresh child process that generates it once
+and reads the operating system's peak counters (Windows peak working set and peak private bytes, Linux `VmHWM`).
+
+```shell
+cd Source
+dotnet build LitoPDF.Benchmarks -c Release
+dotnet LitoPDF.Benchmarks/bin/Release/net10.0/LitoPDF.Benchmarks.dll run          # full BenchmarkDotNet job (minutes)
+dotnet LitoPDF.Benchmarks/bin/Release/net10.0/LitoPDF.Benchmarks.dll run --ci     # short job used by CI
+dotnet LitoPDF.Benchmarks/bin/Release/net10.0/LitoPDF.Benchmarks.dll gate         # compare with the baseline
+```
+
+- Results: `benchmarks/results/results.json` (git-ignored; per scenario mean, allocated bytes, peak memory,
+  environment) plus the BenchmarkDotNet reports in `benchmarks/results/bdn`.
+- Gate: `benchmarks/baseline.json` is committed. **Allocations** (managed bytes per operation, deterministic for a
+  runtime) growing more than 10 % **fail** the CI job; **mean time** and **peak memory** growing more than 10 % only
+  **warn**, because shared CI runners are noisy and a gate nobody trusts gets ignored. The comparison (current,
+  baseline, delta, QuestPDF 2026.9.2 target) goes to the job summary.
+- The baseline comes from a Linux CI-mode run; times in it are informative only (they depend on the machine).
+- CI: the `benchmarks` job in `.github/workflows/ci.yml` runs on every push to `main` and uploads `results.json`
+  as the artifact `benchmarks` (kept 90 days).
+- Refreshing the baseline after an intended change (or a runtime update): download the `benchmarks` artifact of a
+  green run and run `gate --results <artifact>/results.json --update-baseline`, or run
+  `pwsh scripts/benchmarks-linux.ps1 -UpdateBaseline` (Docker, `mcr.microsoft.com/dotnet/sdk:10.0`). Commit the
+  baseline with the change and say why in the message: the git history of `benchmarks/baseline.json` is the
+  long-term performance history.
+- The older NUnit-wrapped benchmarks in `LitoPDF.Examples/*Benchmark.cs` are `[Explicit]` experiments, not gated.
+
 ## Releases
 
 - Packages: `LitoPDF`, `LitoPDF.FontSubset`, `LitoPDF.FontSubset.Glue`; namespaces and assemblies have the same names.
