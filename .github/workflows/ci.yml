@@ -124,6 +124,51 @@ jobs:
           include-hidden-files: false
           if-no-files-found: warn
 
+  render-compare:
+    # Renders the golden documents of the own PDF writer with poppler, PDFium (Chrome) and pdf.js (Firefox) and compares
+    # every page with LitoPDF's Skia raster and with the same renderer's drawing of the Skia-writer PDF (WI-07352), the
+    # same way as scripts/render-compare.ps1 locally. Gating, including the self-test that deliberately broken PDFs fail.
+    # Renderer versions are pinned in scripts/render-compare/ (images by digest, packages by version and hash).
+    name: render-compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          global-json-file: Source/global.json
+
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Source/**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Compare renderings of the golden documents
+        shell: pwsh
+        run: ./scripts/render-compare.ps1
+
+      - name: Upload comparison reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: render-compare
+          # the renderings of the 13 documents and the self-test are a few MB; heavy inputs (pdf-skia) are left out
+          path: |
+            artifacts/render-compare/results.md
+            artifacts/render-compare/junit.xml
+            artifacts/render-compare/compare
+            artifacts/render-compare/pdf
+            artifacts/render-compare/reference
+            artifacts/render-compare/render
+            artifacts/render-compare/selftest/compare
+          include-hidden-files: false
+          if-no-files-found: warn
+
   # Performance benchmarks and the allocation gate (WI-07351). Separate from build-and-test so it neither slows nor
   # blocks it. Allocations over the baseline fail; time and peak memory only warn (see CONTRIBUTING.md, Benchmarks).
   benchmarks:

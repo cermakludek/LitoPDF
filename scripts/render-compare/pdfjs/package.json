@@ -1,0 +1,10 @@
+{
+  "name": "litopdf-render-pdfjs",
+  "private": true,
+  "description": "pdf.js renderer of the rendering comparison (scripts/render-compare.ps1). Exact versions; package-lock.json pins every package by integrity hash.",
+  "type": "module",
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "pdfjs-dist": "6.5.438"
+  }
+}
