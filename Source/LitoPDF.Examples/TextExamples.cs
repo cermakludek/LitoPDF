@@ -125,8 +125,6 @@ namespace LitoPDF.Examples
         }
 
         [Test]
-
-        [Ignore("Known library bug: with a random sentence and negative letter spacing the layout sometimes never fits (fails ~4 of 6 runs on upstream main). Fixed by upstream PR #21 (letter spacing width), merged in WI-07349, which removes this Ignore.")]
         public void LetterSpacing()
         {
             RenderingTest
@@ -141,7 +139,9 @@ namespace LitoPDF.Examples
                         .Column(column =>
                         {
                             var letterSpacing = new[] { -0.1f, 0f, 0.2f };
-                            var paragraph = Placeholders.Sentence().ToUpper();
+                            // a fixed text, so the test is repeatable: with negative spacing the measured width used to
+                            // ignore the spacing, so a nearly full line was measured wider than it is and never fitted
+                            const string paragraph = "SED UT PERSPICIATIS UNDE OMNIS ISTE NATUS ERROR SIT VOLUPTATEM ACCUSANTIUM DOLOREMQUE LAUDANTIUM, TOTAM REM APERIAM, EAQUE IPSA QUAE AB ILLO INVENTORE VERITATIS ET QUASI ARCHITECTO BEATAE VITAE DICTA SUNT EXPLICABO.";
 
                             foreach (var spacing in letterSpacing)
                             {
