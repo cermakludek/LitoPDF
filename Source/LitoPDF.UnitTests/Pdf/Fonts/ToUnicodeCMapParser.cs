@@ -23,7 +23,7 @@ namespace LitoPDF.UnitTests.Pdf.Fonts
 
             foreach (Match block in Regex.Matches(text, @"(\d+) beginbfchar\n(.*?)endbfchar", RegexOptions.Singleline))
             {
-                var entries = Regex.Matches(block.Groups[2].Value, @"<([0-9A-F]{4})> <([0-9A-F]+)>");
+                var entries = Regex.Matches(block.Groups[2].Value, @"<([0-9A-F]{4})> <([0-9A-F]*)>");
                 CheckCount(block, entries.Count);
                 foreach (Match entry in entries)
                     Add(result, Code(entry.Groups[1].Value), Utf16(entry.Groups[2].Value));

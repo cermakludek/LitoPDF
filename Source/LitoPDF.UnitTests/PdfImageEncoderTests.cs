@@ -596,7 +596,7 @@ namespace LitoPDF.UnitTests
         /// it carries an Adobe APP14 segment (transform 0) and stores the samples inverted, as Photoshop does; without it
         /// the samples are inverted too (Skia reads every 4-component JPEG as inverted CMYK).
         /// </summary>
-        private static byte[] CmykJpeg(byte c, byte m, byte y, byte k, bool adobe)
+        internal static byte[] CmykJpeg(byte c, byte m, byte y, byte k, bool adobe)
         {
             var output = new List<byte> { 0xFF, 0xD8 };
 

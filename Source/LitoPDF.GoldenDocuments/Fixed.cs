@@ -21,7 +21,18 @@ public static class Fixed
         Creator = "LitoPDF.GoldenDocuments",
         CreationDate = Timestamp,
         ModifiedDate = Timestamp,
+        Language = "cs-CZ",
+        PdfConformance = Conformance,
     };
+
+    /// <summary>
+    /// The PDF/A level of every golden document created after it is set (the export tool's <c>--conformance</c>);
+    /// default none.
+    /// </summary>
+    public static PdfConformance Conformance { get; set; } = PdfConformance.None;
+
+    /// <summary>Namespace of the caller-defined XMP properties of the golden documents.</summary>
+    public const string XmpNamespace = "https://github.com/cermakludek/LitoPDF/ns/golden-documents/1.0/";
 
     /// <summary>Formats a number the Czech way ("12 345,50"), independent of the current culture.</summary>
     public static string Number(decimal value, string format = "N2") => value.ToString(format, Culture);

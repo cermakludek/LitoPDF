@@ -18,8 +18,8 @@ namespace LitoPDF.Pdf.Images
 
         public int BitsPerComponent { get; init; } = 8;
 
-        /// <summary><c>DCTDecode</c> (JPEG pass-through) or <c>FlateDecode</c>.</summary>
-        public required string Filter { get; init; }
+        /// <summary><c>DCTDecode</c> (JPEG pass-through), <c>FlateDecode</c>, or null for raw samples (no compression).</summary>
+        public required string? Filter { get; init; }
 
         /// <summary>
         /// For an Adobe CMYK JPEG whose samples are stored inverted, the writer adds <c>/Decode [1 0 1 0 1 0 1 0]</c>.
@@ -45,6 +45,16 @@ namespace LitoPDF.Pdf.Images
         public static PdfImage Encode(SKImage image)
         {
             return ImageEncoding.Encode(image);
+        }
+
+        /// <summary>
+        /// As <see cref="Encode(SKImage)"/>, with the document's options: <paramref name="allowCmyk"/> false decodes a CMYK
+        /// JPEG to RGB instead of passing it through (PDF/A with an RGB output intent allows no DeviceCMYK);
+        /// <paramref name="compression"/> sets the Flate level of decoded images (<see cref="Drawing.PdfCompression.None"/>: no filter).
+        /// </summary>
+        public static PdfImage Encode(SKImage image, bool allowCmyk, Drawing.PdfCompression compression)
+        {
+            return ImageEncoding.Encode(image, allowCmyk, compression);
         }
     }
 }

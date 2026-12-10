@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using AwesomeAssertions;
 using LitoPDF.Pdf.Fonts;
 using NUnit.Framework;
@@ -83,16 +84,20 @@ namespace LitoPDF.UnitTests.Pdf.Fonts
         }
 
         [Test]
-        public void GlyphsWithoutTextGetNoToUnicodeEntry()
+        public void GlyphsWithoutTextMapToAnEmptyString()
         {
+            // a further glyph of a cluster: its text belongs to the first glyph, yet PDF/A-u wants every code mapped
             using var typeface = LoadLato("Lato-Regular.ttf");
             var glyphText = GlyphText(typeface, "ab");
             var second = glyphText.Keys.Max();
             glyphText[second] = "";
 
-            var map = ToUnicodeCMapParser.Parse(FontEmbedder.Embed(typeface, glyphText).ToUnicode);
+            var font = FontEmbedder.Embed(typeface, glyphText);
+            var map = ToUnicodeCMapParser.Parse(font.ToUnicode);
 
-            map.Should().ContainKey(glyphText.Keys.Min()).And.NotContainKey(second);
+            map.Should().ContainKey(glyphText.Keys.Min());
+            map[second].Should().BeEmpty();
+            Encoding.ASCII.GetString(font.ToUnicode).Should().Contain($"<{second:X4}> <>\n");
         }
 
         [Test]

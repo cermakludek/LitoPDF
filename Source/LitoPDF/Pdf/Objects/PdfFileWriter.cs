@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using LitoPDF.Drawing;
 
 namespace LitoPDF.Pdf.Objects
 {
@@ -34,7 +35,16 @@ namespace LitoPDF.Pdf.Objects
         /// <summary>The number of bytes written so far (offsets in the file are relative to the header).</summary>
         public long Position => _position;
 
-        public CompressionLevel CompressionLevel { get; init; } = CompressionLevel.Optimal;
+        /// <summary>How <see cref="WriteCompressedStream(PdfDictionary, ReadOnlySpan{byte})"/> compresses; <see cref="PdfCompression.None"/> writes the data as it is.</summary>
+        public PdfCompression Compression { get; init; } = PdfCompression.Optimal;
+
+        /// <summary>The zlib level of a compression setting other than <see cref="PdfCompression.None"/>.</summary>
+        internal static CompressionLevel ToCompressionLevel(PdfCompression compression) => compression switch
+        {
+            PdfCompression.Fastest => CompressionLevel.Fastest,
+            PdfCompression.SmallestSize => CompressionLevel.SmallestSize,
+            _ => CompressionLevel.Optimal
+        };
 
         public void WriteHeader()
         {
@@ -66,7 +76,10 @@ namespace LitoPDF.Pdf.Objects
             Flush();
         }
 
-        /// <summary>Writes a stream object, Flate-compressing <paramref name="data"/> (adds <c>/Filter /FlateDecode</c> and <c>/Length</c>).</summary>
+        /// <summary>
+        /// Writes a stream object, Flate-compressing <paramref name="data"/> (adds <c>/Filter /FlateDecode</c> and
+        /// <c>/Length</c>), or as it is when <see cref="Compression"/> is <see cref="PdfCompression.None"/>.
+        /// </summary>
         public PdfReference WriteCompressedStream(PdfDictionary dictionary, ReadOnlySpan<byte> data)
         {
             var reference = Reserve();
@@ -76,6 +89,12 @@ namespace LitoPDF.Pdf.Objects
 
         public void WriteCompressedStream(PdfReference reference, PdfDictionary dictionary, ReadOnlySpan<byte> data)
         {
+            if (Compression == PdfCompression.None)
+            {
+                WriteStream(reference, dictionary, data);
+                return;
+            }
+
             Compress(data);
             dictionary.Set("Filter", new PdfName("FlateDecode"));
             WriteStream(reference, dictionary, _compressed.GetBuffer().AsSpan(0, (int)_compressed.Length));
@@ -110,7 +129,7 @@ namespace LitoPDF.Pdf.Objects
 
             // ZLibStream writes the zlib format of RFC 1950 (header, deflate data, Adler-32), which is exactly what
             // the FlateDecode filter expects (ISO 32000-1 section 7.4.4)
-            using (var zlib = new ZLibStream(_compressed, CompressionLevel, leaveOpen: true))
+            using (var zlib = new ZLibStream(_compressed, ToCompressionLevel(Compression), leaveOpen: true))
                 zlib.Write(data);
         }
 

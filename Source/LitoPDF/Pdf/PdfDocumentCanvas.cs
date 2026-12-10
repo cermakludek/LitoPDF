@@ -10,6 +10,7 @@ using LitoPDF.Infrastructure;
 using LitoPDF.Pdf.Content;
 using LitoPDF.Pdf.Fonts;
 using LitoPDF.Pdf.Images;
+using LitoPDF.Pdf.Metadata;
 using LitoPDF.Pdf.Objects;
 using LitoPDF.Pdf.Resources;
 using LitoPDF.Pdf.Tagging;
@@ -32,6 +33,7 @@ namespace LitoPDF.Pdf
     {
         private readonly Stream _target;
         private readonly DocumentMetadata _metadata;
+        private readonly PdfConformance _conformance;
 
         private PdfFileWriter? _writer;
         private PdfReference? _pagesReference;
@@ -61,6 +63,7 @@ namespace LitoPDF.Pdf
 
         // the logical structure of a tagged PDF (WI-07356, Tagging/StructureTree.cs); null when the document is not tagged
         private StructureTree? _structure;
+        private bool _pageHasTransparency;
 
         private bool _finished;
 
@@ -72,6 +75,10 @@ namespace LitoPDF.Pdf
             // PDF/UA-1 (ISO 14289-1 section 7.1): the title identifies the document and is shown instead of the file name
             if (metadata.Accessibility == PdfAccessibility.PdfUA1 && string.IsNullOrWhiteSpace(metadata.Title))
                 throw new InvalidOperationException("PDF/UA requires a document title: set DocumentMetadata.Title.");
+            _conformance = metadata.EffectiveConformance;
+
+            // a conflict among the caller's XMP properties fails before the first page, not after the last
+            XmpPacket.GroupSchemas([.. metadata.XmpProperties ?? []]);
         }
 
         private PdfFileWriter Writer => _writer ?? throw new InvalidOperationException("The document has not begun.");
@@ -92,7 +99,7 @@ namespace LitoPDF.Pdf
         public void BeginDocument()
         {
             _writer?.Dispose();
-            _writer = new PdfFileWriter(_target);
+            _writer = new PdfFileWriter(_target) { Compression = _metadata.Compression };
             _writer.WriteHeader();
 
             // the page tree comes last, but every page names it as its parent
@@ -119,6 +126,7 @@ namespace LitoPDF.Pdf
             _pageAlphaStates.Clear();
             _pageAnnotations.Clear();
             _structure?.BeginPage(_pageIndex, _pageReference);
+            _pageHasTransparency = false;
         }
 
         public void EndPage()
@@ -155,7 +163,8 @@ namespace LitoPDF.Pdf
                 .Set("MediaBox", new PdfArray(0, 0, new PdfReal(_pageSize.Width), new PdfReal(_pageSize.Height)))
                 .Set("Resources", BuildPageResources())
                 .Set("Contents", contents)
-                .Set("Annots", annotations);
+                .Set("Annots", annotations)
+                .Set("Group", _pageHasTransparency ? TransparencyGroup() : null);
 
             if (_structure != null)
             {
@@ -226,6 +235,9 @@ namespace LitoPDF.Pdf
                 .SetName("Type", "Catalog")
                 .Set("Pages", _pagesReference);
 
+            var info = InfoValues();
+            AddConformanceEntries(catalog, info);
+
             if (_destinations.Count > 0)
                 catalog.Set("Names", new PdfDictionary().Set("Dests", writer.WriteObject(BuildDestinationNameTree())));
 
@@ -243,7 +255,7 @@ namespace LitoPDF.Pdf
             writer.WriteObject(_pagesReference!, pages);
 
             var catalogReference = writer.WriteObject(catalog);
-            var infoReference = writer.WriteObject(BuildInfo());
+            var infoReference = writer.WriteObject(BuildInfo(info));
 
             writer.Finish(catalogReference, infoReference);
         }
@@ -265,20 +277,64 @@ namespace LitoPDF.Pdf
         /// The Info dictionary (ISO 32000-1 section 14.3.3). Dates in the form of section 7.9.4 with the offset from UTC
         /// (<see cref="PdfDate"/>), so the same metadata gives the same bytes on every machine.
         /// </summary>
-        private PdfDictionary BuildInfo()
+        private static PdfDictionary BuildInfo(XmpPacket.Values info)
         {
             return new PdfDictionary()
-                .Set("Title", Text(_metadata.Title))
-                .Set("Author", Text(_metadata.Author))
-                .Set("Subject", Text(_metadata.Subject))
-                .Set("Keywords", Text(_metadata.Keywords))
-                .Set("Creator", Text(_metadata.Creator))
-                .Set("Producer", Text(_metadata.Producer ?? "LitoPDF"))
-                .Set("CreationDate", Text(PdfDate.Format(PdfDate.ToDateTimeOffset(_metadata.CreationDate))))
-                .Set("ModDate", Text(PdfDate.Format(PdfDate.ToDateTimeOffset(_metadata.ModifiedDate))));
+                .Set("Title", Text(info.Title))
+                .Set("Author", Text(info.Author))
+                .Set("Subject", Text(info.Subject))
+                .Set("Keywords", Text(info.Keywords))
+                .Set("Creator", Text(info.Creator))
+                .Set("Producer", Text(info.Producer))
+                .Set("CreationDate", Text(PdfDate.Format(info.CreationDate)))
+                .Set("ModDate", Text(PdfDate.Format(info.ModifiedDate)));
 
             static PdfString? Text(string? value) => string.IsNullOrEmpty(value) ? null : PdfString.FromText(value);
         }
+
+        /// <summary>The metadata as written to both the Info dictionary and the XMP packet, so the two are always equal.</summary>
+        private XmpPacket.Values InfoValues() => new(
+            Title: XmpPacket.CleanText(_metadata.Title),
+            Author: XmpPacket.CleanText(_metadata.Author),
+            Subject: XmpPacket.CleanText(_metadata.Subject),
+            Keywords: XmpPacket.CleanText(_metadata.Keywords),
+            Creator: XmpPacket.CleanText(_metadata.Creator),
+            Producer: XmpPacket.CleanText(_metadata.Producer) ?? "LitoPDF",
+            CreationDate: PdfDate.ToDateTimeOffset(_metadata.CreationDate),
+            ModifiedDate: PdfDate.ToDateTimeOffset(_metadata.ModifiedDate),
+            Language: _metadata.Language,
+            Conformance: _conformance,
+            Properties: [.. _metadata.XmpProperties ?? []]);
+
+        /// <summary>
+        /// Document-level entries of the catalog for PDF/A (ISO 19005-2) and for every document: the XMP metadata stream
+        /// (section 14.3.2; not compressed, as PDF/A practice expects), the sRGB output intent (14.11.5; ISO 19005-2 6.2.3)
+        /// and the natural language (<c>/Lang</c>, 14.9.2). Both the metadata and the output intent are written for every
+        /// document: they cost about 3 kB, keep one tested code path, and state what is true anyway (LitoPDF's colours are
+        /// sRGB). A PDF/A level adds only the identification to the XMP packet.
+        /// </summary>
+        private void AddConformanceEntries(PdfDictionary catalog, XmpPacket.Values info)
+        {
+            var writer = Writer;
+
+            var metadata = writer.WriteStream(
+                new PdfDictionary().SetName("Type", "Metadata").SetName("Subtype", "XML"),
+                XmpPacket.Build(info));
+
+            catalog
+                .Set("Metadata", metadata)
+                .Set("OutputIntents", new PdfArray(OutputIntent.Write(writer)))
+                .Set("Lang", info.Language == null ? null : PdfString.FromText(info.Language));
+        }
+
+        /// <summary>
+        /// The page group of a page that uses transparency (constant alpha or a soft mask; ISO 32000-1 section 11.6.6 and
+        /// 11.4.7): the blending colour space DeviceRGB, as ISO 19005-2 section 6.2.10 asks for.
+        /// </summary>
+        private static PdfDictionary TransparencyGroup() => new PdfDictionary()
+            .SetName("Type", "Group")
+            .SetName("S", "Transparency")
+            .SetName("CS", "DeviceRGB");
 
         /// <summary>
         /// The name tree of named destinations (sections 7.9.6 and 12.3.2.3): one root node whose keys are sorted by their
@@ -469,6 +525,8 @@ namespace LitoPDF.Pdf
                 _pageImages.Add(resource);
             }
 
+            _pageHasTransparency |= resource.HasSoftMask;
+
             // the image space unit square with its first row at the top → the rectangle in the layout's Y-down space
             var placement = new PdfMatrix(size.Width, 0, 0, -size.Height, position.X, position.Y + size.Height);
 
@@ -600,6 +658,13 @@ namespace LitoPDF.Pdf
         {
             if (!_fontsByTypeface.TryGetValue(typeface, out var font))
             {
+                if (_conformance != PdfConformance.None && FontLicensing.IsEmbeddingRestricted(typeface))
+                {
+                    throw new InvalidOperationException(
+                        $"The font '{typeface.FamilyName}' does not allow embedding (OS/2 fsType: restricted licence), " +
+                        "and PDF/A requires every font to be embedded. Use another font or no PDF/A conformance.");
+                }
+
                 font = new FontResource(typeface, Writer.Reserve(), "F" + (_fonts.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
                 _fontsByTypeface[typeface] = font;
                 _fonts.Add(font);
@@ -619,12 +684,16 @@ namespace LitoPDF.Pdf
             if (_imagesByInstance.TryGetValue(image, out var known))
                 return known;
 
-            var encoded = ImageEncoder.Encode(image);
+            // PDF/A with the sRGB output intent allows no DeviceCMYK: a CMYK JPEG is decoded to RGB then
+            var encoded = ImageEncoder.Encode(image, allowCmyk: _conformance == PdfConformance.None, _metadata.Compression);
 
             if (!_imagesByHash.TryGetValue(encoded.Hash, out var resource))
             {
                 var reference = ImageResource.Write(Writer, encoded);
-                resource = new ImageResource(reference, "Im" + (_imagesByHash.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                resource = new ImageResource(reference, "Im" + (_imagesByHash.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture))
+                {
+                    HasSoftMask = encoded.SoftMask != null
+                };
                 _imagesByHash[encoded.Hash] = resource;
             }
 
@@ -661,6 +730,7 @@ namespace LitoPDF.Pdf
 
             _content.SetGraphicsState(state.NameBytes);
             _alpha = alpha;
+            _pageHasTransparency |= alpha < 255;
         }
 
         private SKColor ParseColor(string color)

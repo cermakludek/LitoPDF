@@ -81,27 +81,54 @@ pwsh scripts/validate-pdfs.ps1 -Document small     # only the named documents
 pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>       # validate existing PDF files instead
 ```
 
-- `qpdf --check` (structure) and `pdfcpu validate` in relaxed mode gate the build.
-- `pdfcpu validate` in strict mode is reported only: SkiaSharp writes a `%PDF-1.4` header but uses the
-  PDF 1.5 key `/Tabs`, the only strict finding (`-PdfcpuStrictGating` makes it gating).
-- veraPDF checks PDF/A-2b, 2u, 3b, 3u and PDF/UA-1 (the "u" profiles and PDF/UA include ToUnicode
-  coverage). Reported only while LitoPDF does not produce PDF/A or PDF/UA; the switch is the default of
-  `-VeraPdfGatingProfiles` in the script (PDF/A work adds `2b`, `2u`, `3b`, `3u`, PDF/UA work adds `ua1`).
+- `qpdf --check` (structure) and `pdfcpu validate` in relaxed and strict mode gate the build
+  (`-PdfcpuStrictGating:$false` reports strict mode only, e.g. for SkiaSharp output, which writes a `%PDF-1.4`
+  header but uses the PDF 1.5 key `/Tabs`).
+- veraPDF gates PDF/A-2b, 2u, 3b and 3u (the "u" profiles include ToUnicode coverage): the golden documents are
+  exported once without a PDF/A declaration (`pdf/`) and once per level (`pdf-a/2b` … `pdf-a/3u`, export option
+  `--conformance pdfa3u`), and each level is checked by its own profile, since a file declares exactly one level.
+  qpdf and pdfcpu check `pdf/` and `pdf-a/3u`. PDF/UA-1 is reported only until WI-07356 adds `ua1` to the default of
+  `-VeraPdfGatingProfiles`. With `-PdfDir` every profile checks that one directory.
 - Reports go to `artifacts/pdf-validation` (in CI the artifact `pdf-validation`): `results.md` (document ×
   check matrix, also the job summary), `junit.xml`, `verapdf-rules.md` and the raw output of every tool.
 - Tool versions are pinned in the script: Docker images by digest, the qpdf and pdfcpu release binaries
   by SHA-256 (verified after download, cached in `artifacts/validator-tools`). Update a version together
   with its checksum or digest.
 
+### PDF/A
+
+LitoPDF's own writer produces PDF/A-2b, 2u, 3b and 3u (ISO 19005-2/-3), chosen per document with
+`DocumentMetadata.PdfConformance`; the older `DocumentMetadata.PdfA = true` still means PDF/A-2b. The SkiaSharp writer
+supports only PDF/A-2b and refuses the other levels.
+
+- **Always written**, with or without PDF/A: the XMP metadata stream (uncompressed, equal to the Info dictionary:
+  `dc:title`, `dc:creator`, `dc:description`, `pdf:Keywords`, `pdf:Producer`, `xmp:CreatorTool`, `xmp:CreateDate`,
+  `xmp:ModifyDate`, `xmp:MetadataDate`, the dates with the same offset as the Info dates) and the sRGB output intent
+  (`GTS_PDFA1`, the CC0 profile `Source/LitoPDF/Resources/ColorProfiles/sRGB-v2-magic.icc`, 736 bytes). Together about
+  3 kB; they state what is true anyway (LitoPDF's colours are sRGB) and keep one code path that veraPDF checks.
+- **A PDF/A level adds** the identification (`pdfaid:part`, `pdfaid:conformance`), decodes CMYK JPEG to RGB (no
+  DeviceCMYK under an RGB output intent) and refuses fonts whose licence forbids embedding (OS/2 `fsType` 2).
+- A page that uses transparency (constant alpha, an image with alpha) gets a page group with `/CS /DeviceRGB`.
+- Every glyph code has a ToUnicode entry; a glyph without characters of its own (a combining mark drawn as a further
+  glyph of its cluster) maps to an empty string, so the "u" levels hold and the text is extracted once.
+- `DocumentMetadata.Language` writes `/Lang` and `dc:language`; `DocumentMetadata.XmpProperties` adds own text
+  properties, each namespace described by a PDF/A extension schema (veraPDF rejects undescribed properties).
+- Not yet: level "a" and PDF/UA (tagged PDF, WI-07356), embedded files of PDF/A-3 (WI-07357).
+- The writer's PDF/A tests are in `LitoPDF.UnitTests/Pdf/PdfAConformanceTests.cs` and
+  `LitoPDF.RegressionTests/PdfAConformanceTests.cs`; conformance itself is proven by veraPDF over the golden documents.
+
 ### PDF writer
 
 `Settings.PdfWriter` chooses the writer of `GeneratePdf`: `LitoPdf` (the default, the own managed writer,
 `Source/LitoPDF/Pdf`, see `docs/adr/0001-own-pdf-writer.md`) or `Skia` (SkiaSharp's `SKDocument`, the former output,
-kept for comparison until PDF/A). The environment variable
+kept for comparison). The environment variable
 `LITOPDF_PDF_WRITER=litopdf` (or `skia`) sets the default for a whole process, e.g. a test run. The golden documents
 are exported with a chosen writer by `LitoPDF.GoldenDocuments export <dir> --writer litopdf`; validate them with
 `pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>` (the own writer writes `%PDF-1.7`, so pdfcpu strict mode passes too).
 The writer's unit tests (`LitoPDF.UnitTests/Pdf`) keep their PDFs in `bin/<configuration>/net10.0/litopdf-writer`.
+`DocumentMetadata.Compression = PdfCompression.None` writes the streams uncompressed, to read a PDF's content while
+debugging (`Fastest` and `SmallestSize` trade size for speed; the default is `Optimal`).
+
 Features beyond what Skia can write go to `ICanvas` as calls the Skia canvases ignore, e.g. the document outline
 (`Bookmark`, `Heading`, `DrawBookmark`, `Pdf/PdfOutline.cs`; tests in `LitoPDF.UnitTests/Pdf/OutlineTests.cs`).
 

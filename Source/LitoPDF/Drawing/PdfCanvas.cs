@@ -65,8 +65,19 @@ namespace LitoPDF.Drawing
 
                 RasterDpi = metadata.RasterDpi,
                 EncodingQuality = metadata.ImageQuality,
-                PdfA = metadata.PdfA
+                PdfA = SkiaPdfA(metadata.EffectiveConformance)
             };
         }
+
+        /// <summary>
+        /// Skia's PDF/A flag writes the identification of PDF/A-2b; other levels need LitoPDF's own writer.
+        /// </summary>
+        private static bool SkiaPdfA(PdfConformance conformance) => conformance switch
+        {
+            PdfConformance.None => false,
+            PdfConformance.PdfA2b => true,
+            _ => throw new NotSupportedException(
+                $"The SkiaSharp PDF writer supports only PDF/A-2b, not {conformance}. Use Settings.PdfWriter = PdfWriter.LitoPdf.")
+        };
     }
 }

@@ -24,7 +24,20 @@ namespace LitoPDF.UnitTests.Pdf.Fonts
         }
 
         [Test]
-        public void MapsSurrogatePairsClustersAndSkipsEmptyText()
+        public void LeavesOutNullAndByteOrderMarks()
+        {
+            // PDF/A-2u/3u (ISO 19005-2 6.2.11.7.2) forbid U+0000, U+FEFF and U+FFFE as Unicode values
+            var map = ToUnicodeCMapParser.Parse(ToUnicodeCMap.Build(new Dictionary<ushort, string>
+            {
+                [20] = "\uFEFF",
+                [21] = "a\u0000b",
+                [22] = "\uFFFEc",
+            }));
+
+            map.Should().BeEquivalentTo(new Dictionary<ushort, string> { [20] = "", [21] = "ab", [22] = "c" });
+        }
+        [Test]
+        public void MapsSurrogatePairsClustersAndEmptyText()
         {
             var map = ToUnicodeCMapParser.Parse(ToUnicodeCMap.Build(new Dictionary<ushort, string>
             {
@@ -42,6 +55,7 @@ namespace LitoPDF.UnitTests.Pdf.Fonts
                 [11] = "\U0001F600",
                 [12] = "fi",
                 [13] = "č",
+                [14] = "", // mapped to nothing: PDF/A-u wants every used code mapped
                 [15] = "�",
             });
         }
