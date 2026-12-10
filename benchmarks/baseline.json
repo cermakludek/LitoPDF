@@ -20,9 +20,9 @@
       "source": "QuestPDF 2026.9.2, acceptance protocol: 156-235 ms"
     }
   },
-  "updatedUtc": "2026-12-10T15:09:32.4132488Z",
+  "updatedUtc": "2026-12-10T16:18:35.6791641Z",
   "mode": "ci",
-  "commit": "4f9c585109382ed7b956638c2fd91499f461c1a2",
+  "commit": "94b97b2aaa67bb076b32595e87df94a3ba59647d",
   "environment": {
     "os": "linux",
     "osDescription": "Ubuntu 24.04.4 LTS",
@@ -36,27 +36,27 @@
   },
   "scenarios": {
     "acceptance-protocol": {
-      "allocatedBytes": 13107317,
-      "meanMs": 47.905,
-      "peakWorkingSetBytes": 89837568,
+      "allocatedBytes": 1462732,
+      "meanMs": 7.768,
+      "peakWorkingSetBytes": 86675456,
       "cores": 1
     },
     "acceptance-protocol-parallel-8": {
-      "allocatedBytes": 104334478,
-      "meanMs": 132.073,
-      "peakWorkingSetBytes": 171986944,
+      "allocatedBytes": 11266632,
+      "meanMs": 17.303,
+      "peakWorkingSetBytes": 98828288,
       "cores": 4
     },
     "grid-export-5000": {
-      "allocatedBytes": 393605272,
-      "meanMs": 1626.403,
-      "peakWorkingSetBytes": 195796992,
+      "allocatedBytes": 399147416,
+      "meanMs": 1142.733,
+      "peakWorkingSetBytes": 195186688,
       "cores": 1
     },
     "small": {
-      "allocatedBytes": 11505013,
-      "meanMs": 43.409,
-      "peakWorkingSetBytes": 83791872,
+      "allocatedBytes": 757987,
+      "meanMs": 3.145,
+      "peakWorkingSetBytes": 80728064,
       "cores": 1
     }
   }

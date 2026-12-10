@@ -209,11 +209,11 @@ namespace LitoPDF.UnitTests.Pdf
         }
 
         [Test]
-        public void DefaultWriter_IsStillSkia()
+        public void DefaultWriter_IsLitoPdf()
         {
             Settings.PdfWriter.Should().Be(Environment.GetEnvironmentVariable("LITOPDF_PDF_WRITER") is { Length: > 0 } value
                 ? Enum.Parse<PdfWriter>(value, ignoreCase: true)
-                : PdfWriter.Skia);
+                : PdfWriter.LitoPdf);
         }
 
         [Test]

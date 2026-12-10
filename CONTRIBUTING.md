@@ -95,8 +95,9 @@ pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>       # validate existing PDF files
 
 ### PDF writer
 
-`Settings.PdfWriter` chooses the writer of `GeneratePdf`: `Skia` (SkiaSharp's `SKDocument`, still the default) or
-`LitoPdf` (the own managed writer, `Source/LitoPDF/Pdf`, see `docs/adr/0001-own-pdf-writer.md`). The environment variable
+`Settings.PdfWriter` chooses the writer of `GeneratePdf`: `LitoPdf` (the default, the own managed writer,
+`Source/LitoPDF/Pdf`, see `docs/adr/0001-own-pdf-writer.md`) or `Skia` (SkiaSharp's `SKDocument`, the former output,
+kept for comparison until PDF/A). The environment variable
 `LITOPDF_PDF_WRITER=litopdf` (or `skia`) sets the default for a whole process, e.g. a test run. The golden documents
 are exported with a chosen writer by `LitoPDF.GoldenDocuments export <dir> --writer litopdf`; validate them with
 `pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>` (the own writer writes `%PDF-1.7`, so pdfcpu strict mode passes too).

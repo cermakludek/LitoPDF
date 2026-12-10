@@ -1,3 +1,9 @@
+Version 2026.12.1:
+
+- PDF is written by LitoPDF's own managed writer (docs/adr/0001-own-pdf-writer.md): PDF 1.7, fonts always subset (Type0/CIDFont, Identity-H, ToUnicode for every glyph), JPEG embedded unchanged, other images Flate with a soft mask, deterministic output; files are much smaller (a one-page document about 30 kB instead of about 1 MB). Settings.PdfWriter = PdfWriter.Skia (or LITOPDF_PDF_WRITER=skia) brings back the SkiaSharp output
+- The Canvas element is embedded into PDF as a raster image at DocumentMetadata.RasterDpi
+- Breaking: text reaches canvases as glyph runs; the public type DrawTextCommand and the method TextShapingResult.PositionText are gone
+
 Version 2026.12.0 (first LitoPDF release):
 
 - Renamed to LitoPDF (packages LitoPDF, LitoPDF.FontSubset, LitoPDF.FontSubset.Glue; namespace LitoPDF); target net10.0 only

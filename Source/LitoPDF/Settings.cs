@@ -47,7 +47,7 @@ namespace LitoPDF
         /// WI-07352). Applies to the whole process; the other outputs (images, SVG, XPS) always use Skia.
         /// </summary>
         /// <remarks>
-        /// The default is <see cref="LitoPDF.PdfWriter.Skia"/>, or the value of the environment variable
+        /// The default is <see cref="LitoPDF.PdfWriter.LitoPdf"/>, or the value of the environment variable
         /// <c>LITOPDF_PDF_WRITER</c> (<c>skia</c> or <c>litopdf</c>) when it is set, so a whole test run can switch writers.
         /// </remarks>
         public static PdfWriter PdfWriter { get; set; } = DefaultPdfWriter();
@@ -57,7 +57,7 @@ namespace LitoPDF
             var value = Environment.GetEnvironmentVariable("LITOPDF_PDF_WRITER");
 
             if (string.IsNullOrWhiteSpace(value))
-                return PdfWriter.Skia;
+                return PdfWriter.LitoPdf;
 
             return Enum.TryParse<PdfWriter>(value.Trim(), ignoreCase: true, out var writer) && Enum.IsDefined(writer)
                 ? writer
