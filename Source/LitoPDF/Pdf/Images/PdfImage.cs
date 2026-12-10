@@ -44,7 +44,7 @@ namespace LitoPDF.Pdf.Images
         /// </summary>
         public static PdfImage Encode(SKImage image)
         {
-            throw new NotImplementedException("WI-07352 images part");
+            return ImageEncoding.Encode(image);
         }
     }
 }
