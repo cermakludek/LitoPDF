@@ -644,6 +644,45 @@ namespace LitoPDF.UnitTests.Pdf
 
         #endregion
 
+        #region Encryption
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Encrypted_FieldNamesValuesAndAppearancesRoundTripWithTheUserPassword(bool tagged)
+        {
+            var metadata = tagged ? TaggedMetadata() : Metadata(compression: PdfCompression.None);
+            metadata.Encryption = new PdfEncryption { UserPassword = "user", OwnerPassword = "owner" };
+
+            var pdf = PdfWriterScope.GenerateWithLitoPdf(Create(column =>
+            {
+                column.Item().Text("Poznámka:");
+                column.Item().Height(24).TextField("note", new TextFieldOptions { DefaultValue = "Tajná poznámka – žluťoučký kůň", Tooltip = "Poznámka odběratele" });
+                column.Item().Width(12).Height(12).Border(1).CheckBox("agreed", isChecked: true, tooltip: "Souhlas");
+                column.Item().Height(40).BorderBottom(1).SignatureField("signature", "Podpis");
+            }, metadata));
+            PdfWriterScope.Keep(tagged ? "encrypted-forms-tagged.password-user" : "encrypted-forms.password-user", pdf);
+
+            var raw = Encoding.Latin1.GetString(pdf);
+            raw.Should().NotContain("(note)").And.NotContain("Lato 10 Tf").And.NotContain("/Tx BMC", "names, the default appearance and appearance streams are encrypted");
+
+            using var document = PdfDocument.Open(pdf, new ParsingOptions { UseLenientParsing = false, Password = "user" });
+            document.IsEncrypted.Should().BeTrue();
+            document.TryGetForm(out var form).Should().BeTrue();
+
+            var note = form!.Fields.OfType<UglyToad.PdfPig.AcroForms.Fields.AcroTextField>().Single();
+            note.Information.PartialName.Should().Be("note");
+            note.Information.AlternateName.Should().Be("Poznámka odběratele");
+            note.Value.Should().Be("Tajná poznámka – žluťoučký kůň");
+            form.Fields.OfType<UglyToad.PdfPig.AcroForms.Fields.AcroCheckboxField>().Single().IsChecked.Should().BeTrue();
+            form.Fields.Select(f => f.Information.PartialName).Should().Equal("note", "agreed", "signature");
+
+            var normal = FieldDictionaries(document)["note"].Data["AP"] is DictionaryToken ap ? ap.Data["N"] : throw new InvalidOperationException();
+            var appearance = ((StreamToken)document.Structure.GetObject(((IndirectReferenceToken)normal).Data).Data).Decode(UglyToad.PdfPig.Filters.DefaultFilterProvider.Instance);
+            Encoding.Latin1.GetString(appearance.ToArray()).Should().StartWith("/Tx BMC\nq\n").And.Contain("/Lato 10 Tf", "the appearance stream decrypts");
+        }
+
+        #endregion
+
         #region PDF/A, determinism, other canvases
 
         [Test]

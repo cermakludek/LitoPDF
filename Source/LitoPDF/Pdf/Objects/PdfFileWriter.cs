@@ -53,6 +53,9 @@ namespace LitoPDF.Pdf.Objects
         /// <summary>How <see cref="WriteCompressedStream(PdfDictionary, ReadOnlySpan{byte})"/> compresses; <see cref="PdfCompression.None"/> writes the data as it is.</summary>
         public PdfCompression Compression { get; init; } = PdfCompression.Optimal;
 
+        /// <summary>Encrypts every string and stream written from now on (WI-07357); null writes them as they are.</summary>
+        public Security.PdfEncryptor? Encryptor { get; init; }
+
         /// <summary>The zlib level of a compression setting other than <see cref="PdfCompression.None"/>.</summary>
         internal static CompressionLevel ToCompressionLevel(PdfCompression compression) => compression switch
         {
@@ -86,6 +89,9 @@ namespace LitoPDF.Pdf.Objects
 
         public void WriteObject(PdfReference reference, PdfObject value)
         {
+            if (Encryptor != null)
+                value = Encryptor.EncryptStrings(value);
+
             BeginObject(reference);
             value.WriteTo(_buffer);
             _buffer.Append("\nendobj\n");
@@ -183,12 +189,25 @@ namespace LitoPDF.Pdf.Objects
             return reference;
         }
 
-        public void WriteStream(PdfReference reference, PdfDictionary dictionary, ReadOnlySpan<byte> encodedData)
+        public void WriteStream(PdfReference reference, PdfDictionary dictionary, ReadOnlySpan<byte> encodedData) =>
+            WriteStream(reference, dictionary, encodedData, encrypt: true);
+
+        private void WriteStream(PdfReference reference, PdfDictionary dictionary, ReadOnlySpan<byte> encodedData, bool encrypt)
         {
-            dictionary.Set("Length", new PdfInteger(encodedData.Length));
+            var written = dictionary;
+
+            if (Encryptor != null && encrypt)
+            {
+                if (Encryptor.EncryptsStream(dictionary))
+                    encodedData = Encryptor.Encrypt(encodedData);
+
+                written = (PdfDictionary)Encryptor.EncryptStrings(dictionary);
+            }
+
+            written.Set("Length", new PdfInteger(encodedData.Length));
 
             BeginObject(reference);
-            dictionary.WriteTo(_buffer);
+            written.WriteTo(_buffer);
             _buffer.Append("\nstream\n");
             Flush();
 
@@ -228,11 +247,24 @@ namespace LitoPDF.Pdf.Objects
         /// </summary>
         public void Finish(PdfReference root, PdfReference? info)
         {
+            // the last open object stream first: it is a stream, so it is encrypted as a whole (section 7.5.7); the objects
+            // in it were written plain
             WriteObjectStream();
+
+            // the encryption dictionary is written unencrypted and never into an object stream (ISO 32000-1 section 7.6.1)
+            PdfReference? encrypt = null;
+            if (Encryptor != null)
+            {
+                encrypt = Reserve();
+                BeginObject(encrypt);
+                Encryptor.Dictionary.WriteTo(_buffer);
+                _buffer.Append("\nendobj\n");
+                Flush();
+            }
 
             if (_usesObjectStreams)
             {
-                FinishWithCrossReferenceStream(root, info);
+                FinishWithCrossReferenceStream(root, info, encrypt);
                 return;
             }
 
@@ -269,6 +301,7 @@ namespace LitoPDF.Pdf.Objects
                 .Set("Size", new PdfInteger(_offsets.Count))
                 .Set("Root", root)
                 .Set("Info", info)
+                .Set("Encrypt", encrypt)
                 .Set("ID", new PdfArray(new PdfString(documentId, hex: true), new PdfString(documentId, hex: true)));
 
             _buffer.Append("trailer\n");
@@ -288,7 +321,7 @@ namespace LitoPDF.Pdf.Objects
         /// entries, with entries of type 1 (offset) for regular objects and type 2 (object stream, index) for packed ones.
         /// The offset field is as wide as the largest offset needs, so the output depends only on the content.
         /// </summary>
-        private void FinishWithCrossReferenceStream(PdfReference root, PdfReference? info)
+        private void FinishWithCrossReferenceStream(PdfReference root, PdfReference? info, PdfReference? encrypt)
         {
             var documentId = _hash.GetHashAndReset().AsSpan(0, 16).ToArray();
             var xref = Reserve();
@@ -328,10 +361,19 @@ namespace LitoPDF.Pdf.Objects
                 .Set("W", new PdfArray(1, width, 2))
                 .Set("Root", root)
                 .Set("Info", info)
+                .Set("Encrypt", encrypt)
                 .Set("ID", new PdfArray(new PdfString(documentId, hex: true), new PdfString(documentId, hex: true)));
 
+            // the cross-reference stream is never encrypted, nor are its strings (/ID; section 7.5.8.2)
             _offsets[xref.Number] = -1;
-            WriteCompressedStream(xref, dictionary, entries);
+            if (Compression == PdfCompression.None)
+                WriteStream(xref, dictionary, entries, encrypt: false);
+            else
+            {
+                Compress(entries);
+                dictionary.Set("Filter", new PdfName("FlateDecode"));
+                WriteStream(xref, dictionary, _compressed.GetBuffer().AsSpan(0, (int)_compressed.Length), encrypt: false);
+            }
 
             _buffer.Clear();
             _buffer.Append("startxref\n").AppendInteger(xrefOffset).Append("\n%%EOF\n");
