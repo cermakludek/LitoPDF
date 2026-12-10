@@ -22,6 +22,8 @@ namespace LitoPDF.Pdf.Content
 
         private readonly PdfByteBuffer _buffer = new(64 * 1024);
 
+        private const uint NoColor = uint.MaxValue;
+
         private uint _fillColor;
         private uint _strokeColor;
         private byte[]? _graphicsState;
@@ -47,8 +49,10 @@ namespace LitoPDF.Pdf.Content
         public void Reset()
         {
             _buffer.Clear();
-            _fillColor = 0;
-            _strokeColor = 0;
+            // no colour counts as set: the first rg/RG of a page is always written, so colours are DeviceRGB and never the
+            // implicit DeviceGray black of the initial graphics state (which PDF/A refuses without an output intent)
+            _fillColor = NoColor;
+            _strokeColor = NoColor;
             _graphicsState = null;
             _font = null;
             _fontSize = double.NaN;

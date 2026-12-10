@@ -468,6 +468,7 @@ namespace LitoPDF.Pdf
             return new PdfDictionary()
                 .SetName("Type", "Annot")
                 .SetName("Subtype", "Link")
+                .Set("F", new PdfInteger(4))
                 .Set("Rect", PdfArray.Reals(left, bottom, right, top))
                 .Set("Border", new PdfArray(0, 0, 0));
         }
