@@ -23,6 +23,7 @@
     <PackageVersion Include="NUnit.Analyzers" Version="4.15.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="microcharts" Version="0.9.5.9" />
     <!-- Svg.Skia 5.1.x is the last line built on SkiaSharp 3.119; 5.2+ needs SkiaSharp 4 (WI-07350). -->
