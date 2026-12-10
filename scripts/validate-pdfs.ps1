@@ -10,6 +10,8 @@
     versions are identical everywhere:
 
       qpdf --check            structure and stream encoding           gating
+      qpdf --show-encryption  encrypted files: AES-256 revision 6     gating (files named <name>.password-<user password>.pdf
+                              are opened with that password by qpdf and pdfcpu)
       pdfcpu validate relaxed ISO 32000 conformance                   gating
       pdfcpu validate strict  ISO 32000 conformance incl. versions    gating (switch -PdfcpuStrictGating)
       veraPDF                 PDF/A-2b, 2u, 2a, 3b, 3u, 3a, PDF/UA-1  gating (switch -VeraPdfGatingProfiles)
@@ -104,8 +106,8 @@ $Pdfcpu = @{
 }
 # E-invoices (WI-07357): Mustang (Apache-2.0) validates Factur-X / ZUGFeRD PDFs (PDF/A-3 with its bundled veraPDF, the
 # embedded CII XML against the XSD and the EN 16931 / Factur-X Schematron, the fx: XMP metadata); it runs from the
-# Maven Central jar in a pinned Java image without network. The embedded ISDOC XML is checked against the XSD of the
-# official ISDOC 6.0.2 distribution (isdoc.cz) by .NET's XSD 1.0 validator in this script.
+# Maven Central jar in a pinned Java image without network. The embedded ISDOC XML is checked against the ISDOC 6.0.2
+# XSD (vendored from the official distribution) by .NET's XSD 1.0 validator in this script.
 $JavaImage = 'eclipse-temurin:21-jre@sha256:deee19a121792ea973a52def16ed7c845f981a594df0d6a2720023b0d1ea256b'
 $Mustang = @{
     Name    = 'mustang-cli-2.27.0'
@@ -329,17 +331,37 @@ foreach ($suffix in $structureSets.Keys) {
         $name = $pdf.BaseName
         Write-Step "qpdf / pdfcpu$(if ($suffix) { " ($($suffix.TrimStart('-')))" }): $($pdf.Name)"
 
+        # An encrypted file with a user password names it: <name>.password-<user password>.pdf (WI-07357).
+        $password = if ($pdf.Name -match '\.password-([^.]+)\.pdf$') { $Matches[1] } else { $null }
+        $qpdfPassword = if ($password) { @("--password=$password") } else { @() }
+        $pdfcpuPassword = if ($password) { @('--upw', $password) } else { @() }
+
         # qpdf exit codes: 0 ok, 2 errors, 3 warnings only. Warnings fail too.
         $log = "$qpdfCheck/$name.txt"
-        $run = Invoke-Docker ($toolRun + @('/tools/qpdf/bin/qpdf', '--check', "/pdf/$($pdf.Name)"))
-        [IO.File]::WriteAllText((Join-Path $OutputDir $log), $run.Stdout + $run.Stderr)
-        $problems = @(($run.Stdout + $run.Stderr).Split("`n") | Where-Object { $_ -cmatch 'WARNING|ERROR|qpdf:' } | ForEach-Object Trim)
+        $run = Invoke-Docker ($toolRun + @('/tools/qpdf/bin/qpdf') + $qpdfPassword + @('--check', "/pdf/$($pdf.Name)"))
+        $qpdfOutput = $run.Stdout + $run.Stderr
+        [IO.File]::WriteAllText((Join-Path $OutputDir $log), $qpdfOutput)
+        $problems = @($qpdfOutput.Split("`n") | Where-Object { $_ -cmatch 'WARNING|ERROR|qpdf:' } | ForEach-Object Trim)
         if ($run.ExitCode -eq 0 -and $problems.Count -eq 0) { Add-Result $qpdfCheck $name $true 'pass' 'No syntax or stream encoding errors' $log }
         else { Add-Result $qpdfCheck $name $true 'fail' "exit $($run.ExitCode): $($problems | Select-Object -First 3)" $log }
 
+        # Encryption (WI-07357): LitoPDF writes only AES-256, standard security handler revision 6.
+        if ($run.ExitCode -eq 0 -and $qpdfOutput -notmatch 'File is not encrypted') {
+            $encryptionCheck = "qpdf-encryption$suffix"
+            New-Item -ItemType Directory -Force (Join-Path $OutputDir $encryptionCheck) | Out-Null
+            $log = "$encryptionCheck/$name.txt"
+            $run = Invoke-Docker ($toolRun + @('/tools/qpdf/bin/qpdf') + $qpdfPassword + @('--show-encryption', "/pdf/$($pdf.Name)"))
+            $text = $run.Stdout + $run.Stderr
+            [IO.File]::WriteAllText((Join-Path $OutputDir $log), $text)
+            if ($run.ExitCode -eq 0 -and $text -match 'R = 6' -and $text -match 'stream encryption method: AESv3' -and $text -match 'string encryption method: AESv3') {
+                Add-Result $encryptionCheck $name $true 'pass' 'AES-256, revision 6' $log
+            }
+            else { Add-Result $encryptionCheck $name $true 'fail' "exit $($run.ExitCode): not AES-256 revision 6" $log }
+        }
+
         foreach ($mode in $pdfcpuModes) {
             $log = "$($mode.Check)/$name.txt"
-            $run = Invoke-Docker ($toolRun + @($pdfcpuBinary, 'validate', '-c', 'disable', '--offline', '-m', $mode.Mode, "/pdf/$($pdf.Name)"))
+            $run = Invoke-Docker ($toolRun + @($pdfcpuBinary, 'validate', '-c', 'disable', '--offline') + $pdfcpuPassword + @('-m', $mode.Mode, "/pdf/$($pdf.Name)"))
             $text = $run.Stdout + $run.Stderr
             [IO.File]::WriteAllText((Join-Path $OutputDir $log), $text)
             if ($run.ExitCode -eq 0 -and $text -match 'validation ok') { Add-Result $mode.Check $name $mode.Gating 'pass' 'validation ok' $log }

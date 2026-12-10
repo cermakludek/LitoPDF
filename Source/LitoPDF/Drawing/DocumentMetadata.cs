@@ -85,9 +85,24 @@ namespace LitoPDF.Drawing
         /// </summary>
         public PdfCompression Compression { get; set; }
 
+        /// <summary>
+        /// Password protection of the PDF (LitoPDF's own writer): AES-256 with a user and an owner password and permissions.
+        /// Default: none. PDF/A forbids encryption, so a PDF/A conformance together with an encryption is refused; the
+        /// SkiaSharp writer refuses it too.
+        /// </summary>
+        public PdfEncryption? Encryption { get; set; }
+
         /// <summary>The conformance the writer produces: <see cref="PdfConformance"/>, or PDF/A-2b when only <see cref="PdfA"/> is set.</summary>
         internal PdfConformance EffectiveConformance =>
             PdfConformance != PdfConformance.None ? PdfConformance : PdfA ? PdfConformance.PdfA2b : PdfConformance.None;
+
+        /// <summary>A shallow copy without <see cref="Encryption"/> (a merge part).</summary>
+        internal DocumentMetadata WithoutEncryption()
+        {
+            var copy = (DocumentMetadata)MemberwiseClone();
+            copy.Encryption = null;
+            return copy;
+        }
 
         public string? Title { get; set; }
         public string? Author { get; set; }

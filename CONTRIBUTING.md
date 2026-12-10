@@ -174,6 +174,9 @@ modifiedDate)`; `AttachmentRelationship` is `Source`, `Data`, `Alternative`, `Su
   the file name, `/EF`, `/Desc`, `/AFRelationship`). The catalog lists them in the `EmbeddedFiles` name tree (keys sorted
   by bytes, so viewers show them as attachments) and in `/AF` (ISO 19005-3 associated files), in the caller's order.
 - Attachment dates default to the document's dates, never to the clock; the output stays deterministic.
+- With `DocumentMetadata.Encryption` (no PDF/A) the embedded file streams and every string of the file specifications and
+  the name tree (names, descriptions, dates, checksums) are encrypted like the rest of the document; test
+  `AttachmentTests.EncryptedDocument_EncryptsTheEmbeddedFiles_AndOpensWithTheUserPassword`.
 - Rules (checked before the first page): unique file names; PDF/A-2 (2a, 2b, 2u) refuses attachments (it allows only PDF/A files,
   which LitoPDF cannot verify); PDF/A-3 and no conformance allow any file; the SkiaSharp writer refuses attachments.
 - **Factur-X / ZUGFeRD 2** (`metadata.AttachFacturX(xml, FacturXProfile.En16931)`, Factur-X 1.0.07 chapter 6): the CII
@@ -212,6 +215,36 @@ debugging (`Fastest` and `SmallestSize` trade size for speed; the default is `Op
 
 Features beyond what Skia can write go to `ICanvas` as calls the Skia canvases ignore, e.g. the document outline
 (`Bookmark`, `Heading`, `DrawBookmark`, `Pdf/PdfOutline.cs`; tests in `LitoPDF.UnitTests/Pdf/OutlineTests.cs`).
+
+### Merging, layers and encryption
+
+`PdfMerge` (WI-07357) composes one PDF from LitoPDF documents and existing PDFs: whole documents or selected pages
+(`PageSelection`), optionally each part under a top-level bookmark; `Underlay`/`Overlay` draw pages of a PDF (a
+letterhead, a stamp) under or over the output pages as Form XObjects (`PdfLayer.Repeat` the same page, `PdfLayer.PerPage`
+page n on page n, `OnPages` to restrict). `Document.Merge(...)` is the short form.
+
+- **Reading existing PDFs**: the own reader `Source/LitoPDF/Pdf/Reading` (docs/adr/0002-importing-existing-pdfs.md, why
+  not PdfPig or qpdf): classic and stream cross-references, object streams, incremental updates, repair by scanning,
+  encrypted sources (standard security handler R2–R6, opened with the given or the empty user password).
+- **Kept**: page boxes, rotation (also inherited), resources and contents (copied as they are, identical objects written
+  once across all parts), annotations (links between copied pages of the same source remapped, named destinations made
+  explicit, links to pages not copied and JavaScript/Launch actions left out), the outlines of the parts (items whose
+  page is copied). **Form fields** are flattened into the page (their current appearance; `FormFields(PdfFormFields.Drop)`
+  leaves them out). **Not kept**: tags, field semantics, named destinations as names, page labels, embedded files,
+  optional content configuration, JavaScript, the parts' metadata and signatures. A merge never declares PDF/A.
+- **Encryption**: `DocumentMetadata.Encryption` or `PdfMerge.Encrypt` (`PdfEncryption`): AES-256, standard security handler
+  revision 6 (`/V 5 /R 6`, crypt filter `AESV3`, catalog extension ADBE level 3), user and owner password, `PdfPermissions`
+  (the bits of `/P`), `EncryptMetadata` (false keeps the XMP readable). PDF/A plus encryption is refused, the Skia writer
+  refuses encryption. A tagged document (PDF/UA allows encryption) packs its structure into object streams: the objects in an object stream are written plain and the stream is encrypted as a whole, the cross-reference stream and the encryption dictionary are never encrypted (ISO 32000-1 sections 7.5.7, 7.5.8.2, 7.6.1). The file key, salts and IVs come from a secure generator; tests inject a deterministic
+  `RandomNumberGenerator` for byte-identical output.
+- **Linearization** (fast web view) is not implemented; why and the estimate are in ADR 0002. Digital signatures (PAdES)
+  are designed in `docs/adr/0003-digital-signatures.md`.
+- Tests: `LitoPDF.UnitTests/Pdf/Merging` over the fixtures in `LitoPDF.UnitTests/Resources/Pdf` (a LitoPDF document and
+  its qpdf variants with object streams, linearized and encrypted R3/R4/R6; strings at every nesting level, encrypted;
+  PDF/A-2b from LibreOffice), read back with PdfPig. Their outputs land in `bin/<configuration>/net10.0/litopdf-writer`
+  (`merge-*.pdf`, `encrypted-*.pdf`); validate them with `pwsh scripts/validate-pdfs.ps1 -PdfDir <dir> -VeraPdfGatingProfiles ''`.
+  A file named `<name>.password-<user password>.pdf` is opened with that password by qpdf and pdfcpu, and every encrypted
+  file must show AES-256 revision 6 in `qpdf --show-encryption` (check `qpdf-encryption`).
 
 ## Rendering comparison
 

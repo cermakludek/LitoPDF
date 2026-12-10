@@ -33,8 +33,23 @@ namespace LitoPDF.Drawing
                 return RenderDocument(pdfCanvas, document);
             }
 
+            if (metadata.Encryption != null)
+                throw new NotSupportedException("The SkiaSharp PDF writer cannot encrypt; use Settings.PdfWriter = PdfWriter.LitoPdf.");
+
             var canvas = new PdfCanvas(stream, metadata);
             return RenderDocument(canvas, document);
+        }
+
+        /// <summary>
+        /// The document as a PDF of the own writer for a merge (WI-07357), whatever <see cref="Settings.PdfWriter"/> says;
+        /// without its encryption, which only the merged output may have.
+        /// </summary>
+        internal static byte[] GeneratePdfForImport(IDocument document)
+        {
+            using var stream = new MemoryStream();
+            using var pdfCanvas = new Pdf.PdfDocumentCanvas(stream, document.GetMetadata().WithoutEncryption());
+            RenderDocument(pdfCanvas, document);
+            return stream.ToArray();
         }
 
         internal static void GenerateXps(Stream stream, IDocument document)

@@ -4,3 +4,6 @@ scripts/render-compare/** text eol=lf
 
 # The ISDOC 6.0.2 schemas are vendored byte for byte (their SHA-256 is pinned in scripts/validate-pdfs.ps1).
 scripts/validators/isdoc/*.xsd -text
+
+# PDF test fixtures are binary: byte offsets must survive every checkout (WI-07357).
+Source/LitoPDF.UnitTests/Resources/Pdf/*.pdf binary

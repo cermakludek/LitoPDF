@@ -476,6 +476,37 @@ namespace LitoPDF.UnitTests.Pdf
 
         #endregion
 
+        #region Encryption (WI-07357)
+
+        [Test]
+        public void EncryptedDocument_EncryptsTheEmbeddedFiles_AndOpensWithTheUserPassword()
+        {
+            var metadata = Metadata(PdfConformance.None)
+                .Attach("Příloha č. 1.csv", Csv, "text/csv", AttachmentRelationship.Supplement, "Rozpis položek – tajné")
+                .Attach("data.json", Json, "application/json", AttachmentRelationship.Data);
+            metadata.Compression = PdfCompression.None;
+            metadata.Encryption = new PdfEncryption { UserPassword = "user", OwnerPassword = "owner" };
+
+            var pdf = PdfWriterScope.GenerateWithLitoPdf(TextDocument(metadata));
+            PdfWriterScope.Keep("attachments-encrypted.password-user", pdf);
+
+            // uncompressed, yet neither the file contents nor the file names or descriptions appear in plain text
+            var raw = Encoding.Latin1.GetString(pdf);
+            raw.Should().Contain("/Encrypt");
+            raw.Should().NotContain("FV-2026-0042").And.NotContain("A-1;1250").And.NotContain("data.json");
+            pdf.AsSpan().IndexOf(Encoding.BigEndianUnicode.GetBytes("Rozpis")).Should().Be(-1);
+
+            using var document = PdfDocument.Open(pdf, new ParsingOptions { UseLenientParsing = false, Password = "user" });
+            document.Advanced.TryGetEmbeddedFiles(out var files).Should().BeTrue();
+            files!.Select(x => x.Name).Should().Equal("data.json", "Příloha č. 1.csv");
+            files!.Single(x => x.Name == "data.json").Bytes.ToArray().Should().Equal(Json);
+            files!.Single(x => x.Name == "Příloha č. 1.csv").Bytes.ToArray().Should().Equal(Csv);
+            Text(FileSpecification(document, 0), "Desc").Should().Be("Rozpis položek – tajné");
+            Text(FileSpecification(document, 0), "UF").Should().Be("Příloha č. 1.csv");
+        }
+
+        #endregion
+
         #region Helpers
 
         private static DictionaryToken Dictionary(PdfDocument document, IndirectReferenceToken reference) =>
