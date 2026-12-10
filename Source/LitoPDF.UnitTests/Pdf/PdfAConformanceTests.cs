@@ -135,6 +135,21 @@ namespace LitoPDF.UnitTests.Pdf
             AlternativeDefault(Xmp(pdf), Dc + "title").Should().Be(document.Information.Title);
         }
 
+        [TestCase(3500)]
+        [TestCase(3501)]
+        [TestCase(9000)]
+        public void LongMetadataText_WithSurrogatePairs_IsEncodedIntact(int length)
+        {
+            // long enough to span several chunks of the packet's builder; the emoji may fall on a chunk boundary
+            var metadata = Metadata(PdfConformance.PdfA2u);
+            metadata.Title = string.Concat(Enumerable.Repeat("Žluťoučký 😀 kůň ", length / 17 + 1))[..length].TrimEnd('\uD83D');
+
+            var pdf = PdfWriterScope.GenerateWithLitoPdf(TextDocument(metadata));
+            using var document = PdfDocument.Open(pdf);
+
+            AlternativeDefault(Xmp(pdf), Dc + "title").Should().Be(metadata.Title).And.Be(document.Information.Title);
+        }
+
         [Test]
         public void MetadataStream_IsAnUncompressedXmpPacket()
         {

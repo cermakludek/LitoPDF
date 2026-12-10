@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -99,11 +100,11 @@ namespace LitoPDF.Pdf.Metadata
             if (values.Title != null)
                 LanguageAlternative(xml, "dc:title", values.Title);
             if (values.Author != null)
-                xml.Append("<dc:creator><rdf:Seq><rdf:li>").Append(Escape(values.Author)).Append("</rdf:li></rdf:Seq></dc:creator>\n");
+                Escape(xml.Append("<dc:creator><rdf:Seq><rdf:li>"), values.Author).Append("</rdf:li></rdf:Seq></dc:creator>\n");
             if (values.Subject != null)
                 LanguageAlternative(xml, "dc:description", values.Subject);
             if (values.Language != null)
-                xml.Append("<dc:language><rdf:Bag><rdf:li>").Append(Escape(values.Language)).Append("</rdf:li></rdf:Bag></dc:language>\n");
+                Escape(xml.Append("<dc:language><rdf:Bag><rdf:li>"), values.Language).Append("</rdf:li></rdf:Bag></dc:language>\n");
             EndDescription(xml);
 
             // XMP basic
@@ -137,14 +138,30 @@ namespace LitoPDF.Pdf.Metadata
             xml.Append("</rdf:RDF>\n");
             xml.Append("</x:xmpmeta>\n");
 
-            var padding = new string(' ', PaddingLineLength - 1);
             for (var i = 0; i < PaddingLines; i++)
-                xml.Append(padding).Append('\n');
+                xml.Append(' ', PaddingLineLength - 1).Append('\n');
 
             // "w": the packet may be modified in place
             xml.Append("<?xpacket end=\"w\"?>");
 
-            return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(xml.ToString());
+            // UTF-8 straight from the builder's chunks, without an intermediate string; the stateful encoder keeps a
+            // surrogate pair that a chunk boundary splits
+            var encoder = Encoding.UTF8.GetEncoder();
+            var buffer = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetMaxByteCount(xml.Length));
+
+            try
+            {
+                var written = 0;
+                foreach (var chunk in xml.GetChunks())
+                    written += encoder.GetBytes(chunk.Span, buffer.AsSpan(written), flush: false);
+                written += encoder.GetBytes(ReadOnlySpan<char>.Empty, buffer.AsSpan(written), flush: true);
+
+                return buffer.AsSpan(0, written).ToArray();
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
 
         /// <summary><c>pdfaid:part</c> and <c>pdfaid:conformance</c> of a level.</summary>
@@ -250,19 +267,19 @@ namespace LitoPDF.Pdf.Metadata
 
         private static void BeginDescription(StringBuilder xml, string prefix, string namespaceUri)
         {
-            xml.Append("<rdf:Description rdf:about=\"\" xmlns:").Append(prefix).Append("=\"").Append(EscapeAttribute(namespaceUri)).Append("\">\n");
+            Escape(xml.Append("<rdf:Description rdf:about=\"\" xmlns:").Append(prefix).Append("=\""), namespaceUri, attribute: true).Append("\">\n");
         }
 
         private static void EndDescription(StringBuilder xml) => xml.Append("</rdf:Description>\n");
 
         private static void Simple(StringBuilder xml, string name, string value)
         {
-            xml.Append('<').Append(name).Append('>').Append(Escape(value)).Append("</").Append(name).Append(">\n");
+            Escape(xml.Append('<').Append(name).Append('>'), value).Append("</").Append(name).Append(">\n");
         }
 
         private static void LanguageAlternative(StringBuilder xml, string name, string value)
         {
-            xml.Append('<').Append(name).Append("><rdf:Alt><rdf:li xml:lang=\"x-default\">").Append(Escape(value))
+            Escape(xml.Append('<').Append(name).Append("><rdf:Alt><rdf:li xml:lang=\"x-default\">"), value)
                 .Append("</rdf:li></rdf:Alt></").Append(name).Append(">\n");
         }
 
@@ -319,26 +336,24 @@ namespace LitoPDF.Pdf.Metadata
             return result.Length == 0 ? null : result;
         }
 
-        private static string Escape(string value)
+        /// <summary>Appends <paramref name="value"/> as XML character data (or an attribute value) and returns the builder.</summary>
+        private static StringBuilder Escape(StringBuilder xml, string value, bool attribute = false)
         {
-            var text = new StringBuilder(value.Length + 16);
-
             foreach (var c in value)
             {
                 switch (c)
                 {
-                    case '&': text.Append("&amp;"); break;
-                    case '<': text.Append("&lt;"); break;
-                    case '>': text.Append("&gt;"); break;
+                    case '&': xml.Append("&amp;"); break;
+                    case '<': xml.Append("&lt;"); break;
+                    case '>': xml.Append("&gt;"); break;
+                    case '"' when attribute: xml.Append("&quot;"); break;
                     // a parser turns a raw CR (and CR LF) into LF; the reference keeps the value equal to the Info entry
-                    case '\r': text.Append("&#xD;"); break;
-                    default: text.Append(c); break;
+                    case '\r': xml.Append("&#xD;"); break;
+                    default: xml.Append(c); break;
                 }
             }
 
-            return text.ToString();
+            return xml;
         }
-
-        private static string EscapeAttribute(string value) => Escape(value).Replace("\"", "&quot;", StringComparison.Ordinal);
     }
 }
