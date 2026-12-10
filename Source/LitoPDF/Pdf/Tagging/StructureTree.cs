@@ -42,7 +42,9 @@ namespace LitoPDF.Pdf.Tagging
     /// outside figures, everything inside an artifact scope) is enclosed in <c>/Artifact</c> sequences. Sequences never
     /// nest and never cross a text object or a page. Per page the MCIDs map to their structure elements in an array of the
     /// parent tree (<c>/StructParents</c>); every link annotation gets its own parent tree entry (<c>/StructParent</c>)
-    /// and an object reference (<c>OBJR</c>) in its <c>Link</c> element.
+    /// and an object reference (<c>OBJR</c>) in its <c>Link</c> element. All structure objects go into compressed object
+    /// streams (<see cref="PdfFileWriter.WritePackedObject(PdfReference, PdfObject)"/>): a table of thousands of cells
+    /// adds tens of thousands of small objects.
     /// </para>
     /// </remarks>
     internal sealed class StructureTree
@@ -322,7 +324,7 @@ namespace LitoPDF.Pdf.Tagging
                 array.Add(node.Reference);
 
             var key = _nextKey++;
-            _parentTree.Add(new KeyValuePair<int, PdfReference>(key, _writer.WriteObject(array)));
+            _parentTree.Add(new KeyValuePair<int, PdfReference>(key, _writer.WritePackedObject(array)));
             _pageMcids.Clear();
             return key;
         }
@@ -376,7 +378,7 @@ namespace LitoPDF.Pdf.Tagging
             foreach (var node in _nodes)
             {
                 // a table section removed by UnwrapSectionsWithoutBody keeps its object number: a null object fills it
-                _writer.WriteObject(node.Reference, node.Removed ? PdfNull.Instance : BuildElement(node));
+                _writer.WritePackedObject(node.Reference, node.Removed ? PdfNull.Instance : BuildElement(node));
             }
 
             var nums = new PdfArray();
@@ -386,9 +388,9 @@ namespace LitoPDF.Pdf.Tagging
                 nums.Add(entry.Value);
             }
 
-            var parentTree = _writer.WriteObject(new PdfDictionary().Set("Nums", nums));
+            var parentTree = _writer.WritePackedObject(new PdfDictionary().Set("Nums", nums));
 
-            _writer.WriteObject(_rootReference, new PdfDictionary()
+            _writer.WritePackedObject(_rootReference, new PdfDictionary()
                 .SetName("Type", "StructTreeRoot")
                 .Set("K", _document.Reference)
                 .Set("ParentTree", parentTree)

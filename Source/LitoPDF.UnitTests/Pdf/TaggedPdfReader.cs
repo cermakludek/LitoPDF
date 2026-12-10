@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using AwesomeAssertions;
 
 namespace LitoPDF.UnitTests.Pdf
 {
@@ -25,6 +26,23 @@ namespace LitoPDF.UnitTests.Pdf
             foreach (Match match in ObjectPattern.Matches(Text))
                 Objects[int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)] = match.Groups[2].Value;
 
+            // objects packed into (uncompressed) object streams: /N pairs of number and offset, the objects from /First
+            foreach (var stream in Objects.Values.Where(x => x.StartsWith("<</Type /ObjStm", StringComparison.Ordinal)).ToList())
+            {
+                var count = int.Parse(Regex.Match(stream, @"/N (\d+)").Groups[1].Value, CultureInfo.InvariantCulture);
+                var first = int.Parse(Regex.Match(stream, @"/First (\d+)").Groups[1].Value, CultureInfo.InvariantCulture);
+                var data = StreamData(stream);
+                var index = data.Substring(0, first).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(x => int.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+
+                for (var i = 0; i < count; i++)
+                {
+                    var start = first + index[2 * i + 1];
+                    var end = i + 1 < count ? first + index[2 * i + 3] : data.Length;
+                    PackedObjects.Add(index[2 * i]);
+                    Objects[index[2 * i]] = data.Substring(start, end - start).TrimEnd('\n');
+                }
+            }
+
             Catalog = Objects.Values.Single(x => x.StartsWith("<</Type /Catalog", StringComparison.Ordinal));
 
             Pages = Objects
@@ -39,6 +57,54 @@ namespace LitoPDF.UnitTests.Pdf
         }
 
         public string Text { get; }
+
+        /// <summary>Numbers of the objects read from object streams.</summary>
+        public HashSet<int> PackedObjects { get; } = [];
+
+        /// <summary>The data of a stream object as written (uncompressed with <c>PdfCompression.None</c>).</summary>
+        public static string StreamData(string streamObject)
+        {
+            var start = streamObject.IndexOf("\nstream\n", StringComparison.Ordinal) + "\nstream\n".Length;
+            var end = streamObject.LastIndexOf("\nendstream", StringComparison.Ordinal);
+            return streamObject.Substring(start, end - start);
+        }
+
+        /// <summary>
+        /// Checks the cross-reference stream at <c>startxref</c> (uncompressed): every type 1 entry points at its object,
+        /// every type 2 entry names an object stream that holds the object.
+        /// </summary>
+        public void CheckCrossReferenceStream()
+        {
+            var startxref = int.Parse(Regex.Match(Text, @"startxref\n(\d+)\n%%EOF\n$").Groups[1].Value, CultureInfo.InvariantCulture);
+            var header = Regex.Match(Text.Substring(startxref), @"^(\d+) 0 obj\n");
+            header.Success.Should().BeTrue("startxref points at the cross-reference stream");
+            var xref = Objects[int.Parse(header.Groups[1].Value, CultureInfo.InvariantCulture)];
+            xref.Should().StartWith("<</Type /XRef");
+
+            var size = int.Parse(Regex.Match(xref, @"/Size (\d+)").Groups[1].Value, CultureInfo.InvariantCulture);
+            var width = int.Parse(Regex.Match(xref, @"/W \[1 (\d) 2\]").Groups[1].Value, CultureInfo.InvariantCulture);
+            var data = Encoding.Latin1.GetBytes(StreamData(xref));
+            data.Length.Should().Be(size * (3 + width));
+
+            for (var number = 1; number < size; number++)
+            {
+                var entry = data.AsSpan(number * (3 + width), 3 + width);
+                long field2 = 0;
+                for (var i = 0; i < width; i++)
+                    field2 = field2 << 8 | entry[1 + i];
+
+                if (entry[0] == 1)
+                {
+                    Text.Substring((int)field2).Should().StartWith($"{number} 0 obj\n", $"object {number} starts at its offset");
+                }
+                else
+                {
+                    entry[0].Should().Be((byte)2, $"object {number} is either at an offset or in an object stream");
+                    Objects[(int)field2].Should().StartWith("<</Type /ObjStm");
+                    PackedObjects.Should().Contain(number);
+                }
+            }
+        }
         public Dictionary<int, string> Objects { get; } = new();
         public string Catalog { get; }
 
@@ -60,11 +126,7 @@ namespace LitoPDF.UnitTests.Pdf
         /// <summary>The uncompressed content stream of a page.</summary>
         public string Content(int page)
         {
-            var contents = Reference(Objects[page], "Contents");
-            var text = Objects[contents];
-            var start = text.IndexOf("\nstream\n", StringComparison.Ordinal) + "\nstream\n".Length;
-            var end = text.LastIndexOf("\nendstream", StringComparison.Ordinal);
-            return text.Substring(start, end - start);
+            return StreamData(Objects[Reference(Objects[page], "Contents")]);
         }
 
         /// <summary>The MCIDs of the marked-content sequences of a page with the tag of each, in content order.</summary>

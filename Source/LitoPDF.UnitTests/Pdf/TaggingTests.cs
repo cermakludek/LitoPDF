@@ -49,8 +49,10 @@ namespace LitoPDF.UnitTests.Pdf
             var bytes = PdfWriterScope.GenerateWithLitoPdf(document);
             if (keep != null)
                 PdfWriterScope.Keep(keep, bytes);
-            PdfFileChecks.CheckCrossReferenceTable(bytes);
-            return new TaggedPdfReader(bytes);
+            var reader = new TaggedPdfReader(bytes);
+            reader.CheckCrossReferenceStream();
+            reader.PackedObjects.Should().Contain(reader.Document.Number, "structure objects are packed into object streams");
+            return reader;
         }
 
         private static byte[] Png()
@@ -348,7 +350,8 @@ namespace LitoPDF.UnitTests.Pdf
             }, Metadata(PdfAccessibility.None)));
 
             withSemantics.Should().Equal(plain);
-            new TaggedPdfReader(plain).Text.Should().NotContain("/StructTreeRoot").And.NotContain("BDC").And.NotContain("/MarkInfo");
+            new TaggedPdfReader(plain).Text.Should().NotContain("/StructTreeRoot").And.NotContain("BDC").And.NotContain("/MarkInfo").And.NotContain("/Type /XRef");
+            PdfFileChecks.CheckCrossReferenceTable(plain);
         }
 
         [Test]
