@@ -1,11 +1,11 @@
 # Notices
 
-Intelis.FossPDF is an Intelis fork of [FossPDF](https://github.com/FossPDF/FossPDF.Net),
+LitoPDF (by Intelis) grew out of [FossPDF](https://github.com/FossPDF/FossPDF.Net),
 which is itself a fork of [QuestPDF](https://github.com/QuestPDF/QuestPDF) at its last
 MIT-licensed state (release 2022.12). The whole code base is under the MIT licence
 (see `LICENSE.md`); the original copyright notices are kept.
 
-This fork does not contain, and must not contain, code from QuestPDF releases of 2023 or
+LitoPDF does not contain, and must not contain, code from QuestPDF releases of 2023 or
 later, which are published under a different, non-open-source licence. See `CONTRIBUTING.md`,
 section *Clean-room rule*.
 
@@ -13,7 +13,7 @@ section *Clean-room rule*.
 
 | Component | Use | Licence |
 |---|---|---|
-| Lato font family (Łukasz Dziedzic) | default font, embedded in `FossPDF.dll` (`Source/FossPDF/Resources/DefaultFont`) | SIL Open Font License 1.1 (`Source/FossPDF/Resources/DefaultFont/OFL.txt`) |
+| Lato font family (Łukasz Dziedzic) | default font, embedded in `LitoPDF.dll` (`Source/LitoPDF/Resources/DefaultFont`) | SIL Open Font License 1.1 (`Source/LitoPDF/Resources/DefaultFont/OFL.txt`) |
 | SkiaSharp (Microsoft / .NET Foundation) | drawing, PDF/SVG/XPS/image output | MIT |
 | Skia (Google), native part of SkiaSharp | drawing engine | BSD 3-Clause |
 | HarfBuzzSharp and SkiaSharp.HarfBuzz | text shaping, font subsetting | MIT |

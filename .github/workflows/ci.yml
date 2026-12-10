@@ -1,10 +1,10 @@
 name: CI
 
-# Build and test on every push to intelis/main (WI-07348). Trunk-based, no pull requests.
+# Build and test on every push to main (WI-07348). Trunk-based, no pull requests.
 
 on:
   push:
-    branches: [ intelis/main ]
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -51,17 +51,17 @@ jobs:
 
       - name: Restore
         working-directory: Source
-        run: dotnet restore FossPDF.sln --locked-mode
+        run: dotnet restore LitoPDF.sln --locked-mode
 
       - name: Build
         working-directory: Source
-        run: dotnet build FossPDF.sln -c Release --no-restore
+        run: dotnet build LitoPDF.sln -c Release --no-restore
 
       - name: Vulnerable packages
         working-directory: Source
         shell: bash
         run: |
-          dotnet list FossPDF.sln package --vulnerable --include-transitive | tee vulnerable.txt
+          dotnet list LitoPDF.sln package --vulnerable --include-transitive | tee vulnerable.txt
           if grep -q "has the following vulnerable packages" vulnerable.txt; then
             echo "::error::Vulnerable NuGet packages found"
             exit 1
@@ -70,7 +70,7 @@ jobs:
       - name: Test
         working-directory: Source
         run: >
-          dotnet test FossPDF.sln -c Release --no-build
+          dotnet test LitoPDF.sln -c Release --no-build
           ${{ matrix.test-filter != '' && format('--filter "{0}"', matrix.test-filter) || '' }}
           --logger "trx;LogFilePrefix=${{ matrix.os }}"
           --collect "XPlat Code Coverage"

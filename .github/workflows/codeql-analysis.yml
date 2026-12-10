@@ -2,7 +2,7 @@ name: CodeQL
 
 on:
   push:
-    branches: [ intelis/main ]
+    branches: [ main ]
   schedule:
     - cron: '22 16 * * 5'
 
@@ -33,6 +33,6 @@ jobs:
 
       - name: Build
         working-directory: Source
-        run: dotnet build FossPDF.sln -c Release
+        run: dotnet build LitoPDF.sln -c Release
 
       - uses: github/codeql-action/analyze@v3

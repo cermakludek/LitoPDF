@@ -1,7 +1,7 @@
 name: Release
 
 # Packs the libraries from a version tag and publishes them to the Intelis Azure Artifacts feed (WI-07347).
-# Tag format: vYYYY.M.patch on a commit of intelis/main (e.g. v2026.12.0). Tags are signed and pushed by a person.
+# Tag format: vYYYY.M.patch on a commit of main (e.g. v2026.12.0). Tags are signed and pushed by a person.
 #
 # Needs (repository settings, set up once by a maintainer):
 #   variable AZURE_ARTIFACTS_FEED_URL  - NuGet v3 URL of the feed, .../_packaging/<feed>/nuget/v3/index.json
@@ -28,10 +28,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check the tag is on intelis/main
+      - name: Check the tag is on main
         run: |
-          git fetch origin intelis/main
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/intelis/main || { echo "::error::Tag is not on intelis/main"; exit 1; }
+          git fetch origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::Tag is not on main"; exit 1; }
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -43,13 +43,13 @@ jobs:
       - name: Restore, build and test
         working-directory: Source
         run: |
-          dotnet restore FossPDF.sln --locked-mode
-          dotnet build FossPDF.sln -c Release --no-restore -p:Version=$PACKAGE_VERSION
-          dotnet test FossPDF.sln -c Release --no-build --blame-hang-timeout 10m --filter "TestCategory!=WindowsFonts"
+          dotnet restore LitoPDF.sln --locked-mode
+          dotnet build LitoPDF.sln -c Release --no-restore -p:Version=$PACKAGE_VERSION
+          dotnet test LitoPDF.sln -c Release --no-build --blame-hang-timeout 10m --filter "TestCategory!=WindowsFonts"
 
       - name: Pack
         working-directory: Source
-        run: dotnet pack FossPDF.sln -c Release --no-build -p:Version=$PACKAGE_VERSION -o ${{ github.workspace }}/packages
+        run: dotnet pack LitoPDF.sln -c Release --no-build -p:Version=$PACKAGE_VERSION -o ${{ github.workspace }}/packages
 
       - uses: actions/upload-artifact@v4
         with:

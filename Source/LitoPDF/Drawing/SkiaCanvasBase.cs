@@ -1,0 +1,70 @@
+using System;
+using LitoPDF.Infrastructure;
+using SkiaSharp;
+using SkiaSharp.HarfBuzz;
+
+namespace LitoPDF.Drawing
+{
+    internal abstract class SkiaCanvasBase : ICanvas, IRenderingCanvas
+    {
+        internal SKCanvas? Canvas { get; set; }
+
+        // The drawing operations are valid only between BeginPage and EndPage.
+        protected SKCanvas PageCanvas => Canvas ?? throw new InvalidOperationException("There is no page to draw on.");
+
+        public abstract void BeginDocument();
+        public abstract void EndDocument();
+
+        public abstract void BeginPage(Size size);
+        public abstract void EndPage();
+
+        public void Translate(Position vector)
+        {
+            PageCanvas.Translate(vector.X, vector.Y);
+        }
+
+        public void DrawRectangle(Position vector, Size size, string color)
+        {
+            if (size.Width < Size.Epsilon || size.Height < Size.Epsilon)
+                return;
+
+            var paint = color.ColorToPaint();
+            PageCanvas.DrawRect(vector.X, vector.Y, size.Width, size.Height, paint);
+        }
+
+        public void DrawText(SKTextBlob skTextBlob, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
+        {
+            PageCanvas.DrawText(skTextBlob, position.X, position.Y, fontManager.ToPaint(style));
+        }
+
+        public void DrawImage(SKImage image, Position vector, Size size)
+        {
+            PageCanvas.DrawImage(image, new SKRect(vector.X, vector.Y, size.Width, size.Height));
+        }
+
+        public void DrawHyperlink(string url, Size size)
+        {
+            PageCanvas.DrawUrlAnnotation(new SKRect(0, 0, size.Width, size.Height), url).Dispose();
+        }
+
+        public void DrawSectionLink(string sectionName, Size size)
+        {
+            PageCanvas.DrawLinkDestinationAnnotation(new SKRect(0, 0, size.Width, size.Height), sectionName).Dispose();
+        }
+
+        public void DrawSection(string sectionName)
+        {
+            PageCanvas.DrawNamedDestinationAnnotation(new SKPoint(0, 0), sectionName).Dispose();
+        }
+
+        public void Rotate(float angle)
+        {
+            PageCanvas.RotateDegrees(angle);
+        }
+
+        public void Scale(float scaleX, float scaleY)
+        {
+            PageCanvas.Scale(scaleX, scaleY);
+        }
+    }
+}

@@ -1,0 +1,41 @@
+﻿using LitoPDF.Fluent;
+using LitoPDF.Helpers;
+using LitoPDF.Infrastructure;
+using SkiaSharp;
+
+namespace LitoPDF.Elements
+{
+    internal class DebugArea : IComponent
+    {
+        public IElement? Child { get; set; }
+        
+        // Set by the fluent API when the element is created.
+        public string Text { get; set; } = null!;
+        public string Color { get; set; } = Colors.Red.Medium;
+        public void Compose(IContainer container)
+        {
+            var backgroundColor = SKColor.Parse(Color).WithAlpha(50).ToString();
+            
+            container
+                .Border(1)
+                .BorderColor(Color)
+                .Layers(layers =>
+                {
+                    layers.PrimaryLayer().Element(Child);
+                    layers.Layer().Background(backgroundColor);
+                    
+                    layers
+                        .Layer()
+                        .ShowIf(!string.IsNullOrWhiteSpace(Text))
+                        .AlignCenter()
+                        .MinimalBox()
+                        .Background(Colors.White)
+                        .Padding(2)
+                        .Text(Text)
+                        .FontColor(Color)
+                        .FontFamily(Fonts.Consolas)
+                        .FontSize(8);
+                });
+        }
+    }
+}

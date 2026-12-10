@@ -1,10 +1,15 @@
-# Intelis.FossPDF
+# LitoPDF
 
-> **This is the Intelis fork of [FossPDF](https://github.com/FossPDF/FossPDF.Net)** (MIT), maintained as
-> the PDF engine of the Intelis Intercom application. Packages: `Intelis.FossPDF`,
-> `Intelis.FossPDF.FontSubset`, `Intelis.FossPDF.FontSubset.Glue`; namespaces stay `FossPDF`.
-> Rules for contributors (clean-room rule, branches, releases): [CONTRIBUTING.md](CONTRIBUTING.md).
-> Third-party notices: [NOTICE.md](NOTICE.md). The original FossPDF README follows.
+LitoPDF is an open-source (MIT) .NET library for PDF document generation with a C# fluent API,
+developed by Intelis as the PDF engine of its Intercom application. It grew out of
+[FossPDF](https://github.com/FossPDF/FossPDF.Net), a fork of QuestPDF at its last MIT-licensed
+commit (2022.12), and is developed on its own.
+
+- Packages: `LitoPDF`, `LitoPDF.FontSubset`, `LitoPDF.FontSubset.Glue` (namespace `LitoPDF`).
+- Rules for contributors (clean-room rule, trunk-based work, releases): [CONTRIBUTING.md](CONTRIBUTING.md).
+- Third-party notices: [NOTICE.md](NOTICE.md).
+
+The FossPDF README this project started from follows; its examples apply with the namespace `LitoPDF`.
 # FossPDF
 ---
 

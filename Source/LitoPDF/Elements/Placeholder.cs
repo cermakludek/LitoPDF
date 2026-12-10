@@ -1,0 +1,35 @@
+﻿using LitoPDF.Fluent;
+using LitoPDF.Helpers;
+using LitoPDF.Infrastructure;
+
+namespace LitoPDF.Elements
+{
+    internal class Placeholder : IComponent
+    {
+        // Set by the fluent API when the element is created.
+        public string Text { get; set; } = null!;
+        private static readonly byte[] ImageData;
+
+        static Placeholder()
+        {
+            ImageData = Helpers.Helpers.LoadEmbeddedResource("LitoPDF.Resources.ImagePlaceholder.png");
+        }
+
+        public void Compose(IContainer container)
+        {
+            container
+                .Background(Colors.Grey.Lighten2)
+                .Padding(5)
+                .AlignMiddle()
+                .AlignCenter()
+                .Element(x =>
+                {
+                    if (string.IsNullOrWhiteSpace(Text))
+                        x.MaxHeight(32).Image(ImageData, ImageScaling.FitArea);
+                    
+                    else
+                        x.Text(Text).FontSize(14);
+                });
+        }
+    }
+}

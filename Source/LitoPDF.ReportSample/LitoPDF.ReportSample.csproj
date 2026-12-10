@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <RootNamespace>LitoPDF.ReportSample</RootNamespace>
+        <IsTestProject>true</IsTestProject>
+        <!-- Has its own Program.cs (benchmarks); the test SDK must not generate a second entry point. -->
+        <GenerateProgramFile>false</GenerateProgramFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="BenchmarkDotNet" />
+        <PackageReference Include="NUnit" />
+        <PackageReference Include="NUnit3TestAdapter" />
+        <PackageReference Include="Microsoft.NET.Test.Sdk" />
+        <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+        <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="Resources\**\**">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\LitoPDF.FontSubset.Glue\LitoPDF.FontSubset.Glue.csproj" />
+      <ProjectReference Include="..\LitoPDF.PlatformUtils\LitoPDF.PlatformUtils.csproj" />
+      <ProjectReference Include="..\LitoPDF\LitoPDF.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <EmbeddedResource Include="Resources\Logo.png" />
+    </ItemGroup>
+</Project>

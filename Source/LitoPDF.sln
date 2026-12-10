@@ -1,0 +1,60 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LitoPDF.ReportSample", "LitoPDF.ReportSample\LitoPDF.ReportSample.csproj", "{6718C16B-CB31-46E0-A9A6-920EBC36BE4D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LitoPDF", "LitoPDF\LitoPDF.csproj", "{1FA7DFE3-8FBF-4D14-887F-03231B75F93F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LitoPDF.UnitTests", "LitoPDF.UnitTests\LitoPDF.UnitTests.csproj", "{4D0CC9F4-46D9-4015-AE24-08A5B5CC7AE7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LitoPDF.Examples", "LitoPDF.Examples\LitoPDF.Examples.csproj", "{8BD0A2B4-2DC1-47BA-9724-C158320D9CAE}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Configuration", "Configuration", "{73123649-216A-47B4-BFB2-DADF13FBE75D}"
+	ProjectSection(SolutionItems) = preProject
+		.editorconfig = .editorconfig
+	EndProjectSection
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LitoPDF.PlatformUtils", "LitoPDF.PlatformUtils\LitoPDF.PlatformUtils.csproj", "{628338C9-6B48-42D9-ADF2-FB97C91BCFBC}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LitoPDF.FontSubset", "LitoPDF.FontSubset\LitoPDF.FontSubset.csproj", "{41883758-330A-4683-B1F5-8F97CD18B950}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LitoPDF.FontSubset.Glue", "LitoPDF.FontSubset.Glue\LitoPDF.FontSubset.Glue.csproj", "{B87F2159-6DDB-410A-B970-43021BA9B425}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{6718C16B-CB31-46E0-A9A6-920EBC36BE4D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6718C16B-CB31-46E0-A9A6-920EBC36BE4D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6718C16B-CB31-46E0-A9A6-920EBC36BE4D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6718C16B-CB31-46E0-A9A6-920EBC36BE4D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1FA7DFE3-8FBF-4D14-887F-03231B75F93F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1FA7DFE3-8FBF-4D14-887F-03231B75F93F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1FA7DFE3-8FBF-4D14-887F-03231B75F93F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1FA7DFE3-8FBF-4D14-887F-03231B75F93F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4D0CC9F4-46D9-4015-AE24-08A5B5CC7AE7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4D0CC9F4-46D9-4015-AE24-08A5B5CC7AE7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4D0CC9F4-46D9-4015-AE24-08A5B5CC7AE7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4D0CC9F4-46D9-4015-AE24-08A5B5CC7AE7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8BD0A2B4-2DC1-47BA-9724-C158320D9CAE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8BD0A2B4-2DC1-47BA-9724-C158320D9CAE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8BD0A2B4-2DC1-47BA-9724-C158320D9CAE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8BD0A2B4-2DC1-47BA-9724-C158320D9CAE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{628338C9-6B48-42D9-ADF2-FB97C91BCFBC}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{628338C9-6B48-42D9-ADF2-FB97C91BCFBC}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{628338C9-6B48-42D9-ADF2-FB97C91BCFBC}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{628338C9-6B48-42D9-ADF2-FB97C91BCFBC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{41883758-330A-4683-B1F5-8F97CD18B950}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{41883758-330A-4683-B1F5-8F97CD18B950}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{41883758-330A-4683-B1F5-8F97CD18B950}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{41883758-330A-4683-B1F5-8F97CD18B950}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B87F2159-6DDB-410A-B970-43021BA9B425}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B87F2159-6DDB-410A-B970-43021BA9B425}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B87F2159-6DDB-410A-B970-43021BA9B425}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B87F2159-6DDB-410A-B970-43021BA9B425}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+EndGlobal

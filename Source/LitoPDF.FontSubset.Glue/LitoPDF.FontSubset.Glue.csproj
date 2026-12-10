@@ -1,0 +1,21 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <IsPackable>true</IsPackable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <PackageId>LitoPDF.FontSubset.Glue</PackageId>
+        <PackageDescription>Turns on font subsetting in LitoPDF with one line.</PackageDescription>
+        <PackageReadmeFile>PackageReadme.md</PackageReadmeFile>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\LitoPDF.FontSubset\LitoPDF.FontSubset.csproj" />
+        <ProjectReference Include="..\LitoPDF\LitoPDF.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="Resources\PackageReadme.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+</Project>

@@ -19,13 +19,13 @@
     <NuGetAuditLevel>low</NuGetAuditLevel>
 
     <!-- Package metadata shared by the packable projects. -->
-    <Authors>Intelis, FossPDF and QuestPDF contributors</Authors>
+    <Authors>Intelis; FossPDF and QuestPDF contributors</Authors>
     <Company>Intelis</Company>
     <Copyright>Copyright (c) 2021-2022 QuestPDF (Marcin Ziąbek); FossPDF contributors; Intelis</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/cermakludek/FossPDF.Net</RepositoryUrl>
+    <RepositoryUrl>https://github.com/cermakludek/LitoPDF.Net</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageProjectUrl>https://github.com/cermakludek/FossPDF.Net</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/cermakludek/LitoPDF.Net</PackageProjectUrl>
 
     <!-- Version: YYYY.M.patch, overridden by the release pipeline from the tag. -->
     <VersionPrefix>2026.12.0</VersionPrefix>
