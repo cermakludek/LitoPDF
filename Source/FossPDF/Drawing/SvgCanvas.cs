@@ -43,8 +43,8 @@ namespace FossPDF.Drawing
 
         public override void EndPage()
         {
-            Canvas.Save();
-            Canvas.Dispose();
+            PageCanvas.Save();
+            PageCanvas.Dispose();
 
             if (Stream != null)
             {

@@ -7,15 +7,16 @@ namespace FossPDF.Infrastructure
 {
     internal abstract class Element : IElement
     {
-        internal IPageContext PageContext { get; set; }
-        internal ICanvas Canvas { get; set; }
+        // Assigned by DocumentGenerator.InjectDependencies before the element is measured or drawn.
+        internal IPageContext PageContext { get; set; } = null!;
+        internal ICanvas Canvas { get; set; } = null!;
         
         internal virtual IEnumerable<Element?> GetChildren()
         {
             yield break;
         }
 
-        internal virtual void CreateProxy(Func<Element?, Element?> create)
+        internal virtual void CreateProxy(Func<Element?, Element> create)
         {
             
         }

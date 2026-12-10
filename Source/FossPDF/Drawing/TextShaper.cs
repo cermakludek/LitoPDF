@@ -17,7 +17,7 @@ namespace FossPDF.Drawing
         private TextStyle TextStyle { get; }
 
         private Font ShaperFont => _fontManager.ToShaperFont(TextStyle);
-        private SKPaint Paint => _fontManager.ToPaint(TextStyle);
+        private SKFont SkFont => _fontManager.ToFont(TextStyle);
 
         public TextShaper(TextStyle textStyle, DocumentSpecificFontManager fontManager)
         {
@@ -44,8 +44,8 @@ namespace FossPDF.Drawing
             var glyphInfos = buffer.GlyphInfos;
             var glyphPositions = buffer.GlyphPositions;
 
-            var scaleY = Paint.TextSize / FontShapingScale;
-            var scaleX = scaleY * Paint.TextScaleX;
+            var scaleY = SkFont.Size / FontShapingScale;
+            var scaleX = scaleY * SkFont.ScaleX;
 
             var xOffset = 0f;
             var yOffset = 0f;
@@ -55,8 +55,6 @@ namespace FossPDF.Drawing
             var letterSpacing = (TextStyle.LetterSpacing ?? 0) * (TextStyle.Size ?? 16);
 
             var glyphs = new ShapedGlyph[length];
-
-            bool isFirstGlyphCluster = true;
 
             for (var i = 0; i < length; i++)
             {
@@ -76,7 +74,6 @@ namespace FossPDF.Drawing
                 // different cluster id indicates the end of the glyph cluster
                 if (lastCluster != glyphInfos[i].Cluster)
                 {
-                    isFirstGlyphCluster = false;
                     lastCluster = glyphInfos[i].Cluster;
                     xOffset += letterSpacing;
                 }
@@ -109,19 +106,8 @@ namespace FossPDF.Drawing
 
         void PopulateBufferWithText(Buffer buffer, string text)
         {
-            var encoding = Paint.TextEncoding;
-
-            if (encoding == SKTextEncoding.Utf8)
-                buffer.AddUtf8(text);
-
-            else if (encoding == SKTextEncoding.Utf16)
-                buffer.AddUtf16(text);
-
-            else if (encoding == SKTextEncoding.Utf32)
-                buffer.AddUtf32(text);
-
-            else
-                throw new NotSupportedException("TextEncoding of type GlyphId is not supported.");
+            // the former text paint never changed its default UTF-8 encoding
+            buffer.AddUtf8(text);
         }
     }
 
@@ -294,7 +280,8 @@ namespace FossPDF.Drawing
 
             var cmd = new DrawTextCommand
             {
-                SkTextBlob = skTextBlobBuilder.Build(),
+                // the builder holds one non-empty run, so it always builds a blob
+                SkTextBlob = skTextBlobBuilder.Build() ?? throw new InvalidOperationException("Cannot build the text blob."),
             };
 
 

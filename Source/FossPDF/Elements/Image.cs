@@ -7,12 +7,9 @@ namespace FossPDF.Elements
 {
     internal class Image : Element, ICacheable
     {
+        // Not owned: the image may be shared (Infrastructure.Image, disposed by its owner) and is
+        // otherwise released by the SKImage's own finalizer, so this element never disposes it.
         public SKImage? InternalImage { get; set; }
-
-        ~Image()
-        {
-            InternalImage?.Dispose();
-        }
         
         internal override SpacePlan Measure(Size availableSpace)
         {

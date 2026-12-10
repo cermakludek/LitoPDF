@@ -14,13 +14,14 @@ namespace FossPDF.Drawing
 {
     public class DocumentSpecificFontManager
     {
-        public string Tag { get; set; }
-        public ConcurrentDictionary<string, FontStyleSet> StyleSets { get; init; }
-        public ConcurrentDictionary<TextStyle, FontMetrics> FontMetrics { get; init; } // Managed
-        public ConcurrentDictionary<TextStyle, SKPaint> FontPaints { get; init; } // unmanaged
-        public ConcurrentDictionary<TextStyle, Font> ShaperFonts { get; init; } // unmanaged
-        public ConcurrentDictionary<TextStyle, SKFont> Fonts { get; init; } // unmanaged
-        public ConcurrentDictionary<TextStyle, TextShaper> TextShapers { get; init; } // contains unmanaged refs, but disposed using above
+        // Set by FontManager.MakeDocumentSpecific (dictionaries) and DocumentGenerator (Tag) before first use.
+        public string Tag { get; set; } = null!;
+        public ConcurrentDictionary<string, FontStyleSet> StyleSets { get; init; } = null!;
+        public ConcurrentDictionary<TextStyle, FontMetrics> FontMetrics { get; init; } = null!; // Managed
+        public ConcurrentDictionary<TextStyle, SKPaint> FontPaints { get; init; } = null!; // unmanaged
+        public ConcurrentDictionary<TextStyle, Font> ShaperFonts { get; init; } = null!; // unmanaged
+        public ConcurrentDictionary<TextStyle, SKFont> Fonts { get; init; } = null!; // unmanaged
+        public ConcurrentDictionary<TextStyle, TextShaper> TextShapers { get; init; } = null!; // contains unmanaged refs, but disposed using above
         public Action<DocumentSpecificFontManager, IEnumerable<FontToBeSubset>>? SubsetCallback { get; init; }
 
         // Crucially, DOESN'T contain stuff we inherit from the global FontManager:
@@ -109,7 +110,8 @@ namespace FossPDF.Drawing
             {
                 var filePath = $"FossPDF.Resources.DefaultFont.{fileName}";
 
-                using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(filePath);
+                using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(filePath)
+                    ?? throw new InvalidOperationException($"Cannot load the library default font from the embedded resource: {filePath}");
                 RegisterFont(stream);
             }
         }
@@ -122,23 +124,38 @@ namespace FossPDF.Drawing
             // from the original (non-document-specific FontManager).
             // It's crucial that we don't dispose of those, because they'll be used for the next document.
             // But, objects like these that we are creating below _do_ need to be eligible for disposal.
+
+            // Text is drawn from SKTextBlob runs that carry their own SKFont (see ToFont),
+            // so the paint supplies only the color and anti-aliasing.
             return FontPaints.GetOrAdd(style, style1 =>
             {
-                var targetTypeface = GetTypeface(style1);
-
                 var paint = new SKPaint
                 {
                     Color = SKColor.Parse(style1.Color),
-                    Typeface = targetTypeface,
-                    TextSize = (style1.Size ?? 12) * GetTextScale(style1),
-                    IsAntialias = true,
-                    TextSkewX = GetTextSkew(style1, targetTypeface),
-                    FakeBoldText = UseFakeBoldText(style1, targetTypeface)
+                    IsAntialias = true
                 };
                 SafeToDisposeAtSubsetTime.Add(paint);
                 return paint;
 
             });
+        }
+
+        private SKFont CreateFont(TextStyle style)
+        {
+            var targetTypeface = GetTypeface(style);
+
+            // The same font that SKPaint.ToFont() produced from the former text paint
+            // (typeface, size, skew, fake bold; anti-aliased edging and linear metrics of that paint).
+            return new SKFont
+            {
+                Typeface = targetTypeface,
+                Size = (style.Size ?? 12) * GetTextScale(style),
+                ScaleX = 1f,
+                SkewX = GetTextSkew(style, targetTypeface),
+                Embolden = UseFakeBoldText(style, targetTypeface),
+                Edging = SKFontEdging.Antialias,
+                LinearMetrics = true
+            };
 
             static float GetTextScale(TextStyle style)
             {
@@ -185,33 +202,34 @@ namespace FossPDF.Drawing
 
             using var fontStyle = new SKFontStyle(weight, SKFontStyleWidth.Normal, slant);
 
-            if (StyleSets.TryGetValue(style.FontFamily, out var fontStyleSet))
+            var fontFamily = style.FontFamily ?? throw new ArgumentException("The text style has no font family.", nameof(style));
+
+            if (StyleSets.TryGetValue(fontFamily, out var fontStyleSet))
             {
-                return fontStyleSet.Match(fontStyle);
+                // a registered style set always contains at least one typeface
+                return fontStyleSet.Match(fontStyle) ?? throw new InvalidOperationException($"The font family '{fontFamily}' has no typeface.");
             }
 
-            var fontFromDefaultSource = SKFontManager.Default.MatchFamily(style.FontFamily, fontStyle);
+            return SKFontManager.Default.MatchFamily(fontFamily, fontStyle) ?? throw TypefaceNotFound();
 
-            if (fontFromDefaultSource != null)
+            ArgumentException TypefaceNotFound()
             {
-                return fontFromDefaultSource;
+                var availableFontNames = string.Join(", ", SKFontManager.Default.GetFontFamilies());
+
+                return new ArgumentException(
+                    $"The typeface '{style.FontFamily}' could not be found. " +
+                    $"Please consider the following options: " +
+                    $"1) install the font on your operating system or execution environment. " +
+                    $"2) load a font file specifically for FossPDF usage via the FossPDF.Drawing.FontManager.RegisterFontType(Stream fileContentStream) static method. " +
+                    $"Available font family names: [{availableFontNames}]");
             }
-
-            var availableFontNames = string.Join(", ", SKFontManager.Default.GetFontFamilies());
-
-            throw new ArgumentException(
-                $"The typeface '{style.FontFamily}' could not be found. " +
-                $"Please consider the following options: " +
-                $"1) install the font on your operating system or execution environment. " +
-                $"2) load a font file specifically for FossPDF usage via the FossPDF.Drawing.FontManager.RegisterFontType(Stream fileContentStream) static method. " +
-                $"Available font family names: [{availableFontNames}]");
         }
 
         internal FontMetrics ToFontMetrics(TextStyle style)
         {
             return FontMetrics.GetOrAdd(style, key =>
             {
-                var skiaFontMetrics = ToPaint(key.NormalPosition()).FontMetrics;
+                var skiaFontMetrics = ToFont(key.NormalPosition()).Metrics;
 
                 return new FontMetrics
                 {
@@ -287,9 +305,7 @@ namespace FossPDF.Drawing
         {
             return Fonts.GetOrAdd(style, key =>
             {
-                #pragma warning disable IDISP001
-                var font = ToPaint(key).ToFont();
-                #pragma warning restore IDISP001
+                var font = CreateFont(key);
                 SafeToDisposeAtSubsetTime.Add(font);
                 return font;
             });

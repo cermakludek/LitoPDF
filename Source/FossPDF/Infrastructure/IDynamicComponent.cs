@@ -6,9 +6,10 @@ namespace FossPDF.Infrastructure
 {
     internal class DynamicComponentProxy
     {
-        internal Action<object> SetState { get; private set; }
-        internal Func<object> GetState { get; private set; }
-        internal Func<DynamicContext, DynamicComponentComposeResult> Compose { get; private set; }
+        // Always set by CreateFrom, the only way to create the proxy.
+        internal Action<object> SetState { get; private set; } = null!;
+        internal Func<object> GetState { get; private set; } = null!;
+        internal Func<DynamicContext, DynamicComponentComposeResult> Compose { get; private set; } = null!;
         
         internal static DynamicComponentProxy CreateFrom<TState>(IDynamicComponent<TState> component) where TState : struct
         {
@@ -23,7 +24,7 @@ namespace FossPDF.Infrastructure
 
     public class DynamicComponentComposeResult
     {
-        public IElement Content { get; set; }
+        public IElement? Content { get; set; }
         public bool HasMoreContent { get; set; }
     }
     

@@ -5,7 +5,8 @@ namespace FossPDF.Elements
 {
     internal class SectionLink : ContainerElement
     {
-        public string SectionName { get; set; }
+        // Set by the fluent API when the element is created.
+        public string SectionName { get; set; } = null!;
         
         internal override void Draw(Size availableSpace)
         {

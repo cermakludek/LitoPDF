@@ -5,7 +5,8 @@ namespace FossPDF.Elements.Text.Items
 {
     internal class TextBlockHyperlink : TextBlockSpan
     {
-        public string Url { get; set; }
+        // Set by the fluent API when the element is created.
+        public string Url { get; set; } = null!;
         
         public override TextMeasurementResult? Measure(TextMeasurementRequest request)
         {

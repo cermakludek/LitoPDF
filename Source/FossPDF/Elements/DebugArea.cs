@@ -9,7 +9,8 @@ namespace FossPDF.Elements
     {
         public IElement? Child { get; set; }
         
-        public string Text { get; set; }
+        // Set by the fluent API when the element is created.
+        public string Text { get; set; } = null!;
         public string Color { get; set; } = Colors.Red.Medium;
         public void Compose(IContainer container)
         {

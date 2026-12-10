@@ -6,7 +6,8 @@ namespace FossPDF.Elements
 {
     internal class Placeholder : IComponent
     {
-        public string Text { get; set; }
+        // Set by the fluent API when the element is created.
+        public string Text { get; set; } = null!;
         private static readonly byte[] ImageData;
 
         static Placeholder()

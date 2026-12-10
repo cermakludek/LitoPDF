@@ -51,7 +51,7 @@ namespace FossPDF.Drawing
         internal static ICollection<byte[]> GenerateImages(IDocument document)
         {
             var metadata = document.GetMetadata();
-            var canvas = new ImageCanvas(metadata);
+            using var canvas = new ImageCanvas(metadata);
             RenderDocument(canvas, document);
 
             return canvas.Images;
@@ -67,7 +67,7 @@ namespace FossPDF.Drawing
 
         internal static ICollection<PreviewerPicture> GeneratePreviewerPictures(IDocument document)
         {
-            var canvas = new SkiaPictureCanvas();
+            using var canvas = new SkiaPictureCanvas();
             RenderDocument(canvas, document);
             return canvas.Pictures;
         }

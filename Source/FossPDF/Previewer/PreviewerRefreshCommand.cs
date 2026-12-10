@@ -8,7 +8,7 @@ namespace FossPDF.Previewer
 {
     internal class PreviewerRefreshCommand
     {
-        public ICollection<Page> Pages { get; set; }
+        public required ICollection<Page> Pages { get; set; }
 
         public class Page
         {

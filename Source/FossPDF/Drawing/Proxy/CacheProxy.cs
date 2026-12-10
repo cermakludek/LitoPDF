@@ -8,7 +8,7 @@ namespace FossPDF.Drawing.Proxy
         public Size? AvailableSpace { get; set; }
         public SpacePlan? MeasurementResult { get; set; }
 
-        public CacheProxy(Element child)
+        public CacheProxy(Element? child)
         {
             Child = child;
         }

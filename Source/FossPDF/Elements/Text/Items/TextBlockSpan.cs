@@ -13,7 +13,8 @@ namespace FossPDF.Elements.Text.Items
 {
     internal class TextBlockSpan : ITextBlockItem
     {
-        public string Text { get; set; }
+        // Set by the fluent API when the span is created (page numbers: before each measure and draw).
+        public string Text { get; set; } = null!;
         public TextStyle Style { get; set; } = TextStyle.Default;
         private TextShapingResult? TextShapingResult { get; set; }
         private ushort? SpaceCodepoint { get; set; }
@@ -131,6 +132,10 @@ namespace FossPDF.Elements.Text.Items
         {
             // textLength - length of the part of the text that fits in available width (creating a line)
 
+            // called only after MeasureWithoutCache has shaped the text
+            if (TextShapingResult == null)
+                throw new InvalidOperationException("The text has not been shaped.");
+
             // entire text fits, no need to wrap
             if (endIndex == TextShapingResult.Length - 1)
                 return (endIndex, endIndex);
@@ -193,8 +198,8 @@ namespace FossPDF.Elements.Text.Items
 
             var textDrawingCommand = TextShapingResult.PositionText(request.StartIndex, request.EndIndex, Style);
 
-            if (Style.BackgroundColor != Colors.Transparent)
-                request.Canvas.DrawRectangle(new Position(0, request.TotalAscent), new Size(request.TextSize.Width, request.TextSize.Height), Style.BackgroundColor);
+            if (Style.BackgroundColor is { } backgroundColor && backgroundColor != Colors.Transparent)
+                request.Canvas.DrawRectangle(new Position(0, request.TotalAscent), new Size(request.TextSize.Width, request.TextSize.Height), backgroundColor);
 
             if (textDrawingCommand.HasValue)
             {
@@ -220,7 +225,9 @@ namespace FossPDF.Elements.Text.Items
 
             void DrawLine(float offset, float thickness)
             {
-                request.Canvas.DrawRectangle(new Position(0, offset), new Size(request.TextSize.Width, thickness), Style.Color);
+                // the global text style, applied before rendering, always sets the color
+                var color = Style.Color ?? throw new InvalidOperationException("The text style has no color.");
+                request.Canvas.DrawRectangle(new Position(0, offset), new Size(request.TextSize.Width, thickness), color);
             }
 
             float GetGlyphOffset()

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Text;
 using FossPDF.Elements;
@@ -11,7 +12,7 @@ namespace FossPDF.Drawing.Proxy
 {
     internal class DebuggingState
     {
-        private DebugStackItem Root { get; set; }
+        private DebugStackItem? Root { get; set; }
         private Stack<DebugStackItem> Stack { get; set; }
 
         public DebuggingState()
@@ -19,6 +20,7 @@ namespace FossPDF.Drawing.Proxy
             Reset();
         }
         
+        [MemberNotNull(nameof(Stack))]
         public void Reset()
         {
             Root = null;
@@ -62,7 +64,8 @@ namespace FossPDF.Drawing.Proxy
             var builder = new StringBuilder();
             var nestingLevel = 0;
 
-            Traverse(Root);
+            // the root is registered by the first measured element, before any layout exception can be thrown
+            Traverse(Root ?? throw new InvalidOperationException("No element has been measured yet."));
             return builder.ToString();
 
             void Traverse(DebugStackItem item)
@@ -113,7 +116,7 @@ namespace FossPDF.Drawing.Proxy
                     .Where(x => !(x.Value is TextStyle))
                     .Select(x => $"{x.Property}: {FormatValue(x.Value)}");
 
-                string FormatValue(object value)
+                string FormatValue(object? value)
                 {
                     const int maxLength = 100;
                     

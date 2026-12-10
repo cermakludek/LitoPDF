@@ -26,14 +26,14 @@ namespace FossPDF.Previewer
             await previewerService.Connect();
             await RefreshPreview();
             
-            HotReloadManager.UpdateApplicationRequested += (_, _) => RefreshPreview();
+            HotReloadManager.UpdateApplicationRequested += (_, _) => _ = RefreshPreview();
             
             await WaitForPreviewerExit(cancellationTokenSource.Token);
             
-            Task RefreshPreview()
+            async Task RefreshPreview()
             {
                 var pictures = GetPictures();
-                return previewerService.RefreshPreview(pictures);
+                await previewerService.RefreshPreview(pictures);
                 
                 ICollection<PreviewerPicture> GetPictures()
                 {

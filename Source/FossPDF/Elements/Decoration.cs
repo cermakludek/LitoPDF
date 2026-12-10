@@ -9,7 +9,7 @@ namespace FossPDF.Elements
 {
     internal class DecorationItemRenderingCommand
     {
-        public Element Element { get; set; }
+        public required Element Element { get; set; }
         public SpacePlan Measurement { get; set; }
         public Position Offset { get; set; }
     }
@@ -29,7 +29,7 @@ namespace FossPDF.Elements
             yield return After;
         }
         
-        internal override void CreateProxy(Func<Element?, Element?> create)
+        internal override void CreateProxy(Func<Element?, Element> create)
         {
             Before = create(Before);
             Content = create(Content);

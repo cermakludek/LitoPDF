@@ -9,6 +9,9 @@ namespace FossPDF.Drawing
     {
         internal SKCanvas? Canvas { get; set; }
 
+        // The drawing operations are valid only between BeginPage and EndPage.
+        protected SKCanvas PageCanvas => Canvas ?? throw new InvalidOperationException("There is no page to draw on.");
+
         public abstract void BeginDocument();
         public abstract void EndDocument();
 
@@ -17,7 +20,7 @@ namespace FossPDF.Drawing
 
         public void Translate(Position vector)
         {
-            Canvas.Translate(vector.X, vector.Y);
+            PageCanvas.Translate(vector.X, vector.Y);
         }
 
         public void DrawRectangle(Position vector, Size size, string color)
@@ -26,42 +29,42 @@ namespace FossPDF.Drawing
                 return;
 
             var paint = color.ColorToPaint();
-            Canvas.DrawRect(vector.X, vector.Y, size.Width, size.Height, paint);
+            PageCanvas.DrawRect(vector.X, vector.Y, size.Width, size.Height, paint);
         }
 
         public void DrawText(SKTextBlob skTextBlob, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
         {
-            Canvas.DrawText(skTextBlob, position.X, position.Y, fontManager.ToPaint(style));
+            PageCanvas.DrawText(skTextBlob, position.X, position.Y, fontManager.ToPaint(style));
         }
 
         public void DrawImage(SKImage image, Position vector, Size size)
         {
-            Canvas.DrawImage(image, new SKRect(vector.X, vector.Y, size.Width, size.Height));
+            PageCanvas.DrawImage(image, new SKRect(vector.X, vector.Y, size.Width, size.Height));
         }
 
         public void DrawHyperlink(string url, Size size)
         {
-            Canvas.DrawUrlAnnotation(new SKRect(0, 0, size.Width, size.Height), url).Dispose();
+            PageCanvas.DrawUrlAnnotation(new SKRect(0, 0, size.Width, size.Height), url).Dispose();
         }
 
         public void DrawSectionLink(string sectionName, Size size)
         {
-            Canvas.DrawLinkDestinationAnnotation(new SKRect(0, 0, size.Width, size.Height), sectionName).Dispose();
+            PageCanvas.DrawLinkDestinationAnnotation(new SKRect(0, 0, size.Width, size.Height), sectionName).Dispose();
         }
 
         public void DrawSection(string sectionName)
         {
-            Canvas.DrawNamedDestinationAnnotation(new SKPoint(0, 0), sectionName).Dispose();
+            PageCanvas.DrawNamedDestinationAnnotation(new SKPoint(0, 0), sectionName).Dispose();
         }
 
         public void Rotate(float angle)
         {
-            Canvas.RotateDegrees(angle);
+            PageCanvas.RotateDegrees(angle);
         }
 
         public void Scale(float scaleX, float scaleY)
         {
-            Canvas.Scale(scaleX, scaleY);
+            PageCanvas.Scale(scaleX, scaleY);
         }
     }
 }

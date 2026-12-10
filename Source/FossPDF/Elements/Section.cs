@@ -4,7 +4,8 @@ namespace FossPDF.Elements
 {
     internal class Section : ContainerElement, IStateResettable
     {
-        public string LocationName { get; set; }
+        // Set by the fluent API when the element is created.
+        public string LocationName { get; set; } = null!;
         private bool IsRendered { get; set; }
         
         public void ResetState()

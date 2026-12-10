@@ -27,7 +27,7 @@ namespace FossPDF.Fluent
         }
     }
 
-    public delegate string PageNumberFormatter(int? pageNumber);
+    public delegate string? PageNumberFormatter(int? pageNumber);
 
     public class TextPageNumberDescriptor : TextSpanDescriptor
     {

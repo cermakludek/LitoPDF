@@ -73,7 +73,9 @@ namespace FossPDF.Elements
                 ContentDirection = ContentDirection,
                 
                 PageNumber = PageContext.CurrentPage,
-                TotalPages = PageContext.GetLocation(Infrastructure.PageContext.DocumentLocation).PageEnd,
+                // the document location is registered when the page number is set, before any measure
+                TotalPages = (PageContext.GetLocation(Infrastructure.PageContext.DocumentLocation)
+                    ?? throw new InvalidOperationException("The document location is not registered.")).PageEnd,
                 AvailableSize = availableSize
             };
             
@@ -88,10 +90,11 @@ namespace FossPDF.Elements
 
     public class DynamicContext
     {
-        internal IPageContext PageContext { get; set; }
-        internal ICanvas Canvas { get; set; }
+        // Always set by DynamicHost, the only place that creates the context.
+        internal IPageContext PageContext { get; set; } = null!;
+        internal ICanvas Canvas { get; set; } = null!;
         
-        internal TextStyle TextStyle { get; set; }
+        internal TextStyle TextStyle { get; set; } = null!;
         internal ContentDirection ContentDirection { get; set; }
     
         public int PageNumber { get; internal set; }

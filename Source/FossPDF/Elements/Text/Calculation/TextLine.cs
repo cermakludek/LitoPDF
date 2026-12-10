@@ -7,7 +7,8 @@ namespace FossPDF.Elements.Text.Calculation
 {
     internal class TextLine
     {
-        public ICollection<TextLineElement> Elements { get; private set; }
+        // Always set by From, the only way to create a line.
+        public ICollection<TextLineElement> Elements { get; private set; } = null!;
 
         public float TextHeight { get; private set; }
         public float LineHeight { get; private set; }

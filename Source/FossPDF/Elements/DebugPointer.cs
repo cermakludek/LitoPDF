@@ -4,7 +4,8 @@ namespace FossPDF.Elements
 {
     internal class DebugPointer : Container
     {
-        public string Target { get; set; }
+        // Set by the fluent API when the element is created.
+        public string Target { get; set; } = null!;
         public bool Highlight { get; set; }
     }
 }

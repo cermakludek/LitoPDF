@@ -12,7 +12,7 @@ namespace FossPDF.Infrastructure
         private List<DocumentLocation> Locations { get; } = new();
         public int CurrentPage { get; private set; }
 
-        public DocumentSpecificFontManager FontManager { get; set; }
+        public required DocumentSpecificFontManager FontManager { get; set; }
 
         internal void SetPageNumber(int number)
         {

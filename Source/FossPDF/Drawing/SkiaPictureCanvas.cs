@@ -45,9 +45,8 @@ namespace FossPDF.Drawing
 
         public override void EndPage()
         {
-            var picture = PictureRecorder?.EndRecording();
-
-            if (picture != null && CurrentPageSize.HasValue)
+            // BeginPage sets the page size before it creates the recorder
+            if (CurrentPageSize.HasValue && PictureRecorder?.EndRecording() is { } picture)
                 Pictures.Add(new PreviewerPicture(picture, CurrentPageSize.Value));
 
             PictureRecorder?.Dispose();

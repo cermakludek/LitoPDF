@@ -13,7 +13,7 @@ namespace FossPDF.Elements
     
     internal class ColumnItemRenderingCommand
     {
-        public ColumnItem ColumnItem { get; set; }
+        public required ColumnItem ColumnItem { get; set; }
         public SpacePlan Measurement { get; set; }
         public Size Size { get; set; }
         public Position Offset { get; set; }
@@ -34,7 +34,7 @@ namespace FossPDF.Elements
             return Items;
         }
         
-        internal override void CreateProxy(Func<Element?, Element?> create)
+        internal override void CreateProxy(Func<Element?, Element> create)
         {
             Items.ForEach(x => x.Child = create(x.Child));
         }

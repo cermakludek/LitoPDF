@@ -104,7 +104,8 @@ namespace FossPDF.Drawing
             {
                 var filePath = $"FossPDF.Resources.DefaultFont.{fileName}";
 
-                using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(filePath);
+                using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(filePath)
+                    ?? throw new InvalidOperationException($"Cannot load the library default font from the embedded resource: {filePath}");
                 RegisterFont(stream);
             }
         }

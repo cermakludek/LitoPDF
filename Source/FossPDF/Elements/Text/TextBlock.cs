@@ -18,7 +18,8 @@ namespace FossPDF.Elements.Text
 
         public string Text => string.Join(" ", Items.OfType<TextBlockSpan>().Select(x => x.Text));
 
-        private Queue<ITextBlockItem> RenderingQueue { get; set; }
+        // Created by ResetState, which the document generator calls before the first measure.
+        private Queue<ITextBlockItem> RenderingQueue { get; set; } = null!;
         private int CurrentElementIndex { get; set; }
 
         private bool FontFallbackApplied { get; set; } = false;

@@ -31,7 +31,8 @@ namespace FossPDF.Elements
         public ContentDirection ContentDirection { get; set; }
         
         public List<InlinedElement> Elements { get; internal set; } = new List<InlinedElement>();
-        private Queue<InlinedElement> ChildrenQueue { get; set; }
+        // Created by ResetState, which the document generator calls before the first measure.
+        private Queue<InlinedElement> ChildrenQueue { get; set; } = null!;
 
         internal float VerticalSpacing { get; set; }
         internal float HorizontalSpacing { get; set; }

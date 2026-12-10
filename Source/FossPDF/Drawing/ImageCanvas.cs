@@ -1,20 +1,27 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using FossPDF.Helpers;
 using FossPDF.Infrastructure;
 using SkiaSharp;
 
 namespace FossPDF.Drawing
 {
-    internal class ImageCanvas : SkiaCanvasBase
+    internal sealed class ImageCanvas : SkiaCanvasBase, IDisposable
     {
         private DocumentMetadata Metadata { get; }
-        private SKSurface Surface { get; set; }
+        private SKSurface? Surface { get; set; }
 
         internal ICollection<byte[]> Images { get; } = new List<byte[]>();
 
         public ImageCanvas(DocumentMetadata metadata)
         {
             Metadata = metadata;
+        }
+
+        public void Dispose()
+        {
+            Canvas?.Dispose();
+            Surface?.Dispose();
         }
 
         public override void BeginDocument()
@@ -42,15 +49,17 @@ namespace FossPDF.Drawing
 
         public override void EndPage()
         {
-            Canvas.Save();
-            using var skImage = Surface.Snapshot();
+            var surface = Surface ?? throw new InvalidOperationException("There is no page to end.");
+
+            PageCanvas.Save();
+            using var skImage = surface.Snapshot();
             using var skData = skImage.Encode(SKEncodedImageFormat.Png, 100);
             var image = skData.ToArray();
             Images.Add(image);
 
-            Canvas.Dispose();
+            PageCanvas.Dispose();
             Canvas = null;
-            Surface.Dispose();
+            surface.Dispose();
         }
     }
 }

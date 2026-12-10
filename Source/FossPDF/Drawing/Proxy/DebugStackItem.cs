@@ -5,7 +5,8 @@ namespace FossPDF.Drawing.Proxy
 {
     public class DebugStackItem
     {
-        public IElement Element { get; internal set; }
+        // Always set by DebuggingState, the only place that creates the item.
+        public IElement Element { get; internal set; } = null!;
         public Size AvailableSpace { get; internal set; }
         public SpacePlan SpacePlan { get; internal set; }
 

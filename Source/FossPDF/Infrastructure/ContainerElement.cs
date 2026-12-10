@@ -20,7 +20,7 @@ namespace FossPDF.Infrastructure
             yield return Child;
         }
 
-        internal override void CreateProxy(Func<Element?, Element?> create)
+        internal override void CreateProxy(Func<Element?, Element> create)
         {
             Child = create(Child);
         }
