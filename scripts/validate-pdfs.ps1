@@ -403,6 +403,25 @@ $veraVersion = (Invoke-Docker @('run', '--rm', '--platform', 'linux/amd64', '--n
 Write-Host "    $veraVersion"
 $ruleRows = [Collections.Generic.List[object]]::new()
 
+# The jobs of a veraPDF XML report by document name (without .pdf); empty when there is no readable report.
+function Read-VeraPdfJobs($Run, [string] $VeraProfile) {
+    $jobs = @{}
+    if ($Run.Stdout -notmatch '<report') { return $jobs }
+    try {
+        $report = [xml]$Run.Stdout
+        foreach ($job in $report.SelectNodes('/report/jobs/job')) { $jobs[[IO.Path]::GetFileNameWithoutExtension($job.SelectSingleNode('item/name').InnerText)] = $job }
+    }
+    catch { Write-Warning "veraPDF $VeraProfile report (exit $($Run.ExitCode)) could not be parsed: $_" }
+    $jobs
+}
+
+# The message of a job's task exception (a file veraPDF could not process).
+function Get-VeraPdfTaskError($Job) {
+    $exception = $Job.SelectSingleNode('taskException')
+    $message = $exception.SelectSingleNode('exceptionMessage')
+    if ($message) { $message.InnerText.Trim() } else { $exception.InnerText.Trim() }
+}
+
 foreach ($veraProfile in $VeraPdfProfiles.Keys) {
     $check = "verapdf-$veraProfile"
     $gating = $VeraPdfGatingProfiles -contains $veraProfile
@@ -411,25 +430,42 @@ foreach ($veraProfile in $VeraPdfProfiles.Keys) {
     Write-Step "veraPDF $($VeraPdfProfiles[$veraProfile])$(if (-not $gating) { ' (non-gating)' }): $([IO.Path]::GetRelativePath($OutputDir, $source))"
     $log = "verapdf/$check.xml"
     $xmlFile = Join-Path $OutputDir $log
-    # Exit codes: 0 all compliant, 1 some file not compliant, anything else a failure of veraPDF itself.
+    # Exit codes: 0 all compliant, 1 some file not compliant, 9 an unexpected exception while processing some file
+    # (that file's job has a taskException instead of a validation report, the others are reported as usual), anything
+    # else a failure of veraPDF itself. The report is read whatever the exit code, so one file cannot fail the others.
     $run = Invoke-Docker ((Get-Sandbox $source) + @($VeraPdfImage, '--flavour', $veraProfile, '--format', 'xml',
             '--maxfailuresdisplayed', '10') + ($sourcePdfs | ForEach-Object { "/pdf/$($_.Name)" })) $xmlFile (Join-Path $veraDir "$check.stderr.txt")
+    $jobs = Read-VeraPdfJobs $run $veraProfile
+    $logs = @{}
 
-    $jobs = @{}
-    if ($run.ExitCode -in 0, 1) {
-        try {
-            $report = [xml]$run.Stdout
-            foreach ($job in $report.SelectNodes('/report/jobs/job')) { $jobs[[IO.Path]::GetFileNameWithoutExtension($job.SelectSingleNode('item/name').InnerText)] = $job }
-        }
-        catch { Write-Warning "veraPDF $veraProfile report could not be parsed: $_" }
+    # veraPDF 1.30 occasionally throws for one file of a batch ("WARNING: <file> doesn't appear to be a valid PDF.",
+    # exit 9) although the same file validates alone every time. A file left without a validation report is
+    # validated once more on its own; a file with a report (compliant or not) is never run again, so rule failures
+    # stay failures, and a file that has no report the second time is an error (gating).
+    $retried = @{}
+    foreach ($pdf in $sourcePdfs | Where-Object { -not ($jobs[$_.BaseName] -and $jobs[$_.BaseName].SelectSingleNode('validationReport')) }) {
+        $name = $pdf.BaseName
+        $job = $jobs[$name]
+        $first = if ($job -and $job.SelectSingleNode('taskException')) { Get-VeraPdfTaskError $job } else { "veraPDF exit $($run.ExitCode)" }
+        Write-Warning "veraPDF $veraProfile`: no validation report for $($pdf.Name) ($first); validating it once more on its own"
+        $retryLog = "verapdf/$check.retry-$name.xml"
+        $retry = Invoke-Docker ((Get-Sandbox $source) + @($VeraPdfImage, '--flavour', $veraProfile, '--format', 'xml',
+                '--maxfailuresdisplayed', '10', "/pdf/$($pdf.Name)")) (Join-Path $OutputDir $retryLog) (Join-Path $veraDir "$check.retry-$name.stderr.txt")
+        $retryJob = (Read-VeraPdfJobs $retry $veraProfile)[$name]
+        $retried[$name] = "retried alone after: $first"
+        $logs[$name] = $retryLog
+        if ($retryJob) { $jobs[$name] = $retryJob } else { $retried[$name] += "; retry: veraPDF exit $($retry.ExitCode)" }
     }
+
     foreach ($pdf in $sourcePdfs) {
         $name = $pdf.BaseName
         $job = $jobs[$name]
+        $log = if ($logs[$name]) { $logs[$name] } else { "verapdf/$check.xml" }
+        $note = if ($retried[$name]) { " ($($retried[$name]))" } else { '' }
         $validation = if ($job) { $job.SelectSingleNode('validationReport') } else { $null }
         if (-not $validation) {
-            $reason = if ($job -and $job.SelectSingleNode('taskException')) { $job.SelectSingleNode('taskException').InnerText.Trim() } else { "veraPDF exit $($run.ExitCode)" }
-            Add-Result $check $name $gating 'error' "no validation report: $reason" $log
+            $reason = if ($job -and $job.SelectSingleNode('taskException')) { Get-VeraPdfTaskError $job } else { 'no job in the report' }
+            Add-Result $check $name $gating 'error' "no validation report: $reason$note" $log
             continue
         }
         $failedRules = @($validation.SelectNodes('details/rule[@status="failed"]'))
@@ -439,10 +475,10 @@ foreach ($veraProfile in $VeraPdfProfiles.Keys) {
                     Description = $rule.SelectSingleNode('description').InnerText.Trim(); Document = $name; Checks = [long]$rule.failedChecks
                 })
         }
-        if ($validation.isCompliant -eq 'true') { Add-Result $check $name $gating 'pass' 'compliant' $log }
+        if ($validation.isCompliant -eq 'true') { Add-Result $check $name $gating 'pass' "compliant$note" $log }
         else {
             $summary = ($failedRules | ForEach-Object { "$($_.clause)-$($_.testNumber)" } | Sort-Object) -join ', '
-            Add-Result $check $name $gating 'fail' "$($failedRules.Count) failed rules: $summary" $log
+            Add-Result $check $name $gating 'fail' "$($failedRules.Count) failed rules: $summary$note" $log
         }
     }
 }

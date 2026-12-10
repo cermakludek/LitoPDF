@@ -114,6 +114,11 @@ pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>       # validate existing PDF files
 - pdfcpu strict mode reports `/AFRelationship` as a PDF 2.0 key, but ISO 19005-3 annex E adds it to PDF 1.7 (a PDF/A-3
   file must declare `%PDF-1.n`). For that complaint strict mode checks a copy with the key renamed (same length, offsets
   unchanged), so the rest of the file still gates.
+- veraPDF validates each profile's documents in one batch. Any exception while it processes one file (it logs
+  `WARNING: <file> doesn't appear to be a valid PDF.` and exits 9) leaves only that file's job without a validation
+  report; the script reads the report whatever the exit code, validates such a file once more on its own (logged as a
+  warning, noted in `results.md`, report `verapdf/verapdf-<profile>.retry-<document>.xml`) and fails it as an error if
+  there is still no report. Files with a report, compliant or not, are never re-run, so rule failures always gate.
 - Reports go to `artifacts/pdf-validation` (in CI the artifact `pdf-validation`): `results.md` (document ×
   check matrix, also the job summary), `junit.xml`, `verapdf-rules.md` and the raw output of every tool.
 - Tool versions are pinned in the script: Docker images by digest (veraPDF, Debian, Eclipse Temurin 21 JRE), the qpdf
