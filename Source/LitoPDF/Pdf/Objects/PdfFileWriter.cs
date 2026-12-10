@@ -9,7 +9,8 @@ namespace LitoPDF.Pdf.Objects
 {
     /// <summary>
     /// Writes the file structure of a PDF (ISO 32000-1 section 7.5): header, indirect objects as soon as they are
-    /// finished, the classic cross-reference table and the trailer. Object numbers are handed out in the order the
+    /// finished, the classic cross-reference table and the trailer (or, when objects were packed into object streams, a
+    /// cross-reference stream). Object numbers are handed out in the order the
     /// writer asks for them, so the numbering is stable for the same drawing sequence. The document ID is the first 16
     /// bytes of the SHA-256 of every byte written before the trailer (content and Info dictionary), so the same
     /// document with the same metadata always gets the same ID.
