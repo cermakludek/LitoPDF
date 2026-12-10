@@ -13,6 +13,7 @@ using LitoPDF.Pdf.Images;
 using LitoPDF.Pdf.Metadata;
 using LitoPDF.Pdf.Objects;
 using LitoPDF.Pdf.Resources;
+using LitoPDF.Pdf.Security;
 using SkiaSharp;
 
 namespace LitoPDF.Pdf
@@ -71,7 +72,17 @@ namespace LitoPDF.Pdf
 
             // a conflict among the caller's XMP properties fails before the first page, not after the last
             XmpPacket.GroupSchemas([.. metadata.XmpProperties ?? []]);
+
+            // encryption (WI-07357): PDF/A forbids it (ISO 19005-2 section 6.1.3), so the combination fails before drawing
+            if (metadata.Encryption != null && _conformance != PdfConformance.None)
+                throw EncryptionWithPdfA(_conformance);
         }
+
+        internal static InvalidOperationException EncryptionWithPdfA(PdfConformance conformance) => new(
+            $"A PDF/A document ({conformance}) cannot be encrypted: PDF/A forbids encryption. " +
+            "Set DocumentMetadata.PdfConformance to None or remove the encryption.");
+
+        private PdfEncryptor? _encryptor;
 
         private PdfFileWriter Writer => _writer ?? throw new InvalidOperationException("The document has not begun.");
 
@@ -82,7 +93,9 @@ namespace LitoPDF.Pdf
         public void BeginDocument()
         {
             _writer?.Dispose();
-            _writer = new PdfFileWriter(_target) { Compression = _metadata.Compression };
+            _encryptor?.Dispose();
+            _encryptor = _metadata.Encryption == null ? null : new PdfEncryptor(_metadata.Encryption);
+            _writer = new PdfFileWriter(_target) { Compression = _metadata.Compression, Encryptor = _encryptor };
             _writer.WriteHeader();
 
             // the page tree comes last, but every page names it as its parent
@@ -192,6 +205,9 @@ namespace LitoPDF.Pdf
 
             var info = InfoValues();
             AddConformanceEntries(catalog, info);
+
+            if (_encryptor != null)
+                catalog.Set("Extensions", PdfEncryptor.Extensions());
 
             if (_destinations.Count > 0)
                 catalog.Set("Names", new PdfDictionary().Set("Dests", writer.WriteObject(BuildDestinationNameTree())));
@@ -682,6 +698,8 @@ namespace LitoPDF.Pdf
         {
             _writer?.Dispose();
             _writer = null;
+            _encryptor?.Dispose();
+            _encryptor = null;
         }
     }
 }

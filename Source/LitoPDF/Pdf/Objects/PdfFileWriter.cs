@@ -38,6 +38,9 @@ namespace LitoPDF.Pdf.Objects
         /// <summary>How <see cref="WriteCompressedStream(PdfDictionary, ReadOnlySpan{byte})"/> compresses; <see cref="PdfCompression.None"/> writes the data as it is.</summary>
         public PdfCompression Compression { get; init; } = PdfCompression.Optimal;
 
+        /// <summary>Encrypts every string and stream written from now on (WI-07357); null writes them as they are.</summary>
+        public Security.PdfEncryptor? Encryptor { get; init; }
+
         /// <summary>The zlib level of a compression setting other than <see cref="PdfCompression.None"/>.</summary>
         internal static CompressionLevel ToCompressionLevel(PdfCompression compression) => compression switch
         {
@@ -70,6 +73,9 @@ namespace LitoPDF.Pdf.Objects
 
         public void WriteObject(PdfReference reference, PdfObject value)
         {
+            if (Encryptor != null)
+                value = Encryptor.EncryptStrings(value);
+
             BeginObject(reference);
             value.WriteTo(_buffer);
             _buffer.Append("\nendobj\n");
@@ -110,10 +116,20 @@ namespace LitoPDF.Pdf.Objects
 
         public void WriteStream(PdfReference reference, PdfDictionary dictionary, ReadOnlySpan<byte> encodedData)
         {
-            dictionary.Set("Length", new PdfInteger(encodedData.Length));
+            var written = dictionary;
+
+            if (Encryptor != null)
+            {
+                if (Encryptor.EncryptsStream(dictionary))
+                    encodedData = Encryptor.Encrypt(encodedData);
+
+                written = (PdfDictionary)Encryptor.EncryptStrings(dictionary);
+            }
+
+            written.Set("Length", new PdfInteger(encodedData.Length));
 
             BeginObject(reference);
-            dictionary.WriteTo(_buffer);
+            written.WriteTo(_buffer);
             _buffer.Append("\nstream\n");
             Flush();
 
@@ -153,6 +169,17 @@ namespace LitoPDF.Pdf.Objects
         /// </summary>
         public void Finish(PdfReference root, PdfReference? info)
         {
+            // the encryption dictionary is the one object written unencrypted (ISO 32000-1 section 7.6.1)
+            PdfReference? encrypt = null;
+            if (Encryptor != null)
+            {
+                encrypt = Reserve();
+                BeginObject(encrypt);
+                Encryptor.Dictionary.WriteTo(_buffer);
+                _buffer.Append("\nendobj\n");
+                Flush();
+            }
+
             for (var number = 1; number < _offsets.Count; number++)
             {
                 if (_offsets[number] < 0)
@@ -186,6 +213,7 @@ namespace LitoPDF.Pdf.Objects
                 .Set("Size", new PdfInteger(_offsets.Count))
                 .Set("Root", root)
                 .Set("Info", info)
+                .Set("Encrypt", encrypt)
                 .Set("ID", new PdfArray(new PdfString(documentId, hex: true), new PdfString(documentId, hex: true)));
 
             _buffer.Append("trailer\n");
