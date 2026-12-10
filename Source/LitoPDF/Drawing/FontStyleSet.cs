@@ -7,7 +7,13 @@ namespace LitoPDF.Drawing
 {
     public sealed class FontStyleSet : IDisposable
     {
+        // typefaces this set owns: Dispose disposes them
         private ConcurrentDictionary<SKFontStyle, SKTypeface> Styles { get; } = new();
+
+        // typefaces of the set this one extends (the shared set of the global FontManager): matched, never disposed here
+        private IReadOnlyCollection<KeyValuePair<SKFontStyle, SKTypeface>> InheritedStyles { get; init; } = Array.Empty<KeyValuePair<SKFontStyle, SKTypeface>>();
+
+        internal int Count => Styles.Count + InheritedStyles.Count;
 
         public void Add(SKTypeface typeface)
         {
@@ -15,12 +21,34 @@ namespace LitoPDF.Drawing
             Styles.AddOrUpdate(style, _ => typeface, (_, _) => typeface);
         }
 
+        /// <summary>
+        /// A new set that matches the typefaces of this set as well as those added to it later,
+        /// but owns (and disposes) only the latter. A document adds its own fonts to such a set,
+        /// so the set shared by all documents is neither changed nor disposed by one of them.
+        /// </summary>
+        internal FontStyleSet Extend()
+        {
+            var inherited = new List<KeyValuePair<SKFontStyle, SKTypeface>>(Styles);
+            inherited.AddRange(InheritedStyles);
+
+            return new FontStyleSet { InheritedStyles = inherited };
+        }
+
         public SKTypeface? Match(SKFontStyle target)
         {
             SKFontStyle? bestStyle = null;
             SKTypeface? bestTypeface = null;
 
+            // own typefaces first: on an equal match the typeface added to this set wins over the inherited one
             foreach (var entry in Styles)
+                Consider(entry);
+
+            foreach (var entry in InheritedStyles)
+                Consider(entry);
+
+            return bestTypeface;
+
+            void Consider(KeyValuePair<SKFontStyle, SKTypeface> entry)
             {
                 if (IsBetterMatch(target, entry.Key, bestStyle))
                 {
@@ -28,8 +56,6 @@ namespace LitoPDF.Drawing
                     bestTypeface = entry.Value;
                 }
             }
-
-            return bestTypeface;
         }
 
         private static Dictionary<SKFontStyleSlant, List<SKFontStyleSlant>> SlantFallbacks = new()

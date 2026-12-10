@@ -67,6 +67,7 @@ namespace LitoPDF.Drawing
                 disposable.Dispose();
             }
             StyleSets.Clear();
+            _ownStyleSets.Clear();
             FontMetrics.Clear();
             FontPaints.Clear();
             ShaperFonts.Clear();
@@ -86,15 +87,25 @@ namespace LitoPDF.Drawing
 
                 var typefaceName = customName ?? typeface.FamilyName;
 
-                var fontStyleSet = StyleSets.GetOrAdd(typefaceName, _ =>
-                {
+                // A set inherited from the global FontManager is shared by every document: never add to it
+                // (nor dispose it), but extend it with a set of this document, which is disposed with the document.
+                var fontStyleSet = StyleSets.AddOrUpdate(
+                    typefaceName,
+                    _ => CreateOwnStyleSet(new FontStyleSet()),
+                    (_, existing) => _ownStyleSets.ContainsKey(existing) ? existing : CreateOwnStyleSet(existing.Extend()));
 
-                    var styleSet = new FontStyleSet();
-                    SafeToDisposeAtSubsetTime.Add(styleSet);
-                    return styleSet;
-                });
                 fontStyleSet.Add(typeface);
             }
+        }
+
+        // the style sets created by this document (all others are shared with the global FontManager)
+        private readonly ConcurrentDictionary<FontStyleSet, bool> _ownStyleSets = new();
+
+        private FontStyleSet CreateOwnStyleSet(FontStyleSet styleSet)
+        {
+            _ownStyleSets[styleSet] = true;
+            SafeToDisposeAtSubsetTime.Add(styleSet);
+            return styleSet;
         }
 
         internal bool HasSubsetCallback => SubsetCallback != null;
