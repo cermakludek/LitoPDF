@@ -39,6 +39,29 @@ missing" warning in the document properties.
 | `empty-table` | Header and footer of the empty tables, the italic grey "Žádné záznamy…" line. |
 | any | **Document properties**: title, author "LitoPDF golden documents", PDF version 1.7, fonts listed as "Embedded Subset" (Lato). **Print preview** shows the same as the screen. |
 
+## Accessibility (tagged PDF, PDF/UA-1)
+
+veraPDF checks the machine-checkable PDF/UA-1 rules in CI (`pdf-a/3a` of `validate-pdf`); the human part of the
+Matterhorn Protocol needs a person, once per release that changes tagging (`Source/LitoPDF/Pdf/Tagging`, the elements).
+Export the tagged documents:
+
+```shell
+cd Source
+dotnet run -c Release --project LitoPDF.GoldenDocuments -- export ../artifacts/manual-check-ua --conformance pdfa3a,pdfua1
+```
+
+- **PAC** (PDF Accessibility Checker, Windows, free from the PDF/UA Foundation): open `invoice-request`,
+  `report-with-outline`, `images` and `grid-export-5000`. The PDF/UA and WCAG results show no failures; in the
+  logical structure view the order of the elements is the reading order, the table has its header cells, the figures
+  of `images` have their captions as alternative texts.
+- **NVDA** (Windows) with Adobe Acrobat Reader: read `small` and `invoice-request` from the start (NVDA+Down):
+  the heading is announced as a heading of level 1, paragraphs follow in visual order, page headers, footers and the
+  `NÁVRH` watermark of `leave-request` are not read. In a table (`invoice-request`) move by cells (Ctrl+Alt+arrows):
+  NVDA announces the column header of each cell. In `images` the figures are read by their alternative text. In
+  `acceptance-protocol` the Tab key moves through the three links in reading order and each is announced with its
+  description.
+- Record the PAC and NVDA versions and the findings as below.
+
 ## Record the result
 
 Record in the work item: date, viewer and version, operating system, the documents checked and, for each problem, the

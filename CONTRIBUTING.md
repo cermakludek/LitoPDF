@@ -84,11 +84,12 @@ pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>       # validate existing PDF files
 - `qpdf --check` (structure) and `pdfcpu validate` in relaxed and strict mode gate the build
   (`-PdfcpuStrictGating:$false` reports strict mode only, e.g. for SkiaSharp output, which writes a `%PDF-1.4`
   header but uses the PDF 1.5 key `/Tabs`).
-- veraPDF gates PDF/A-2b, 2u, 3b and 3u (the "u" profiles include ToUnicode coverage): the golden documents are
-  exported once without a PDF/A declaration (`pdf/`) and once per level (`pdf-a/2b` … `pdf-a/3u`, export option
-  `--conformance pdfa3u`), and each level is checked by its own profile, since a file declares exactly one level.
-  qpdf and pdfcpu check `pdf/` and `pdf-a/3u`. PDF/UA-1 is reported only until WI-07356 adds `ua1` to the default of
-  `-VeraPdfGatingProfiles`. With `-PdfDir` every profile checks that one directory.
+- veraPDF gates PDF/A-2b, 2u, 2a, 3b, 3u, 3a and PDF/UA-1 (the "u" profiles include ToUnicode coverage): the golden
+  documents are exported once without a PDF/A declaration (`pdf/`) and once per level (`pdf-a/2b` … `pdf-a/3a`, export
+  option `--conformance pdfa3u`), and each level is checked by its own profile, since a file declares exactly one level.
+  The level A exports are tagged and declare PDF/UA-1 too (`--conformance pdfa3a,pdfua1`); the PDF/UA-1 profile checks
+  `pdf-a/3a`. qpdf and pdfcpu check `pdf/`, `pdf-a/3u` and `pdf-a/3a`. With `-PdfDir` every profile checks that one
+  directory.
 - Reports go to `artifacts/pdf-validation` (in CI the artifact `pdf-validation`): `results.md` (document ×
   check matrix, also the job summary), `junit.xml`, `verapdf-rules.md` and the raw output of every tool.
 - Tool versions are pinned in the script: Docker images by digest, the qpdf and pdfcpu release binaries
@@ -113,9 +114,41 @@ supports only PDF/A-2b and refuses the other levels.
   glyph of its cluster) maps to an empty string, so the "u" levels hold and the text is extracted once.
 - `DocumentMetadata.Language` writes `/Lang` and `dc:language`; `DocumentMetadata.XmpProperties` adds own text
   properties, each namespace described by a PDF/A extension schema (veraPDF rejects undescribed properties).
-- Not yet: level "a" and PDF/UA (tagged PDF, WI-07356), embedded files of PDF/A-3 (WI-07357).
+- Level "a" (`PdfA2a`, `PdfA3a`) is a tagged PDF and needs `Language`; see Tagged PDF and PDF/UA below.
+- Not yet: embedded files of PDF/A-3 (WI-07357).
 - The writer's PDF/A tests are in `LitoPDF.UnitTests/Pdf/PdfAConformanceTests.cs` and
   `LitoPDF.RegressionTests/PdfAConformanceTests.cs`; conformance itself is proven by veraPDF over the golden documents.
+
+### Tagged PDF and PDF/UA
+
+`DocumentMetadata.Accessibility` (`None` default, `Tagged`, `PdfUA1`) makes the own writer write a tagged PDF
+(ISO 32000-1 14.6–14.8): a structure tree, marked content with MCIDs and a parent tree, artifacts, `/MarkInfo`,
+`/ViewerPreferences /DisplayDocTitle`, `/Tabs /S` on pages with links. `PdfUA1` adds `pdfuaid:part 1` to the XMP
+(with its extension schema in a PDF/A file) and enforces a title, a language and alternative texts. `PdfA2a`/`PdfA3a`
+imply tagging; PDF/UA-1 combines with any PDF/A level (e.g. `PdfA3a` + `PdfUA1`). Untagged output is byte-identical
+whatever semantic calls the document makes.
+
+- **Inferred from the layout** (`Elements`): a text block is `P` (no `P` inside an element that holds text: a
+  heading, cell, label, link, figure); `Heading(level)` is `H1`–`H6` with levels made consecutive like the outline
+  (a document never skips a level or starts below `H1`); a table is one `Table` over all its pages with `THead`
+  (`TH`, `/Scope /Column`), `TBody` and `TFoot` (`TD`), `TR` per row, `RowSpan`/`ColSpan` attributes (a table
+  with header rows but no body has its rows directly in `Table`); images and `Canvas` drawings are `Figure`;
+  hyperlinks and section links are `Link` with an `OBJR` to the annotation, `/StructParent` and `/Contents` (the
+  link text, else its target).
+- **Artifacts**: page header and footer (`/Pagination` `/Header` or `/Footer`), non-primary layers (page background
+  and foreground, watermarks), every filled shape outside a figure (backgrounds, borders, lines, underlines), the
+  before-content of a decoration (a table header) on the pages after its first and its after-content (a table footer)
+  on every page but the last (`/Pagination`), and `Decorative()`. Links inside an artifact get a `Link` element of
+  their own.
+- **Semantic calls** (`Fluent/SemanticExtensions.cs`): `AlternativeText(text)` (a `Figure` with `/Alt`; its content
+  is the figure), `Decorative()`, `List()`, `ListItem()`, `ListLabel()`, `ListBody()` (content of a list item
+  outside its label goes into a body), `Paragraph()`.
+- **Code**: `Pdf/Tagging/StructureTree.cs` (scopes keyed by the layout element, lazy creation of elements, marked
+  content, parent tree, writing), `ContentStreamBuilder` (`BDC`/`BMC`/`EMC`), `PdfDocumentCanvas.StructureOf(canvas)`
+  for elements. Tests: `LitoPDF.UnitTests/Pdf/TaggingTests.cs` with `TaggedPdfReader` (reads the tree of an
+  uncompressed PDF); manual screen-reader check in `docs/manual-viewer-check.md`.
+- **Not yet**: per-element language, table row headers and `Headers`/`ID` associations, form fields (B3, WI-07357),
+  `ActualText`/`Alt` for glyphs without characters, `Caption`/`Sect`/`TOC` structure.
 
 ### PDF writer
 

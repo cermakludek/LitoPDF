@@ -89,9 +89,9 @@ jobs:
   validate-pdf:
     # Exports the golden documents and checks them with external validators (WI-07351), the same way as
     # scripts/validate-pdfs.ps1 locally: qpdf --check and pdfcpu (relaxed and strict) gate the build, and so does
-    # veraPDF for PDF/A-2b, 2u, 3b and 3u (WI-07355: the documents are exported once per PDF/A level, each checked
-    # by its own profile); PDF/UA-1 is reported only. The gating switch for veraPDF is the default of
-    # -VeraPdfGatingProfiles in the script (WI-07356 PDF/UA adds 'ua1').
+    # veraPDF for PDF/A-2b, 2u, 2a, 3b, 3u, 3a and PDF/UA-1 (WI-07355, WI-07356: the documents are exported once per
+    # PDF/A level, each checked by its own profile; the level A exports are tagged and declare PDF/UA-1, which is
+    # checked on pdf-a/3a). The gating switch for veraPDF is the default of -VeraPdfGatingProfiles in the script.
     # Validator versions are pinned in the script (images by digest, binaries by SHA-256).
     name: validate-pdf
     runs-on: ubuntu-latest
