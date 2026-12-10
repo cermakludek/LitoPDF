@@ -41,6 +41,29 @@ namespace LitoPDF
         /// <remarks>By default, this flag is enabled, whether a debugger is attached or not.</remarks>
         public static bool CheckIfAllTextGlyphsAreAvailable { get; set; } = true;
 
+        /// <summary>
+        /// Which writer produces PDF output (<c>GeneratePdf</c>): <see cref="LitoPDF.PdfWriter.Skia"/> (SkiaSharp's
+        /// <c>SKDocument</c>, the former output) or <see cref="LitoPDF.PdfWriter.LitoPdf"/> (LitoPDF's own managed writer,
+        /// WI-07352). Applies to the whole process; the other outputs (images, SVG, XPS) always use Skia.
+        /// </summary>
+        /// <remarks>
+        /// The default is <see cref="LitoPDF.PdfWriter.Skia"/>, or the value of the environment variable
+        /// <c>LITOPDF_PDF_WRITER</c> (<c>skia</c> or <c>litopdf</c>) when it is set, so a whole test run can switch writers.
+        /// </remarks>
+        public static PdfWriter PdfWriter { get; set; } = DefaultPdfWriter();
+
+        private static PdfWriter DefaultPdfWriter()
+        {
+            var value = Environment.GetEnvironmentVariable("LITOPDF_PDF_WRITER");
+
+            if (string.IsNullOrWhiteSpace(value))
+                return PdfWriter.Skia;
+
+            return Enum.TryParse<PdfWriter>(value.Trim(), ignoreCase: true, out var writer) && Enum.IsDefined(writer)
+                ? writer
+                : throw new ArgumentException($"The environment variable LITOPDF_PDF_WRITER has an unknown value '{value}'; use 'skia' or 'litopdf'.");
+        }
+
         static Settings()
         {
             NativeDependencyCompatibilityChecker.Test();

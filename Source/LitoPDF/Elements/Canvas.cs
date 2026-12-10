@@ -20,6 +20,13 @@ namespace LitoPDF.Elements
 
         internal override void Draw(Size availableSpace)
         {
+            // LitoPDF's own PDF writer has no Skia canvas: the drawing becomes a raster image (RasterDpi)
+            if (Handler != null && Canvas is Pdf.PdfDocumentCanvas pdfCanvas)
+            {
+                pdfCanvas.DrawRasterized(Handler, availableSpace);
+                return;
+            }
+
             var skiaCanvas = (Canvas as Drawing.SkiaCanvasBase)?.Canvas;
             
             if (Handler == null || skiaCanvas == null)

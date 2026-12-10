@@ -1,0 +1,596 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using LitoPDF.Drawing;
+using LitoPDF.Elements;
+using LitoPDF.Helpers;
+using LitoPDF.Infrastructure;
+using LitoPDF.Pdf.Content;
+using LitoPDF.Pdf.Fonts;
+using LitoPDF.Pdf.Images;
+using LitoPDF.Pdf.Objects;
+using LitoPDF.Pdf.Resources;
+using SkiaSharp;
+
+namespace LitoPDF.Pdf
+{
+    /// <summary>
+    /// The canvas of LitoPDF's own PDF writer (WI-07352, docs/adr/0001-own-pdf-writer.md). It turns the drawing commands of
+    /// the layout into PDF content streams and writes the document as it goes: every page (content stream, link annotations,
+    /// page object) is written when it ends and not kept; images are written when first drawn; fonts, named destinations, the
+    /// page tree, the catalog and the Info dictionary follow the last page.
+    /// </summary>
+    /// <remarks>
+    /// The layout draws in a Y-down space with the origin in the top-left corner of the page (as Skia does). The canvas keeps
+    /// the current transformation from that space to PDF page space (origin bottom-left) and writes final page coordinates,
+    /// so the content stream needs no transformation operators for rectangles and text.
+    /// </remarks>
+    internal sealed class PdfDocumentCanvas : ICanvas, IRenderingCanvas, IDisposable
+    {
+        private readonly Stream _target;
+        private readonly DocumentMetadata _metadata;
+
+        private PdfFileWriter? _writer;
+        private PdfReference? _pagesReference;
+        private readonly List<PdfReference> _pages = [];
+        private readonly ContentStreamBuilder _content = new();
+
+        // resources of the whole document, in order of first use (resource names follow that order)
+        private readonly Dictionary<SKTypeface, FontResource> _fontsByTypeface = new(ReferenceEqualityComparer.Instance);
+        private readonly List<FontResource> _fonts = [];
+        private readonly Dictionary<SKImage, ImageResource> _imagesByInstance = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<string, ImageResource> _imagesByHash = new(StringComparer.Ordinal);
+        private readonly Dictionary<byte, AlphaState> _alphaStates = new();
+        private readonly Dictionary<string, SKColor> _colors = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, NamedDestination> _destinations = new(StringComparer.Ordinal);
+
+        // the page being drawn
+        private int _pageIndex = -1;
+        private PdfReference? _pageReference;
+        private Size _pageSize;
+        private PdfMatrix _matrix;
+        private byte _alpha;
+        private readonly List<FontResource> _pageFonts = [];
+        private readonly List<ImageResource> _pageImages = [];
+        private readonly List<AlphaState> _pageAlphaStates = [];
+        private readonly List<PdfDictionary> _pageAnnotations = [];
+
+        private bool _finished;
+
+        public PdfDocumentCanvas(Stream target, DocumentMetadata metadata)
+        {
+            _target = target;
+            _metadata = metadata;
+        }
+
+        private PdfFileWriter Writer => _writer ?? throw new InvalidOperationException("The document has not begun.");
+
+        private bool PageIsOpen => _pageReference != null;
+
+        #region IRenderingCanvas
+
+        public void BeginDocument()
+        {
+            _writer?.Dispose();
+            _writer = new PdfFileWriter(_target);
+            _writer.WriteHeader();
+
+            // the page tree comes last, but every page names it as its parent
+            _pagesReference = _writer.Reserve();
+        }
+
+        public void BeginPage(Size size)
+        {
+            _pageIndex++;
+            _pageReference = Writer.Reserve();
+            _pageSize = size;
+
+            // the layout's Y-down space with the origin top-left → PDF page space with the origin bottom-left
+            _matrix = new PdfMatrix(1, 0, 0, -1, 0, size.Height);
+            _alpha = 255;
+
+            _content.Reset();
+            _pageFonts.Clear();
+            _pageImages.Clear();
+            _pageAlphaStates.Clear();
+            _pageAnnotations.Clear();
+        }
+
+        public void EndPage()
+        {
+            var pageReference = _pageReference ?? throw new InvalidOperationException("There is no page to end.");
+            var writer = Writer;
+
+            var contents = writer.WriteCompressedStream(new PdfDictionary(), _content.Data);
+
+            PdfArray? annotations = null;
+            if (_pageAnnotations.Count > 0)
+            {
+                annotations = new PdfArray();
+                foreach (var annotation in _pageAnnotations)
+                    annotations.Add(writer.WriteObject(annotation));
+            }
+
+            var page = new PdfDictionary()
+                .SetName("Type", "Page")
+                .Set("Parent", _pagesReference)
+                .Set("MediaBox", new PdfArray(0, 0, new PdfReal(_pageSize.Width), new PdfReal(_pageSize.Height)))
+                .Set("Resources", BuildPageResources())
+                .Set("Contents", contents)
+                .Set("Annots", annotations);
+
+            writer.WriteObject(pageReference, page);
+            _pages.Add(pageReference);
+
+            _pageReference = null;
+            _content.Reset();
+            _pageAnnotations.Clear();
+        }
+
+        private PdfDictionary BuildPageResources()
+        {
+            var resources = new PdfDictionary();
+
+            if (_pageFonts.Count > 0)
+            {
+                var fonts = new PdfDictionary();
+                foreach (var font in _pageFonts)
+                    fonts.Set(font.Name, font.Reference);
+                resources.Set("Font", fonts);
+            }
+
+            if (_pageImages.Count > 0)
+            {
+                var images = new PdfDictionary();
+                foreach (var image in _pageImages)
+                    images.Set(image.Name, image.Reference);
+                resources.Set("XObject", images);
+            }
+
+            if (_pageAlphaStates.Count > 0)
+            {
+                var states = new PdfDictionary();
+                foreach (var state in _pageAlphaStates)
+                    states.Set(state.Name, state.Reference);
+                resources.Set("ExtGState", states);
+            }
+
+            return resources;
+        }
+
+        public void EndDocument()
+        {
+            // RenderPass ends the document also when drawing failed; the output is discarded then, so nothing more is
+            // written (and no font embedding can hide the original exception)
+            if (_finished || _writer == null || PageIsOpen)
+            {
+                _finished = true;
+                return;
+            }
+
+            _finished = true;
+            var writer = _writer;
+
+            foreach (var font in _fonts)
+                font.Write(writer, FontEmbedder.Embed(font.Typeface, font.GlyphText));
+
+            var catalog = new PdfDictionary()
+                .SetName("Type", "Catalog")
+                .Set("Pages", _pagesReference);
+
+            if (_destinations.Count > 0)
+                catalog.Set("Names", new PdfDictionary().Set("Dests", writer.WriteObject(BuildDestinationNameTree())));
+
+            var pages = new PdfDictionary()
+                .SetName("Type", "Pages")
+                .Set("Kids", new PdfArray(_pages))
+                .Set("Count", new PdfInteger(_pages.Count));
+            writer.WriteObject(_pagesReference!, pages);
+
+            var catalogReference = writer.WriteObject(catalog);
+            var infoReference = writer.WriteObject(BuildInfo());
+
+            writer.Finish(catalogReference, infoReference);
+        }
+
+        /// <summary>
+        /// The Info dictionary (ISO 32000-1 section 14.3.3). Dates in the form of section 7.9.4 with the offset from UTC
+        /// (<see cref="PdfDate"/>), so the same metadata gives the same bytes on every machine.
+        /// </summary>
+        private PdfDictionary BuildInfo()
+        {
+            return new PdfDictionary()
+                .Set("Title", Text(_metadata.Title))
+                .Set("Author", Text(_metadata.Author))
+                .Set("Subject", Text(_metadata.Subject))
+                .Set("Keywords", Text(_metadata.Keywords))
+                .Set("Creator", Text(_metadata.Creator))
+                .Set("Producer", Text(_metadata.Producer ?? "LitoPDF"))
+                .Set("CreationDate", Text(PdfDate.Format(PdfDate.ToDateTimeOffset(_metadata.CreationDate))))
+                .Set("ModDate", Text(PdfDate.Format(PdfDate.ToDateTimeOffset(_metadata.ModifiedDate))));
+
+            static PdfString? Text(string? value) => string.IsNullOrEmpty(value) ? null : PdfString.FromText(value);
+        }
+
+        /// <summary>
+        /// The name tree of named destinations (sections 7.9.6 and 12.3.2.3): one root node whose keys are sorted by their
+        /// bytes, as the name tree requires.
+        /// </summary>
+        private PdfDictionary BuildDestinationNameTree()
+        {
+            var names = new PdfArray();
+
+            foreach (var (key, destination) in _destinations
+                         .Select(x => (Key: Encoding.UTF8.GetBytes(x.Key), x.Value))
+                         .OrderBy(x => x.Key, ByteArrayComparer.Instance))
+            {
+                names.Add(new PdfString(key));
+                names.Add(new PdfArray(destination.Page, new PdfName("XYZ"), new PdfReal(destination.X), new PdfReal(destination.Y), PdfNull.Instance));
+            }
+
+            return new PdfDictionary().Set("Names", names);
+        }
+
+        #endregion
+
+        #region Transformations
+
+        public void Translate(Position vector)
+        {
+            _matrix = PdfMatrix.Translation(vector.X, vector.Y).Then(_matrix);
+        }
+
+        public void Rotate(float angle)
+        {
+            _matrix = PdfMatrix.Rotation(angle).Then(_matrix);
+        }
+
+        public void Scale(float scaleX, float scaleY)
+        {
+            _matrix = PdfMatrix.Scaling(scaleX, scaleY).Then(_matrix);
+        }
+
+        #endregion
+
+        #region Drawing
+
+        public void DrawRectangle(Position vector, Size size, string color)
+        {
+            if (size.Width < Size.Epsilon || size.Height < Size.Epsilon)
+                return;
+
+            var skColor = ParseColor(color);
+
+            // a fully transparent fill paints nothing
+            if (skColor.Alpha == 0)
+                return;
+
+            SetAlpha(skColor.Alpha);
+            _content.SetFillColor(Rgb(skColor));
+
+            var m = _matrix;
+
+            if (m.IsAxisAligned)
+            {
+                var (x1, y1) = m.Transform(vector.X, vector.Y);
+                var (x2, y2) = m.Transform(vector.X + size.Width, vector.Y + size.Height);
+                _content.FillRectangle(x1, y1, x2, y2);
+            }
+            else
+            {
+                _content.FillQuadrilateral(
+                    m.Transform(vector.X, vector.Y),
+                    m.Transform(vector.X + size.Width, vector.Y),
+                    m.Transform(vector.X + size.Width, vector.Y + size.Height),
+                    m.Transform(vector.X, vector.Y + size.Height));
+            }
+        }
+
+        public void DrawText(GlyphRun glyphRun, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
+        {
+            var skFont = glyphRun.Font;
+            var size = (double)skFont.Size;
+
+            if (glyphRun.Count == 0 || size <= 0)
+                return;
+
+            // the global text style, applied before rendering, always sets the colour (as in DocumentSpecificFontManager.ToPaint)
+            var color = ParseColor(style.Color ?? Colors.Black);
+            var typeface = skFont.Typeface ?? throw new InvalidOperationException("The glyph run has no typeface.");
+            var font = GetFont(typeface);
+
+            for (var i = 0; i < glyphRun.Count; i++)
+                font.Use(glyphRun.Glyphs[i], glyphRun.CharactersOf(i));
+
+            if (color.Alpha == 0)
+                return;
+
+            SetAlpha(color.Alpha);
+            var rgb = Rgb(color);
+            _content.SetFillColor(rgb);
+
+            if (skFont.Embolden)
+            {
+                // Skia's fake bold strokes the outline together with filling it, with a stroke width of the text size times a
+                // factor interpolated between 1/24 (9 pt and below) and 1/32 (36 pt and above); PDF does the same with
+                // rendering mode 2 (fill, then stroke). The line width is in page space, so the current scale applies.
+                _content.SetStrokeColor(rgb);
+                _content.SetLineWidth(FakeBoldStrokeWidth(size) * _matrix.LengthScale);
+                _content.SetTextRenderMode(2);
+            }
+            else
+            {
+                _content.SetTextRenderMode(0);
+            }
+
+            var scaleX = (double)skFont.ScaleX;
+            var skew = (double)skFont.SkewX;
+
+            _content.BeginText();
+            _content.SetFont(font.NameBytes, size);
+            _content.SetHorizontalScaling(scaleX * 100);
+
+            // text space units per 1/1000 of the advance: Tfs × Th / 1000
+            var unit = size * scaleX / 1000;
+            var advances = font.Advances;
+
+            double pen = 0;
+            double baseline = double.NaN;
+
+            for (var i = 0; i < glyphRun.Count; i++)
+            {
+                var glyph = glyphRun.Glyphs[i];
+                var x = position.X + (double)glyphRun.Positions[i].X;
+                var y = position.Y + (double)glyphRun.Positions[i].Y;
+
+                if (y != baseline)
+                {
+                    // a new line matrix: the glyph space of Skia (size, horizontal scale and skew, Y down) at the glyph
+                    // origin, flipped to text space (Y up) and followed by the current transformation
+                    _content.SetTextMatrix(new PdfMatrix(1, 0, -skew, -1, x, y).Then(_matrix));
+                    baseline = y;
+                    pen = x;
+                }
+                else
+                {
+                    var adjustment = Math.Round((pen - x) / unit, ContentStreamBuilder.AdjustmentDecimals);
+
+                    if (adjustment != 0)
+                    {
+                        _content.Adjust(adjustment);
+                        pen -= adjustment * unit;
+                    }
+                }
+
+                _content.ShowGlyph(glyph);
+                pen += advances[glyph] * unit;
+            }
+
+            _content.EndText();
+        }
+
+        /// <summary>Stroke width of Skia's fake bold for a text size (SkScalerContext: 1/24 at 9 and below, 1/32 at 36 and above).</summary>
+        internal static double FakeBoldStrokeWidth(double textSize)
+        {
+            const double smallSize = 9, largeSize = 36, smallRatio = 1.0 / 24, largeRatio = 1.0 / 32;
+
+            var ratio = textSize <= smallSize ? smallRatio
+                : textSize >= largeSize ? largeRatio
+                : smallRatio + (largeRatio - smallRatio) * (textSize - smallSize) / (largeSize - smallSize);
+
+            return textSize * ratio;
+        }
+
+        public void DrawImage(SKImage image, Position position, Size size)
+        {
+            DrawImage(image, position, size, rememberInstance: true);
+        }
+
+        private void DrawImage(SKImage image, Position position, Size size, bool rememberInstance)
+        {
+            if (size.Width < Size.Epsilon || size.Height < Size.Epsilon)
+                return;
+
+            var resource = GetImage(image, rememberInstance);
+
+            if (resource.LastPage != _pageIndex)
+            {
+                resource.LastPage = _pageIndex;
+                _pageImages.Add(resource);
+            }
+
+            // the image space unit square with its first row at the top → the rectangle in the layout's Y-down space
+            var placement = new PdfMatrix(size.Width, 0, 0, -size.Height, position.X, position.Y + size.Height);
+
+            SetAlpha(255);
+            _content.DrawXObject(resource.NameBytes, placement.Then(_matrix));
+        }
+
+        /// <summary>
+        /// Draws the free drawing of a <see cref="Elements.Canvas"/> element: the handler draws with SkiaSharp into a raster
+        /// surface of the available space at <see cref="DocumentMetadata.RasterDpi"/>, which is embedded as an image.
+        /// </summary>
+        internal void DrawRasterized(DrawOnCanvas handler, Size availableSpace)
+        {
+            var scale = _metadata.RasterDpi / (double)PageSizes.PointsPerInch;
+            var width = (int)Math.Ceiling(availableSpace.Width * scale);
+            var height = (int)Math.Ceiling(availableSpace.Height * scale);
+
+            if (width <= 0 || height <= 0)
+                return;
+
+            using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul))
+                ?? throw new InvalidOperationException($"Cannot create a raster surface of {width} × {height} pixels.");
+
+            surface.Canvas.Clear(SKColors.Transparent);
+            surface.Canvas.Scale((float)scale);
+            handler(surface.Canvas, availableSpace);
+            surface.Canvas.Flush();
+
+            using var image = surface.Snapshot();
+            DrawImage(image, Position.Zero, availableSpace, rememberInstance: false);
+        }
+
+        #endregion
+
+        #region Links and destinations
+
+        public void DrawHyperlink(string url, Size size)
+        {
+            var annotation = LinkAnnotation(size)
+                .Set("A", new PdfDictionary()
+                    .SetName("S", "URI")
+                    .Set("URI", PdfString.FromUtf8(url)));
+
+            _pageAnnotations.Add(annotation);
+        }
+
+        public void DrawSectionLink(string sectionName, Size size)
+        {
+            var annotation = LinkAnnotation(size)
+                .Set("A", new PdfDictionary()
+                    .SetName("S", "GoTo")
+                    .Set("D", PdfString.FromUtf8(sectionName)));
+
+            _pageAnnotations.Add(annotation);
+        }
+
+        /// <summary>
+        /// A link annotation (ISO 32000-1 section 12.5.6.5) over the element's rectangle at the current position, as the Skia
+        /// PDF wrote it: the bounding box of the transformed rectangle and no border.
+        /// </summary>
+        private PdfDictionary LinkAnnotation(Size size)
+        {
+            var (left, bottom, right, top) = _matrix.TransformBounds(0, 0, size.Width, size.Height);
+
+            return new PdfDictionary()
+                .SetName("Type", "Annot")
+                .SetName("Subtype", "Link")
+                .Set("Rect", PdfArray.Reals(left, bottom, right, top))
+                .Set("Border", new PdfArray(0, 0, 0));
+        }
+
+        public void DrawSection(string sectionName)
+        {
+            var pageReference = _pageReference ?? throw new InvalidOperationException("There is no page to draw on.");
+
+            // the first place a section is drawn is where its links lead (a section may continue on further pages)
+            if (_destinations.ContainsKey(sectionName))
+                return;
+
+            var (x, y) = _matrix.Transform(0, 0);
+            _destinations[sectionName] = new NamedDestination(pageReference, x, y);
+        }
+
+        #endregion
+
+        #region Resources
+
+        private FontResource GetFont(SKTypeface typeface)
+        {
+            if (!_fontsByTypeface.TryGetValue(typeface, out var font))
+            {
+                font = new FontResource(typeface, Writer.Reserve(), "F" + (_fonts.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                _fontsByTypeface[typeface] = font;
+                _fonts.Add(font);
+            }
+
+            if (font.LastPage != _pageIndex)
+            {
+                font.LastPage = _pageIndex;
+                _pageFonts.Add(font);
+            }
+
+            return font;
+        }
+
+        private ImageResource GetImage(SKImage image, bool rememberInstance)
+        {
+            if (_imagesByInstance.TryGetValue(image, out var known))
+                return known;
+
+            var encoded = ImageEncoder.Encode(image);
+
+            if (!_imagesByHash.TryGetValue(encoded.Hash, out var resource))
+            {
+                var reference = ImageResource.Write(Writer, encoded);
+                resource = new ImageResource(reference, "Im" + (_imagesByHash.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                _imagesByHash[encoded.Hash] = resource;
+            }
+
+            // an image drawn again (a logo on every page) is not encoded again
+            if (rememberInstance)
+                _imagesByInstance[image] = resource;
+
+            return resource;
+        }
+
+        /// <summary>Selects the graphics state with the given constant alpha for fill and stroke (<c>/ca</c>, <c>/CA</c>, section 11.6.4.4).</summary>
+        private void SetAlpha(byte alpha)
+        {
+            if (alpha == _alpha)
+                return;
+
+            if (!_alphaStates.TryGetValue(alpha, out var state))
+            {
+                var value = new PdfReal(alpha / 255.0, 4);
+                var reference = Writer.WriteObject(new PdfDictionary()
+                    .SetName("Type", "ExtGState")
+                    .Set("ca", value)
+                    .Set("CA", value));
+
+                state = new AlphaState(reference, "G" + (_alphaStates.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+                _alphaStates[alpha] = state;
+            }
+
+            if (state.LastPage != _pageIndex)
+            {
+                state.LastPage = _pageIndex;
+                _pageAlphaStates.Add(state);
+            }
+
+            _content.SetGraphicsState(state.NameBytes);
+            _alpha = alpha;
+        }
+
+        private SKColor ParseColor(string color)
+        {
+            if (!_colors.TryGetValue(color, out var parsed))
+            {
+                parsed = SKColor.Parse(color);
+                _colors[color] = parsed;
+            }
+
+            return parsed;
+        }
+
+        private static uint Rgb(SKColor color) => (uint)(color.Red << 16 | color.Green << 8 | color.Blue);
+
+        private sealed class AlphaState(PdfReference reference, string name)
+        {
+            public PdfReference Reference { get; } = reference;
+            public string Name { get; } = name;
+            public byte[] NameBytes { get; } = Encoding.ASCII.GetBytes(name);
+            public int LastPage { get; set; } = -1;
+        }
+
+        private sealed record NamedDestination(PdfReference Page, double X, double Y);
+
+        private sealed class ByteArrayComparer : IComparer<byte[]>
+        {
+            public static readonly ByteArrayComparer Instance = new();
+
+            public int Compare(byte[]? x, byte[]? y) => x.AsSpan().SequenceCompareTo(y.AsSpan());
+        }
+
+        #endregion
+
+        public void Dispose()
+        {
+            _writer?.Dispose();
+            _writer = null;
+        }
+    }
+}

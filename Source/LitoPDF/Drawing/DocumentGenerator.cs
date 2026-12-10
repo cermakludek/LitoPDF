@@ -26,6 +26,13 @@ namespace LitoPDF.Drawing
             CheckIfStreamIsCompatible(stream);
 
             var metadata = document.GetMetadata();
+
+            if (Settings.PdfWriter == PdfWriter.LitoPdf)
+            {
+                using var pdfCanvas = new Pdf.PdfDocumentCanvas(stream, metadata);
+                return RenderDocument(pdfCanvas, document);
+            }
+
             var canvas = new PdfCanvas(stream, metadata);
             return RenderDocument(canvas, document);
         }
