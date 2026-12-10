@@ -75,7 +75,15 @@ namespace LitoPDF.Pdf
             // PDF/UA-1 (ISO 14289-1 section 7.1): the title identifies the document and is shown instead of the file name
             if (metadata.Accessibility == PdfAccessibility.PdfUA1 && string.IsNullOrWhiteSpace(metadata.Title))
                 throw new InvalidOperationException("PDF/UA requires a document title: set DocumentMetadata.Title.");
+
             _conformance = metadata.EffectiveConformance;
+
+            // the natural language of the content (PDF/UA-1 section 7.2, ISO 19005-2 section 6.8.4 for level A)
+            if ((metadata.Accessibility == PdfAccessibility.PdfUA1 || _conformance is PdfConformance.PdfA2a or PdfConformance.PdfA3a)
+                && metadata.Language == null)
+            {
+                throw new InvalidOperationException("PDF/UA and PDF/A level A require the language of the document: set DocumentMetadata.Language (e.g. 'cs-CZ').");
+            }
 
             // a conflict among the caller's XMP properties fails before the first page, not after the last
             XmpPacket.GroupSchemas([.. metadata.XmpProperties ?? []]);
@@ -304,7 +312,8 @@ namespace LitoPDF.Pdf
             ModifiedDate: PdfDate.ToDateTimeOffset(_metadata.ModifiedDate),
             Language: _metadata.Language,
             Conformance: _conformance,
-            Properties: [.. _metadata.XmpProperties ?? []]);
+            Properties: [.. _metadata.XmpProperties ?? []],
+            PdfUA1: _metadata.Accessibility == PdfAccessibility.PdfUA1);
 
         /// <summary>
         /// Document-level entries of the catalog for PDF/A (ISO 19005-2) and for every document: the XMP metadata stream

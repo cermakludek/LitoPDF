@@ -66,6 +66,10 @@ namespace LitoPDF.Pdf.Tagging
 
         private readonly List<ArtifactKind> _artifacts = [];
 
+        // requested levels of the headings on the path to the last one, and the type each heading got
+        private readonly List<int> _headingPath = [];
+        private readonly Dictionary<object, StructureType> _headingTypes = new(ReferenceEqualityComparer.Instance);
+
         // the page being drawn
         private int _pageIndex = -1;
         private readonly List<Node> _pageMcids = [];
@@ -124,6 +128,9 @@ namespace LitoPDF.Pdf.Tagging
                     ".AlternativeText(\"…\") or exclude it from the content with .Decorative().");
             }
 
+            if (type is >= StructureType.H1 and <= StructureType.H6)
+                type = HeadingType(key, type);
+
             if (_depth == _frames.Count)
                 _frames.Add(new Frame());
 
@@ -137,6 +144,28 @@ namespace LitoPDF.Pdf.Tagging
             frame.ColumnSpan = columnSpan;
             frame.Node = null;
             return true;
+        }
+
+        /// <summary>
+        /// The structure type of a heading: its level in the heading hierarchy, which follows the same rule as the outline
+        /// (a heading nests under the nearest preceding heading of a lower requested level). A document whose levels skip
+        /// (a level-3 heading right under a level-1 heading) or that starts below level 1 thus gets H1 first and no skipped
+        /// level, as PDF/UA-1 section 7.4.2 requires for numbered headings; consistent levels are kept as they are.
+        /// </summary>
+        private StructureType HeadingType(object key, StructureType requested)
+        {
+            if (_headingTypes.TryGetValue(key, out var known))
+                return known;
+
+            var level = requested - StructureType.H1 + 1;
+
+            while (_headingPath.Count > 0 && _headingPath[^1] >= level)
+                _headingPath.RemoveAt(_headingPath.Count - 1);
+
+            _headingPath.Add(level);
+            var type = (StructureType)((int)StructureType.H1 + _headingPath.Count - 1);
+            _headingTypes.Add(key, type);
+            return type;
         }
 
         public void End()
@@ -339,7 +368,16 @@ namespace LitoPDF.Pdf.Tagging
         public PdfReference Write()
         {
             foreach (var node in _nodes)
-                _writer.WriteObject(node.Reference, BuildElement(node));
+            {
+                if (node.Type == StructureType.Table)
+                    UnwrapSectionsWithoutBody(node);
+            }
+
+            foreach (var node in _nodes)
+            {
+                // a table section removed by UnwrapSectionsWithoutBody keeps its object number: a null object fills it
+                _writer.WriteObject(node.Reference, node.Removed ? PdfNull.Instance : BuildElement(node));
+            }
 
             var nums = new PdfArray();
             foreach (var entry in _parentTree)
@@ -357,6 +395,53 @@ namespace LitoPDF.Pdf.Tagging
                 .Set("ParentTreeNextKey", new PdfInteger(_nextKey)));
 
             return _rootReference;
+        }
+
+        /// <summary>
+        /// A table with header or footer rows but no body rows (an empty export) has no TBody, and a THead or TFoot needs
+        /// one (PDF/UA-1 and ISO 32000-1 section 14.8.4.3.4 group rows into all three or none): its rows become rows of
+        /// the table directly; header cells stay TH with their scope.
+        /// </summary>
+        private static void UnwrapSectionsWithoutBody(Node table)
+        {
+            var hasBody = false;
+            var hasSection = false;
+
+            foreach (var kid in table.Kids)
+            {
+                hasBody |= kid.Node?.Type == StructureType.TBody;
+                hasSection |= kid.Node?.Type is StructureType.THead or StructureType.TFoot;
+            }
+
+            if (hasBody || !hasSection)
+                return;
+
+            var kids = new List<Kid>(table.Kids.Count);
+
+            foreach (var kid in table.Kids)
+            {
+                if (kid.Node?.Type is not (StructureType.THead or StructureType.TFoot))
+                {
+                    kids.Add(kid);
+                    continue;
+                }
+
+                var section = kid.Node;
+                if (section.Kids.Count > 1)
+                    SortByOrder(section.Kids);
+
+                foreach (var row in section.Kids)
+                {
+                    if (row.Node != null)
+                        row.Node.Parent = table;
+                    kids.Add(row);
+                }
+
+                section.Removed = true;
+            }
+
+            table.Kids.Clear();
+            table.Kids.AddRange(kids);
         }
 
         private PdfDictionary BuildElement(Node node)
@@ -466,7 +551,7 @@ namespace LitoPDF.Pdf.Tagging
         private sealed class Node(StructureType type, Node? parent, PdfReference reference)
         {
             public StructureType Type { get; } = type;
-            public Node? Parent { get; } = parent;
+            public Node? Parent { get; set; } = parent;
             public PdfReference Reference { get; } = reference;
             public List<Kid> Kids { get; } = [];
 
@@ -479,6 +564,7 @@ namespace LitoPDF.Pdf.Tagging
             public int RowSpan { get; init; } = 1;
             public int ColumnSpan { get; init; } = 1;
             public Node? ImplicitBody { get; set; }
+            public bool Removed { get; set; }
         }
 
         /// <summary>A child of a structure element: an element, a marked-content reference or an object reference.</summary>

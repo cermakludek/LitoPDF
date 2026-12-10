@@ -91,7 +91,8 @@ namespace LitoPDF.Drawing
         public PdfAccessibility Accessibility { get; set; }
 
         /// <summary>Whether the own writer writes a tagged PDF (structure tree, marked content, artifacts).</summary>
-        internal bool IsTagged => Accessibility != PdfAccessibility.None;
+        internal bool IsTagged => Accessibility != PdfAccessibility.None
+                                  || EffectiveConformance is PdfConformance.PdfA2a or PdfConformance.PdfA3a;
 
         [Obsolete("This API has been moved since version 2022.9. Please use the LitoPDF.Settings.DocumentLayoutExceptionThreshold static property.")]
         public int DocumentLayoutExceptionThreshold

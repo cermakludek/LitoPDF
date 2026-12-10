@@ -4,11 +4,15 @@ using LitoPDF.Fluent;
 using LitoPDF.GoldenDocuments;
 
 // Exports the golden documents for the external validators (qpdf, pdfcpu, veraPDF) and for manual review.
-//   export <dir> [name ...] [--writer skia|litopdf] [--conformance none|pdfa2b|pdfa2u|pdfa3b|pdfa3u]
+//   export <dir> [name ...] [--writer skia|litopdf] [--conformance <level>[,pdfua1|,tagged]]
 //                                                    writes <dir>/<name>.pdf for every (or the named) golden document,
-//                                                    with the given PDF writer (default: Settings.PdfWriter) and PDF/A
-//                                                    level (default: none)
+//                                                    with the given PDF writer (default: Settings.PdfWriter), PDF/A
+//                                                    level (none, pdfa2b, 2u, 2a, 3b, 3u, 3a; default none) and
+//                                                    accessibility (pdfua1 or tagged; default none), e.g. pdfa3a,pdfua1
 //   list                                             prints the names
+
+const string ConformanceUsage =
+    "--conformance needs a comma-separated list of 'none', 'pdfa2b', 'pdfa2u', 'pdfa2a', 'pdfa3b', 'pdfa3u', 'pdfa3a', 'pdfua1' and 'tagged'.";
 
 var arguments = args.ToList();
 var writerIndex = arguments.IndexOf("--writer");
@@ -29,17 +33,40 @@ var conformanceIndex = arguments.IndexOf("--conformance");
 
 if (conformanceIndex >= 0)
 {
-    // "pdfa3u", "PdfA3u" or "3u"
-    var value = conformanceIndex + 1 < arguments.Count ? arguments[conformanceIndex + 1] : string.Empty;
-    var name = value.StartsWith("pdfa", StringComparison.OrdinalIgnoreCase) || value.Equals("none", StringComparison.OrdinalIgnoreCase) ? value : "pdfa" + value;
+    // a comma-separated list: a PDF/A level ("pdfa3u", "PdfA3u" or "3u"), "pdfua1" (or "ua1") and "tagged",
+    // e.g. "pdfa3a,pdfua1"
+    var values = conformanceIndex + 1 < arguments.Count ? arguments[conformanceIndex + 1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
 
-    if (!Enum.TryParse<PdfConformance>(name, ignoreCase: true, out var conformance) || !Enum.IsDefined(conformance))
+    if (values.Length == 0)
     {
-        Console.Error.WriteLine("--conformance needs 'none', 'pdfa2b', 'pdfa2u', 'pdfa3b' or 'pdfa3u'.");
+        Console.Error.WriteLine(ConformanceUsage);
         return 2;
     }
 
-    Fixed.Conformance = conformance;
+    foreach (var value in values)
+    {
+        if (value.Equals("pdfua1", StringComparison.OrdinalIgnoreCase) || value.Equals("ua1", StringComparison.OrdinalIgnoreCase))
+        {
+            Fixed.Accessibility = PdfAccessibility.PdfUA1;
+            continue;
+        }
+
+        if (value.Equals("tagged", StringComparison.OrdinalIgnoreCase))
+        {
+            Fixed.Accessibility = PdfAccessibility.Tagged;
+            continue;
+        }
+
+        var name = value.StartsWith("pdfa", StringComparison.OrdinalIgnoreCase) || value.Equals("none", StringComparison.OrdinalIgnoreCase) ? value : "pdfa" + value;
+
+        if (!Enum.TryParse<PdfConformance>(name, ignoreCase: true, out var conformance) || !Enum.IsDefined(conformance))
+        {
+            Console.Error.WriteLine(ConformanceUsage);
+            return 2;
+        }
+
+        Fixed.Conformance = conformance;
+    }
     arguments.RemoveRange(conformanceIndex, 2);
 }
 
@@ -62,6 +89,6 @@ switch (arguments.ToArray())
         return 0;
 
     default:
-        Console.Error.WriteLine("Usage: LitoPDF.GoldenDocuments export <dir> [name ...] [--writer skia|litopdf] [--conformance none|pdfa2b|pdfa2u|pdfa3b|pdfa3u] | list");
+        Console.Error.WriteLine("Usage: LitoPDF.GoldenDocuments export <dir> [name ...] [--writer skia|litopdf] [--conformance <level>[,pdfua1|,tagged]] | list");
         return 2;
 }

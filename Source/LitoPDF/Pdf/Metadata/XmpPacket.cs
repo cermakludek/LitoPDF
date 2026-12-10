@@ -22,7 +22,8 @@ namespace LitoPDF.Pdf.Metadata
     /// <item><term>Producer</term><description><c>pdf:Producer</c></description></item>
     /// <item><term>CreationDate, ModDate</term><description><c>xmp:CreateDate</c>, <c>xmp:ModifyDate</c> (and <c>xmp:MetadataDate</c>), the same instant and offset</description></item>
     /// </list>
-    /// Plus <c>dc:language</c>, the PDF/A identification (<c>pdfaid:part</c>, <c>pdfaid:conformance</c>) and the caller's
+    /// Plus <c>dc:language</c>, the PDF/A identification (<c>pdfaid:part</c>, <c>pdfaid:conformance</c>), the PDF/UA
+    /// identification (<c>pdfuaid:part</c>, described by an extension schema in PDF/A files) and the caller's
     /// properties with their PDF/A extension schema descriptions (ISO 19005-2 section 6.6.2.3.3). The packet has no
     /// <c>bytes</c> or <c>encoding</c> attribute in its header, is UTF-8 and is padded with whitespace; the output depends
     /// only on the input.
@@ -37,6 +38,7 @@ namespace LitoPDF.Pdf.Metadata
         public const string PdfAExtensionNamespace = "http://www.aiim.org/pdfa/ns/extension/";
         public const string PdfASchemaNamespace = "http://www.aiim.org/pdfa/ns/schema#";
         public const string PdfAPropertyNamespace = "http://www.aiim.org/pdfa/ns/property#";
+        public const string PdfUAIdNamespace = "http://www.aiim.org/pdfua/ns/id/";
 
         // whitespace after the packet, so the metadata can be edited in place (XMP Part 1, 7.3.2: about 2 KB is usual)
         private const int PaddingLines = 20;
@@ -83,7 +85,8 @@ namespace LitoPDF.Pdf.Metadata
             DateTimeOffset ModifiedDate,
             string? Language,
             PdfConformance Conformance,
-            IReadOnlyList<XmpProperty> Properties);
+            IReadOnlyList<XmpProperty> Properties,
+            bool PdfUA1 = false);
 
         public static byte[] Build(Values values)
         {
@@ -133,7 +136,16 @@ namespace LitoPDF.Pdf.Metadata
                 EndDescription(xml);
             }
 
-            WriteCustomProperties(xml, values.Properties);
+            // PDF/UA identification (ISO 14289-1 section 5): pdfuaid:part 1
+            if (values.PdfUA1)
+            {
+                BeginDescription(xml, "pdfuaid", PdfUAIdNamespace);
+                Simple(xml, "pdfuaid:part", "1");
+                EndDescription(xml);
+            }
+
+            // the PDF/UA identification schema is not one of PDF/A's predefined schemas: a PDF/A file describes it
+            WriteCustomProperties(xml, values.Properties, describeUA: values.PdfUA1 && values.Conformance != PdfConformance.None);
 
             xml.Append("</rdf:RDF>\n");
             xml.Append("</x:xmpmeta>\n");
@@ -171,6 +183,8 @@ namespace LitoPDF.Pdf.Metadata
             PdfConformance.PdfA2u => (2, "U"),
             PdfConformance.PdfA3b => (3, "B"),
             PdfConformance.PdfA3u => (3, "U"),
+            PdfConformance.PdfA2a => (2, "A"),
+            PdfConformance.PdfA3a => (3, "A"),
             _ => throw new ArgumentOutOfRangeException(nameof(conformance), conformance, "Unknown PDF/A conformance level.")
         };
 
@@ -179,10 +193,10 @@ namespace LitoPDF.Pdf.Metadata
         /// (ISO 19005-2 section 6.6.2.3.3: a bag of schemas, each with its namespace URI, prefix and a sequence of
         /// properties with name, value type, category and description).
         /// </summary>
-        private static void WriteCustomProperties(StringBuilder xml, IReadOnlyList<XmpProperty> properties)
+        private static void WriteCustomProperties(StringBuilder xml, IReadOnlyList<XmpProperty> properties, bool describeUA)
         {
-            if (properties.Count > 0)
-                WriteCustomProperties(xml, GroupSchemas(properties));
+            if (properties.Count > 0 || describeUA)
+                WriteCustomProperties(xml, properties.Count > 0 ? GroupSchemas(properties) : [], describeUA);
         }
 
         /// <summary>
@@ -224,12 +238,26 @@ namespace LitoPDF.Pdf.Metadata
             return schemas;
         }
 
-        private static void WriteCustomProperties(StringBuilder xml, List<(string Namespace, string Prefix, string Description, List<XmpProperty> Properties)> schemas)
+        private static void WriteCustomProperties(StringBuilder xml, List<(string Namespace, string Prefix, string Description, List<XmpProperty> Properties)> schemas, bool describeUA)
         {
             xml.Append("<rdf:Description rdf:about=\"\" xmlns:pdfaExtension=\"").Append(PdfAExtensionNamespace)
                 .Append("\" xmlns:pdfaSchema=\"").Append(PdfASchemaNamespace)
                 .Append("\" xmlns:pdfaProperty=\"").Append(PdfAPropertyNamespace).Append("\">\n");
             xml.Append("<pdfaExtension:schemas>\n<rdf:Bag>\n");
+
+            if (describeUA)
+            {
+                xml.Append("<rdf:li rdf:parseType=\"Resource\">\n");
+                Simple(xml, "pdfaSchema:schema", "PDF/UA Universal Accessibility Schema");
+                Simple(xml, "pdfaSchema:namespaceURI", PdfUAIdNamespace);
+                Simple(xml, "pdfaSchema:prefix", "pdfuaid");
+                xml.Append("<pdfaSchema:property>\n<rdf:Seq>\n<rdf:li rdf:parseType=\"Resource\">\n");
+                Simple(xml, "pdfaProperty:name", "part");
+                Simple(xml, "pdfaProperty:valueType", "Integer");
+                Simple(xml, "pdfaProperty:category", "internal");
+                Simple(xml, "pdfaProperty:description", "Indicates, which part of ISO 14289 standard is followed");
+                xml.Append("</rdf:li>\n</rdf:Seq>\n</pdfaSchema:property>\n</rdf:li>\n");
+            }
 
             foreach (var schema in schemas)
             {
