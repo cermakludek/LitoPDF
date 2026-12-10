@@ -1,12 +1,9 @@
 name: CI
 
-# Build and test on every pull request and push to the main branches (WI-07348).
-# The "build-and-test" checks are required for merging into intelis/main (branch protection).
+# Build and test on every push to intelis/main (WI-07348). Trunk-based, no pull requests.
 
 on:
   push:
-    branches: [ intelis/main ]
-  pull_request:
     branches: [ intelis/main ]
   workflow_dispatch:
 

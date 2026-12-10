@@ -41,21 +41,21 @@ If you are unsure whether a source is allowed, do not use it and ask the maintai
 
 | Branch | Purpose |
 |---|---|
-| `intelis/main` | the main branch of the fork; releases are tagged here; protected |
+| `intelis/main` | the main branch of the fork; releases are tagged here |
 | `main` | mirror of `upstream/main` (FossPDF); never commit to it directly |
-| `feature/…`, `fix/…`, `chore/…` | work branches, merged into `intelis/main` by pull request |
+| short local branches | optional scratch space; fast-forwarded into `intelis/main`, not pushed |
 | `upstream-pr/…` | fixes offered to upstream FossPDF, based on `upstream/main` |
 
-Rules for `intelis/main`: changes only by pull request; the CI checks
-`build-and-test (ubuntu-latest)` and `build-and-test (windows-latest)` must pass; one approving
-review; no force push.
+Work is trunk-based, as in Intercom: commits go straight to `intelis/main`, no pull requests.
+Before a push the build and the tests pass locally; CI then runs on every push to `intelis/main`
+and a red run is fixed at once. No force push.
 
 ## Upstream synchronisation
 
 Once a month (or when upstream releases), a maintainer fetches `upstream/main`, fast-forwards
-`main` to it and opens a pull request `main → intelis/main`. It is merged only with green CI and
-after a review of the upstream changes. Our fixes that are useful upstream go to upstream as
-separate pull requests from `upstream-pr/…` branches.
+`main` to it, reads the upstream changes and merges `main` into `intelis/main` locally; the merge
+is pushed only when the build and the tests pass. Our fixes that are useful upstream are offered
+to upstream FossPDF as pull requests from `upstream-pr/…` branches (that is upstream's process).
 
 ## Build and test
 
@@ -85,9 +85,9 @@ dotnet test FossPDF.sln -c Release
 - A release is a signed annotated tag `vYYYY.M.patch` on `intelis/main`
   (`git tag -s v2026.12.0 -m "Intelis.FossPDF 2026.12.0"`), pushed by a maintainer. The
   `Release` workflow then builds, tests, packs and publishes to the Intelis Azure Artifacts feed.
-- Update `Source/FossPDF/Resources/ReleaseNotes.txt` in the pull request before the tag.
+- Update `Source/FossPDF/Resources/ReleaseNotes.txt` in the last commit before the tag.
 
-## Commits and pull requests
+## Commits
 
 - English commit messages that say what changes and why.
 - No AI attribution lines (`Co-authored-by` of an AI, `Claude-Session`, "Generated with …").

@@ -3,8 +3,6 @@ name: CodeQL
 on:
   push:
     branches: [ intelis/main ]
-  pull_request:
-    branches: [ intelis/main ]
   schedule:
     - cron: '22 16 * * 5'
 
