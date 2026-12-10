@@ -6,10 +6,10 @@ using LitoPDF.Infrastructure;
 namespace LitoPDF.GoldenDocuments.Documents;
 
 /// <summary>
-/// Client acceptance protocol: parties, a table of delivered items with totals, and signature areas marked with
-/// hyperlink placeholders (a link annotation over an empty box, later turned into a fillable field). The link wraps an
-/// <c>Extend()</c>: a hyperlink annotation is as large as its content, and an empty text alone has no area, so no annotation.
-/// Imitates the acceptance protocol of Intercom.
+/// Client acceptance protocol: parties, a table of delivered items with totals, a box for the client's remarks and two
+/// signature areas, all of them native form fields (WI-07357): a multi-line text field and two empty signature fields over
+/// the boxes, which stay ordinary content (borders), so the page looks as before. Imitates the acceptance protocol of
+/// Intercom, which drew hyperlink placeholders and turned them into fields afterwards.
 /// </summary>
 public sealed class AcceptanceProtocol : IDocument
 {
@@ -22,6 +22,11 @@ public sealed class AcceptanceProtocol : IDocument
         ("Školení uživatelů (2 dny)", 16, 1_300),
         ("Projektové řízení", 10.25m, 1_600),
     ];
+
+    /// <summary>The names of the form fields.</summary>
+    public const string RemarksField = "remarks";
+    public const string SupplierSignatureField = "supplierSignature";
+    public const string ClientSignatureField = "clientSignature";
 
     public DocumentMetadata GetMetadata() => Fixed.Metadata("Akceptační protokol ACP-00042");
 
@@ -89,13 +94,14 @@ public sealed class AcceptanceProtocol : IDocument
             });
 
             column.Item().Text("Výhrady odběratele:");
-            column.Item().Height(60).Border(1).BorderColor(Colors.Grey.Lighten1).Hyperlink("placeholder://acp/remarks").Extend().Text("");
+            column.Item().Height(60).Border(1).BorderColor(Colors.Grey.Lighten1)
+                .TextField(RemarksField, new TextFieldOptions { Multiline = true, Tooltip = "Výhrady odběratele" });
 
             column.Item().PaddingTop(20).Row(row =>
             {
                 row.Spacing(40);
-                row.RelativeItem().Element(c => Signature(c, "Za dodavatele", "placeholder://acp/signature/supplier"));
-                row.RelativeItem().Element(c => Signature(c, "Za odběratele", "placeholder://acp/signature/client"));
+                row.RelativeItem().Element(c => Signature(c, "Za dodavatele", SupplierSignatureField));
+                row.RelativeItem().Element(c => Signature(c, "Za odběratele", ClientSignatureField));
             });
         });
 
@@ -117,10 +123,10 @@ public sealed class AcceptanceProtocol : IDocument
             column.Item().Text(id);
         });
 
-    private static void Signature(IContainer container, string label, string placeholder) =>
+    private static void Signature(IContainer container, string label, string field) =>
         container.Column(column =>
         {
-            column.Item().Height(50).BorderBottom(1).Hyperlink(placeholder).Extend().Text("");
+            column.Item().Height(50).BorderBottom(1).SignatureField(field, $"{label} – podpis");
             column.Item().PaddingTop(4).Text(label).FontSize(9);
             column.Item().Text("Jméno, datum, podpis").FontSize(8).FontColor(Colors.Grey.Darken1);
         });

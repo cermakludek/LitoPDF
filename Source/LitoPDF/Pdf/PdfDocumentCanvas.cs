@@ -9,6 +9,7 @@ using LitoPDF.Helpers;
 using LitoPDF.Infrastructure;
 using LitoPDF.Pdf.Content;
 using LitoPDF.Pdf.Fonts;
+using LitoPDF.Pdf.Forms;
 using LitoPDF.Pdf.Images;
 using LitoPDF.Pdf.Metadata;
 using LitoPDF.Pdf.Objects;
@@ -48,6 +49,7 @@ namespace LitoPDF.Pdf
         private readonly Dictionary<string, SKColor> _colors = new(StringComparer.Ordinal);
         private readonly Dictionary<string, NamedDestination> _destinations = new(StringComparer.Ordinal);
         private readonly PdfOutline _outline = new();
+        private readonly PdfForm _form = new();
 
         // the page being drawn
         private int _pageIndex = -1;
@@ -59,6 +61,7 @@ namespace LitoPDF.Pdf
         private readonly List<ImageResource> _pageImages = [];
         private readonly List<AlphaState> _pageAlphaStates = [];
         private readonly List<PdfDictionary> _pageAnnotations = [];
+        private readonly List<PdfReference> _pageWidgets = [];
         private bool _pageHasTransparency;
 
         private bool _finished;
@@ -104,6 +107,7 @@ namespace LitoPDF.Pdf
             _pageImages.Clear();
             _pageAlphaStates.Clear();
             _pageAnnotations.Clear();
+            _pageWidgets.Clear();
             _pageHasTransparency = false;
         }
 
@@ -122,6 +126,14 @@ namespace LitoPDF.Pdf
                     annotations.Add(writer.WriteObject(annotation));
             }
 
+            // form field widgets (WI-07357) after the links, in drawing order; their objects are written with the form
+            if (_pageWidgets.Count > 0)
+            {
+                annotations ??= new PdfArray();
+                foreach (var widget in _pageWidgets)
+                    annotations.Add(widget);
+            }
+
             var page = new PdfDictionary()
                 .SetName("Type", "Page")
                 .Set("Parent", _pagesReference)
@@ -137,6 +149,7 @@ namespace LitoPDF.Pdf
             _pageReference = null;
             _content.Reset();
             _pageAnnotations.Clear();
+            _pageWidgets.Clear();
         }
 
         private PdfDictionary BuildPageResources()
@@ -199,6 +212,10 @@ namespace LitoPDF.Pdf
             // document outline (WI-07355): the navigation pane opens with the bookmarks, the reason a document has them
             if (!_outline.IsEmpty)
                 catalog.Set("Outlines", _outline.Write(writer)).SetName("PageMode", "UseOutlines");
+
+            // interactive form (WI-07357): fields, widgets, the form font and the AcroForm dictionary
+            if (!_form.IsEmpty)
+                catalog.Set("AcroForm", _form.Write(writer));
 
             var pages = new PdfDictionary()
                 .SetName("Type", "Pages")
@@ -561,6 +578,25 @@ namespace LitoPDF.Pdf
             var pageReference = _pageReference ?? throw new InvalidOperationException("There is no page to draw on.");
             var (x, y) = _matrix.Transform(0, 0);
             _outline.Add(title, level, pageReference, x, y);
+        }
+
+        #endregion
+
+        #region Form fields
+
+        /// <summary>
+        /// Adds a widget of a form field over the element's rectangle at the current position (the bounding box of the
+        /// transformed rectangle, like a link) on the current page (<see cref="PdfForm"/>). The widget is listed in the page's
+        /// <c>/Annots</c>; its dictionary is written with the form after the last page.
+        /// </summary>
+        public void DrawFormField(FormFieldDefinition field, Size size)
+        {
+            var pageReference = _pageReference ?? throw new InvalidOperationException("There is no page to draw on.");
+            var (left, bottom, right, top) = _matrix.TransformBounds(0, 0, size.Width, size.Height);
+
+            // WI-07356 (tagged PDF): the widget's dictionary (widget.Dictionary) is where its /StructParent goes
+            var widget = _form.AddWidget(Writer, field, pageReference, left, bottom, right, top);
+            _pageWidgets.Add(widget.Reference);
         }
 
         #endregion

@@ -71,6 +71,11 @@ namespace LitoPDF.Drawing
 
         }
 
+        public void DrawFormField(Elements.FormFieldDefinition field, Size size)
+        {
+
+        }
+
         public void Rotate(float angle)
         {
 

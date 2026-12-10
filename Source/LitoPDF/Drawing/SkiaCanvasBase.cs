@@ -66,6 +66,13 @@ namespace LitoPDF.Drawing
         {
         }
 
+        /// <summary>
+        /// No-op: SkiaSharp's canvases cannot write interactive form fields; the content of the field element is drawn as usual.
+        /// </summary>
+        public void DrawFormField(Elements.FormFieldDefinition field, Size size)
+        {
+        }
+
         public void Rotate(float angle)
         {
             PageCanvas.RotateDegrees(angle);
