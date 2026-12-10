@@ -1,0 +1,46 @@
+# Manual viewer check: Adobe Acrobat Reader and macOS Preview
+
+The CI job `render-compare` checks every golden document automatically in poppler, PDFium (Chrome, Edge) and pdf.js
+(Firefox), see `CONTRIBUTING.md`, Rendering comparison. Adobe Acrobat Reader and macOS Preview cannot run in CI, so a
+person checks them by hand: once for stage B1 of the own PDF writer (WI-07352), then after every change of the writer
+(`Source/LitoPDF/Pdf/**`) that a release contains. It takes about 15 minutes per viewer.
+
+## Get the documents
+
+Either download the artifact `render-compare` of a green CI run (folder `pdf/`), or export them locally:
+
+```shell
+cd Source
+dotnet run -c Release --project LitoPDF.GoldenDocuments -- export ../artifacts/manual-check --writer litopdf
+```
+
+Use the newest Adobe Acrobat Reader (Windows or macOS) and Preview of the newest macOS. Write down the viewer versions.
+
+## What to look at
+
+Open each document and compare it with the reference raster in the same artifact (`reference/<document>/page-001.png`)
+or with the PDF opened in Chrome. "OK" means: it looks the same, no message or repair prompt when opening, no "fonts
+missing" warning in the document properties.
+
+| Document | Check |
+|---|---|
+| `multilingual-cs-pl-sk` | Every Czech, Polish and Slovak letter with a diacritic is shown (no boxes, no missing accents: ě š č ř ž ý á í é ů ú ň ť ď ľ ĺ ŕ ô ä ą ć ę ł ń ó ś ź ż and the capitals). **Copy and paste** the pangram lines into a text editor: the pasted text equals the shown text, diacritics included, no extra spaces inside words. **Search** (Ctrl+F / Cmd+F) for `žluťoučký`, `łódź` and `Kŕdeľ` finds them. |
+| `small` | Heading, two paragraphs, italic "S pozdravem". Select all text and paste: reading order is correct. |
+| `invoice-request` | Tables with rules, grey note box, bold totals; numbers right-aligned; "Strana 1 z 1" in the footer. |
+| `acceptance-protocol` | The three empty boxes (remarks, two signatures) are **clickable links** (the pointer changes; Reader may ask before opening `placeholder://…`, do not open it). No link elsewhere. |
+| `leave-request` | Diagonal **watermark** "NÁVRH" in light, semi-transparent red **over** the content, text under it still readable; the watermark is not black and not opaque. |
+| `travel-order` | Watermark "KOPIE" as above; Polish address with ś, ł, ż correct. |
+| `timesheet` | Two pages; the table header repeats on page 2; "Strana 1 z 2" and "Strana 2 z 2". |
+| `grid-export-5000` | A4 landscape, 358 pages; repeated header; footer "Strana X z 358" on the first and the last page. Scroll from the first to the last page: no blank or half-drawn page, no error. |
+| `pages-1000` | A5, **1 000 pages**. Scroll quickly through the whole document and jump to the last page: it opens in a few seconds, every page shows "Oddíl N" and "Strana N z 1000", no hang. Page thumbnails appear. |
+| `images` | Page 1: the orange disc of the logo is **semi-transparent**: over the light-blue box (left figure) it looks brownish, on white (right figure) light orange; the dark-blue square is opaque; no black or white rectangle around the logo. Photo: red arrow on the left **pointing up**, sun top right. "JPEG s orientací EXIF 6": the same photo **turned right** (portrait, arrow pointing right at the top, sun bottom right). Greyscale gradient from black to white with a dark block top left and a light one bottom right. Rotated container: arrow at the bottom pointing left. Page 2: the bar chart (drawn on the `Canvas` element, embedded as a 300 DPI image) is sharp at 200 % zoom. |
+| `long-word-narrow-column` | Long words and URLs are broken inside their narrow cells, nothing drawn outside the cell borders. |
+| `right-to-left` | The row items are ordered right to left (item "1." on the right). |
+| `empty-table` | Header and footer of the empty tables, the italic grey "Žádné záznamy…" line. |
+| any | **Document properties**: title, author "LitoPDF golden documents", PDF version 1.7, fonts listed as "Embedded Subset" (Lato). **Print preview** shows the same as the screen. |
+
+## Record the result
+
+Record in the work item: date, viewer and version, operating system, the documents checked and, for each problem, the
+document, page, a screenshot and what differs. A problem that also shows in Chrome or Firefox belongs to the automatic
+check; one that shows only in Reader or Preview is a finding of this manual check.

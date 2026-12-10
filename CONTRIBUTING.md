@@ -132,6 +132,64 @@ debugging (`Fastest` and `SmallestSize` trade size for speed; the default is `Op
 Features beyond what Skia can write go to `ICanvas` as calls the Skia canvases ignore, e.g. the document outline
 (`Bookmark`, `Heading`, `DrawBookmark`, `Pdf/PdfOutline.cs`; tests in `LitoPDF.UnitTests/Pdf/OutlineTests.cs`).
 
+## Rendering comparison
+
+The CI job `render-compare` checks that the golden documents of the own PDF writer look right in real viewers. Run it
+locally the same way (PowerShell 7 and Docker):
+
+```shell
+pwsh scripts/render-compare.ps1                                  # all golden documents, all three renderers
+pwsh scripts/render-compare.ps1 -Document small,leave-request    # only the named documents
+pwsh scripts/render-compare.ps1 -Renderer pdfium -SkipSelfTest   # one renderer, no self-test
+pwsh scripts/render-compare.ps1 -PdfDir <dir>                    # existing PDFs named <golden document>.pdf
+```
+
+- Every page (heavy documents: the first 3) is rendered at 150 DPI by **poppler** (`pdftoppm`), **PDFium** (`pypdfium2`,
+  the engine of Chrome and Edge) and **pdf.js** (`pdfjs-dist` in Node with `@napi-rs/canvas`, the engine of Firefox),
+  each in a container without network. Versions are pinned in `scripts/render-compare/` (base images by digest, the
+  Debian poppler packages by exact version, Python packages by SHA-256 in `requirements.txt`, npm packages by
+  `package-lock.json`); the script tags the images by a hash of those folders. Update a pin together with its lock or
+  hash file, as the comments in the two `Dockerfile`s describe, and record it in `docs/sources-log.md`.
+- Checks per renderer and document, all gating:
+  - **pages**: page count, page size in points (within one reference pixel) and no renderer error or warning;
+  - **raster**: each page against LitoPDF's own Skia raster (`LitoPDF.GoldenDocuments images <dir> --dpi 150`);
+  - **parity**: each page against the same renderer's drawing of the Skia-writer PDF (`export --writer skia`). Same
+    rasterizer, so only the PDF content can differ. This check lives as long as the Skia writer (until WI-07355).
+- Comparison (`scripts/render-compare/python/compare.py`): a pixel matches when every channel lies within the range of
+  that channel in the (2r+1)² neighbourhood of the other image, checked both ways; it differs when it lies more than T
+  outside. A differing pixel whose 2 × 2 block differs completely is a core pixel; the **blob** is the largest number of
+  core pixels in a 12 × 12 window (5.8 pt, about one glyph). Cross-renderer noise is one pixel wide (glyph edges, stems
+  snapped to the next pixel column), a defect is an area. A page fails when the blob or the share of differing pixels is
+  over the limit:
+
+  | Check | r | T | Blob limit | Share limit | Golden maximum (Windows / Linux reference) |
+  |---|---|---|---|---|---|
+  | raster | 2 px | 48 | 24 | 0.5 % | blob 12, share 0.14 % |
+  | parity | 1 px | 24 | 2 | 0.05 % | blob 0, share 0.028 % |
+
+  The raster check cannot tell one changed letter from the hinting of another rasterizer (DirectWrite and FreeType
+  move a heading by up to 2 px at 150 DPI, PDFium snaps a 1 pt rule to two full pixel rows), so it is calibrated to catch
+  what is visible at a glance; the parity check catches the single-glyph and 1 pt defects (smallest self-test blob: 5,
+  one glyph replaced in `invoice-request`).
+- **Self-test** (part of every run, `-SkipSelfTest` to leave it out): `mutate.py` breaks copies of `leave-request`,
+  `invoice-request` and `images` on page 1 like writer bugs would: last glyph of a text run removed or replaced, one line
+  of text moved 1 pt, a 1 pt rule removed, a fill colour swapped (BGR), the watermark transparency dropped, the largest
+  text removed, the largest image not painted or mirrored. Every mutation must fail the parity check in every renderer,
+  the visible ones (transparency, largest text, image) also the raster check; a mutation that passes fails the run (the
+  tolerance has become too loose).
+- **Known differences** (`KNOWN_DIFFERENCES` in `compare.py`) relax one check on one page of one document in one
+  renderer, each with the investigated reason. The only one: PDFium snaps an image to whole device pixels, so the
+  `Canvas` element (an image in the own writer, vector paths in the Skia writer) can move by 1 px against the parity
+  reference; the chart is therefore alone on page 2 of `images`.
+- Reports go to `artifacts/render-compare` (in CI the artifact `render-compare`): `results.md` (document × renderer
+  matrix with the worst share and blob of both checks, failures, self-test table; also the job summary), `junit.xml`,
+  `compare/<renderer>/` with the expected, actual and diff PNG of every failed page (diff: reference in light grey,
+  differing pixels orange, core pixels red), the PDFs, the reference and the renderings.
+- A failure: open the diff PNG. If all three renderers fail the same way, it is the writer (fix it in
+  `Source/LitoPDF/Pdf` with a unit test); if one renderer fails alone, compare its rendering with the other two before
+  calling it a renderer limitation, and document such a limitation here.
+- Adobe Acrobat Reader and macOS Preview are checked by hand: `docs/manual-viewer-check.md`.
+
 ## Benchmarks
 
 `Source/LitoPDF.Benchmarks` measures the golden documents (`LitoPDF.GoldenDocuments`) with BenchmarkDotNet:

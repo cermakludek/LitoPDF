@@ -1,0 +1,5 @@
+# Python packages of the rendering comparison (scripts/render-compare.ps1); exact versions, compiled to requirements.txt.
+pypdfium2==5.15.2
+numpy==2.5.5
+pillow==13.0.0
+pikepdf==10.18.4
