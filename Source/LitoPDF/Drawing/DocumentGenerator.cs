@@ -113,15 +113,20 @@ namespace LitoPDF.Drawing
         {
             var typefaceToGlyphs = new Dictionary<SKTypeface, HashSet<uint>>();
             var typefaceToShaperFont = new Dictionary<SKTypeface, Font>();
+            var typefaceToFamily = new Dictionary<SKTypeface, string>();
 
-            content.VisitChildren(element => CollectGlyphsForSubsetting(element, typefaceToGlyphs, typefaceToShaperFont, fontManager));
+            content.VisitChildren(element => CollectGlyphsForSubsetting(element, typefaceToGlyphs, typefaceToShaperFont, typefaceToFamily, fontManager));
 
             var requests = typefaceToGlyphs
                 .Select(entry => new FontToBeSubset
                 {
                     Glyphs = entry.Value,
                     Typeface = entry.Key,
-                    ShaperFont = typefaceToShaperFont[entry.Key]
+                    ShaperFont = typefaceToShaperFont[entry.Key],
+                    FontFamily = typefaceToFamily[entry.Key],
+                    FontWeight = entry.Key.FontStyle.Weight,
+                    FontWidth = entry.Key.FontStyle.Width,
+                    FontSlant = entry.Key.FontStyle.Slant
                 })
                 .ToList();
 
@@ -131,13 +136,14 @@ namespace LitoPDF.Drawing
         private static void CollectGlyphsForSubsetting(Element? element,
             IDictionary<SKTypeface, HashSet<uint>> typefaceToGlyphs,
             IDictionary<SKTypeface, Font> typefaceToShaperFont,
+            IDictionary<SKTypeface, string> typefaceToFamily,
             DocumentSpecificFontManager fontManager)
         {
             if (element is DynamicHost dynamicHost)
             {
                 // dynamic components are "black boxes", but the host keeps the text blocks it generated
                 foreach (var hostedTextBlock in dynamicHost.GetTextBlocks())
-                    CollectGlyphsForSubsetting(hostedTextBlock, typefaceToGlyphs, typefaceToShaperFont, fontManager);
+                    CollectGlyphsForSubsetting(hostedTextBlock, typefaceToGlyphs, typefaceToShaperFont, typefaceToFamily, fontManager);
             }
 
             if (element is not TextBlock textBlock)
@@ -154,6 +160,7 @@ namespace LitoPDF.Drawing
                 {
                     var typeface = fontManager.ToFont(span.Style).Typeface;
                     typefaceToShaperFont[typeface] = fontManager.ToShaperFont(span.Style);
+                    typefaceToFamily.TryAdd(typeface, span.Style.FontFamily ?? typeface.FamilyName);
 
                     if (!typefaceToGlyphs.TryGetValue(typeface, out var glyphSet))
                     {

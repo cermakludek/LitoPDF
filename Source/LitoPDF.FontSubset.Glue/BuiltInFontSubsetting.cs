@@ -9,7 +9,8 @@ public static class BuiltInFontSubsetting
         {
             // Each task returns its own subset; the results are collected after all of them finish,
             // so no shared list is written from several threads at once.
-            var tasks = subsets.Select(fontToBeSubset => Task.Run(() =>
+            var requests = subsets.ToList();
+            var tasks = requests.Select(fontToBeSubset => Task.Run(() =>
             {
                 var builder = new FontSubsetBuilder();
                 builder.AddGlyphs(fontToBeSubset.Glyphs);
@@ -20,10 +21,10 @@ public static class BuiltInFontSubsetting
 
             fontManager.ClearCacheReadyForSubsets();
 
-            foreach (var newFont in newFonts)
+            for (var i = 0; i < newFonts.Length; i++)
             {
-                using var ms = new MemoryStream(newFont);
-                fontManager.RegisterFont(ms);
+                using var ms = new MemoryStream(newFonts[i]);
+                fontManager.RegisterSubsetFont(ms, requests[i]);
             }
         };
 }

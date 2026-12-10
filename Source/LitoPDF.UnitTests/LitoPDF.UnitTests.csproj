@@ -18,6 +18,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\LitoPDF\LitoPDF.csproj" />
+      <ProjectReference Include="..\LitoPDF.FontSubset.Glue\LitoPDF.FontSubset.Glue.csproj" />
     </ItemGroup>
 
     <ItemGroup>

@@ -17,7 +17,12 @@ namespace LitoPDF.Drawing
 
         public void Add(SKTypeface typeface)
         {
-            var style = typeface.FontStyle;
+            Add(typeface, typeface.FontStyle);
+        }
+
+        /// <summary>Adds a typeface under the given style (owned by this set from now on) instead of the style read from the font.</summary>
+        public void Add(SKTypeface typeface, SKFontStyle style)
+        {
             Styles.AddOrUpdate(style, _ => typeface, (_, _) => typeface);
         }
 

@@ -78,7 +78,7 @@ namespace LitoPDF.Drawing
             // RegisterLibraryDefaultFonts();
         }
 
-        private void RegisterFontType(SKData fontData, string? customName = null)
+        private void RegisterFontType(SKData fontData, string? customName = null, FontToBeSubset? subsetOf = null)
         {
             foreach (var index in Enumerable.Range(0, 256))
             {
@@ -96,7 +96,14 @@ namespace LitoPDF.Drawing
                     _ => CreateOwnStyleSet(new FontStyleSet()),
                     (_, existing) => _ownStyleSets.ContainsKey(existing) ? existing : CreateOwnStyleSet(existing.Extend()));
 
-                fontStyleSet.Add(typeface);
+                if (subsetOf == null)
+                    fontStyleSet.Add(typeface);
+                else
+                    fontStyleSet.Add(typeface, new SKFontStyle(subsetOf.FontWeight, subsetOf.FontWidth, subsetOf.FontSlant));
+
+                // a subset file holds exactly one font
+                if (subsetOf != null)
+                    break;
             }
         }
 
@@ -121,6 +128,18 @@ namespace LitoPDF.Drawing
         {
             using var fontData = SKData.Create(stream);
             RegisterFontType(fontData);
+        }
+
+        /// <summary>
+        /// Registers the subset of a font this document uses, under the font family and the style of the font it was made from.
+        /// Use it in a subset callback instead of <see cref="RegisterFont"/>: the style read back from a subset file
+        /// may differ from the original (on Linux a Semibold subset was matched as Bold), and the font family may be
+        /// registered under a custom name.
+        /// </summary>
+        public void RegisterSubsetFont(Stream stream, FontToBeSubset subsetOf)
+        {
+            using var fontData = SKData.Create(stream);
+            RegisterFontType(fontData, subsetOf.FontFamily, subsetOf);
         }
 
         public void RegisterFontFromEmbeddedResource(string pathName)

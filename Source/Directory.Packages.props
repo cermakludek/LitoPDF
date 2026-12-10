@@ -6,12 +6,13 @@
   </PropertyGroup>
 
   <ItemGroup Label="Library">
-    <!-- SkiaSharp 4.x is WI-07350; HarfBuzzSharp must match the SkiaSharp.HarfBuzz dependency. -->
-    <PackageVersion Include="SkiaSharp" Version="3.119.4" />
-    <PackageVersion Include="SkiaSharp.HarfBuzz" Version="3.119.4" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.4" />
-    <PackageVersion Include="HarfBuzzSharp" Version="8.3.1.5" />
-    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="8.3.1.5" />
+    <!-- SkiaSharp in the same version as Intercom (one native libSkiaSharp per process); HarfBuzzSharp = the SkiaSharp.HarfBuzz dependency.
+         Not 4.157.0 or 4.158.0: drawing any image into a PDF crashes the process (access violation) there. -->
+    <PackageVersion Include="SkiaSharp" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.HarfBuzz" Version="4.159.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <PackageVersion Include="HarfBuzzSharp" Version="15.0.0.100" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
     <PackageVersion Include="IDisposableAnalyzers" Version="4.0.8" />
   </ItemGroup>
 
@@ -26,7 +27,7 @@
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageVersion Include="microcharts" Version="0.9.5.9" />
-    <!-- Svg.Skia 5.1.x is the last line built on SkiaSharp 3.119; 5.2+ needs SkiaSharp 4 (WI-07350). -->
-    <PackageVersion Include="Svg.Skia" Version="5.1.1" />
+    <!-- Svg.Skia 5.2.x is built on SkiaSharp 4 and HarfBuzzSharp 14.4. -->
+    <PackageVersion Include="Svg.Skia" Version="5.2.5" />
   </ItemGroup>
 </Project>

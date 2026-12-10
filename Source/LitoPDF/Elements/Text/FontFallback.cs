@@ -121,11 +121,18 @@ namespace LitoPDF.Elements.Text
             {
                 var fontManager = SKFontManager.Default;
 
-                return fontManager
-                    .GetFontFamilies()
-                    .Select(fontManager.MatchFamily)
-                    .Where(x => x.ContainsGlyph(codepoint))
-                    .Select(x => x.FamilyName);
+                foreach (var family in fontManager.GetFontFamilies())
+                {
+                    using var typeface = fontManager.MatchFamily(family);
+
+                    if (typeface == null)
+                        continue;
+
+                    using var font = new SKFont(typeface);
+
+                    if (font.ContainsGlyph(codepoint))
+                        yield return typeface.FamilyName;
+                }
             }
         }
 

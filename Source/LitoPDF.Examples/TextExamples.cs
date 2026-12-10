@@ -952,11 +952,11 @@ namespace LitoPDF.Examples
 
                     var paint = new SKPaint
                     {
-                        Color = SKColors.Red,
-                        TextSize = fontSize
+                        Color = SKColors.Red
                     };
 
-                    var fontMetrics = paint.FontMetrics;
+                    using var font = new SKFont { Size = fontSize };
+                    var fontMetrics = font.Metrics;
 
                     var start = 0f;
                     var end = 0f;
