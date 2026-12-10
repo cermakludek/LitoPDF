@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Performance benchmarks over the golden documents, peak memory measurement and the regression gate (WI-07351).
+         Usage: Program.cs and CONTRIBUTING.md (section Benchmarks).
+         Must run in Release: BenchmarkDotNet refuses non-optimized builds. -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <!-- Workstation GC, as a console process; production (ASP.NET Core on one vCPU) also ends up with a single heap. -->
+        <ServerGarbageCollector>false</ServerGarbageCollector>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="BenchmarkDotNet" />
+        <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+        <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\LitoPDF\LitoPDF.csproj" />
+        <ProjectReference Include="..\LitoPDF.GoldenDocuments\LitoPDF.GoldenDocuments.csproj" />
+    </ItemGroup>
+
+</Project>

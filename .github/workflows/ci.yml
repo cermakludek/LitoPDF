@@ -84,3 +84,51 @@ jobs:
           name: test-results-${{ matrix.os }}
           path: TestResults
           if-no-files-found: ignore
+
+  # Performance benchmarks and the allocation gate (WI-07351). Separate from build-and-test so it neither slows nor
+  # blocks it. Allocations over the baseline fail; time and peak memory only warn (see CONTRIBUTING.md, Benchmarks).
+  benchmarks:
+    name: benchmarks (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: Source/global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ${{ env.NUGET_PACKAGES }}
+          key: nuget-${{ runner.os }}-${{ hashFiles('Source/**/packages.lock.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Restore
+        working-directory: Source
+        run: dotnet restore LitoPDF.Benchmarks/LitoPDF.Benchmarks.csproj --locked-mode
+
+      - name: Build
+        working-directory: Source
+        run: dotnet build LitoPDF.Benchmarks/LitoPDF.Benchmarks.csproj -c Release --no-restore
+
+      - name: Run benchmarks (CI mode)
+        working-directory: Source
+        run: dotnet LitoPDF.Benchmarks/bin/Release/net10.0/LitoPDF.Benchmarks.dll run --ci --out ${{ github.workspace }}/benchmarks/results
+
+      - name: Gate against the baseline
+        working-directory: Source
+        run: >
+          dotnet LitoPDF.Benchmarks/bin/Release/net10.0/LitoPDF.Benchmarks.dll gate
+          --results ${{ github.workspace }}/benchmarks/results/results.json
+          --baseline ${{ github.workspace }}/benchmarks/baseline.json
+
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks
+          path: benchmarks/results
+          retention-days: 90
+          if-no-files-found: ignore

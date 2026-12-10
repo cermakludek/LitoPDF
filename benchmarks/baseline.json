@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "about": "Benchmark baseline of the CI gate (WI-07351). Scenarios are written by 'LitoPDF.Benchmarks gate --update-baseline' from a Linux CI-mode run (GitHub runner or mcr.microsoft.com/dotnet/sdk:10.0). Allocated bytes gate (fail over the threshold); mean time and peak working set only warn and are informative, because they depend on the machine. Targets are the measured QuestPDF 2026.9.2 values (production goal, observed output only, measured outside this repository).",
+  "thresholds": {
+    "allocatedPercent": 10,
+    "meanPercent": 10,
+    "peakWorkingSetPercent": 10
+  },
+  "targets": {
+    "grid-export-5000": {
+      "meanMsMin": 2200,
+      "meanMsMax": 2300,
+      "allocatedBytes": 57671680,
+      "peakWorkingSetBytes": 174063616,
+      "source": "QuestPDF 2026.9.2, 5 000-row grid export: 2.2-2.3 s, 55 MB allocated, 166 MB peak memory"
+    },
+    "acceptance-protocol": {
+      "meanMsMin": 156,
+      "meanMsMax": 235,
+      "source": "QuestPDF 2026.9.2, acceptance protocol: 156-235 ms"
+    }
+  },
+  "updatedUtc": "2026-12-10T14:49:44.1386359Z",
+  "mode": "ci",
+  "commit": "eaa2ee0d89f8a4dcbea5acecf1081dafa02c3909",
+  "environment": {
+    "os": "linux",
+    "osDescription": "Ubuntu 24.04.4 LTS",
+    "architecture": "X64",
+    "runtime": ".NET 10.0.12",
+    "cpu": "Intel(R) Core(TM) Ultra 5 125U",
+    "processorCount": 14,
+    "inContainer": true,
+    "gitHubActions": false,
+    "benchmarkDotNet": "0.15.8.0"
+  },
+  "scenarios": {
+    "acceptance-protocol": {
+      "allocatedBytes": 12540164,
+      "meanMs": 74.379,
+      "peakWorkingSetBytes": 89403392,
+      "cores": 1
+    },
+    "acceptance-protocol-parallel-8": {
+      "allocatedBytes": 99826325,
+      "meanMs": 233.728,
+      "peakWorkingSetBytes": 170749952,
+      "cores": 4
+    },
+    "grid-export-5000": {
+      "allocatedBytes": 393545976,
+      "meanMs": 1678.845,
+      "peakWorkingSetBytes": 195969024,
+      "cores": 1
+    },
+    "small": {
+      "allocatedBytes": 11506357,
+      "meanMs": 122.232,
+      "peakWorkingSetBytes": 83513344,
+      "cores": 1
+    }
+  }
+}
