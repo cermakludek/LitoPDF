@@ -142,7 +142,8 @@ namespace LitoPDF.UnitTests.Pdf
                 column.Item().Text("Body");
             })));
 
-            var objects = Regex.Matches(raw, @"(\d+) 0 obj\n(<<.*?>>)\nendobj", RegexOptions.Singleline)
+            // a dictionary object never crosses an "endobj" (stream objects such as the XMP packet are not matched)
+            var objects = Regex.Matches(raw, @"(\d+) 0 obj\n(<<(?:(?!endobj).)*?>>)\nendobj", RegexOptions.Singleline)
                 .ToDictionary(x => int.Parse(x.Groups[1].Value), x => x.Groups[2].Value);
 
             var catalog = objects.Values.Single(x => x.Contains("/Type /Catalog"));
