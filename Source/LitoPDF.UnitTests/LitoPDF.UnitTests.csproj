@@ -25,6 +25,10 @@
       <Content Include="Resources\FontContent.ttf">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- Source Sans 3 (Adobe, SIL OFL 1.1, Resources/Fonts/SourceSans3-OFL.md): a CFF-flavoured OpenType font for the font embedding tests -->
+      <Content Include="Resources\Fonts\SourceSans3-Regular.otf">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <EmbeddedResource Include="Resources\FontEmbeddedResource.ttf">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </EmbeddedResource>
