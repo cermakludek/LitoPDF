@@ -1,14 +1,11 @@
 # Security Policy
 
-## Supported Versions
+## Supported versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 2021.5.2   | :white_check_mark: |
-| Older   | :x:                |
+Only the latest release of `Intelis.FossPDF` (tags `vYYYY.M.patch` on `intelis/main`) receives fixes.
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-Please report any code vulnerabilities using GitHub Issues. We are trying to respond within 1 day and analyze reported situation as soon as possible.
-Please collaborate with us to find best solutation available.
-Once the vulnerability is recognized and fixed, the issue is closed with appropraite message. 
+Please report a vulnerability privately via GitHub *Security → Report a vulnerability*
+(private advisory) on this repository, not in a public issue. We confirm receipt within
+two working days. Issues in the upstream FossPDF code are also reported upstream once fixed here.

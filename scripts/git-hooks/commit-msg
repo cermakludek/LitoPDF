@@ -1,0 +1,10 @@
+#!/bin/sh
+# Team rule PR-58 (CONTRIBUTING.md): no AI attribution in commit messages.
+# Rejects Co-authored-by / Claude-Session trailers and "Generated with ..." lines.
+# Enable once per clone (Windows and macOS): git config core.hooksPath scripts/git-hooks
+if grep -Eiq '^[[:space:]]*(Co-authored-by:|Claude-Session:)|Generated (with|by) .*(Claude|Codex|Copilot|AI)|noreply@anthropic\.com' "$1"; then
+  echo "commit-msg: AI attribution is not allowed in this repository (Intelis rule PR-58)." >&2
+  echo "Remove the Co-authored-by / Claude-Session / 'Generated with' lines and commit again." >&2
+  exit 1
+fi
+exit 0

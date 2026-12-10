@@ -1,0 +1,22 @@
+# Dependency updates (WI-07347). Versions live only in Source/Directory.Packages.props.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /Source
+    target-branch: intelis/main
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      skiasharp:
+        patterns: [ "SkiaSharp*", "HarfBuzzSharp*" ]
+      test-tooling:
+        patterns: [ "NUnit*", "Microsoft.NET.Test.Sdk", "coverlet.*", "AwesomeAssertions" ]
+    ignore:
+      # FluentAssertions 8+ has a commercial licence; it must never come back.
+      - dependency-name: FluentAssertions
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: intelis/main
+    schedule:
+      interval: weekly

@@ -1,3 +1,10 @@
+# Intelis.FossPDF
+
+> **This is the Intelis fork of [FossPDF](https://github.com/FossPDF/FossPDF.Net)** (MIT), maintained as
+> the PDF engine of the Intelis Intercom application. Packages: `Intelis.FossPDF`,
+> `Intelis.FossPDF.FontSubset`, `Intelis.FossPDF.FontSubset.Glue`; namespaces stay `FossPDF`.
+> Rules for contributors (clean-room rule, branches, releases): [CONTRIBUTING.md](CONTRIBUTING.md).
+> Third-party notices: [NOTICE.md](NOTICE.md). The original FossPDF README follows.
 # FossPDF
 ---
 
