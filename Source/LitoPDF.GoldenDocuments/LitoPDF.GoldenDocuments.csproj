@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Golden (reference) documents shared by the regression tests, the external validators in CI and the
+         benchmarks (WI-07351). They imitate the document kinds of Intercom without using any of its code.
+         Run as a program to export every document (arguments: export <dir>, see Program.cs). -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
+        <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\LitoPDF\LitoPDF.csproj" />
+    </ItemGroup>
+
+</Project>
