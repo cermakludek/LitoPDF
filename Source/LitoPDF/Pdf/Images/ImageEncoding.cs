@@ -39,23 +39,45 @@ namespace LitoPDF.Pdf.Images
         {
             ArgumentNullException.ThrowIfNull(image);
 
-            using (var encoded = image.EncodedData)
+            return TryCopyPassThroughJpeg(image, allowCmyk) is { } jpeg
+                ? PassThrough(jpeg.Bytes, jpeg.Header)
+                : Decode(image, compression);
+        }
+
+        /// <summary>
+        /// Serialises every access to <see cref="SKImage.EncodedData"/> in the process. SkiaSharp keeps one managed
+        /// <see cref="SKData"/> wrapper per native object: every call for the same image returns the same wrapper, so a
+        /// thread that disposes it zeroes the handle another thread is reading, and that thread's next native call
+        /// dereferences a null pointer and kills the process (an image shared by documents generated in parallel).
+        /// </summary>
+        private static readonly System.Threading.Lock EncodedDataGate = new();
+
+        /// <summary>
+        /// The image's JPEG data, copied out of Skia, and its header when the JPEG can go into the PDF unchanged
+        /// (<see cref="CanPassThrough"/>); null for any other image. The shared <see cref="SKData"/> wrapper is taken,
+        /// read and disposed under <see cref="EncodedDataGate"/>; nothing of it is used after the lock is released.
+        /// </summary>
+        private static (byte[] Bytes, JpegHeader Header)? TryCopyPassThroughJpeg(SKImage image, bool allowCmyk)
+        {
+            lock (EncodedDataGate)
             {
-                if (encoded != null)
+                using var encoded = image.EncodedData;
+
+                if (encoded == null || encoded.Handle == IntPtr.Zero)
+                    return null;
+
+                var bytes = encoded.AsSpan();
+
+                if (JpegHeader.IsJpeg(bytes)
+                    && JpegHeader.TryParse(bytes) is { } header
+                    && CanPassThrough(header, image.Width, image.Height)
+                    && (allowCmyk || header.Components != 4))
                 {
-                    var bytes = encoded.AsSpan();
-
-                    if (JpegHeader.IsJpeg(bytes)
-                        && JpegHeader.TryParse(bytes) is { } header
-                        && CanPassThrough(header, image.Width, image.Height)
-                        && (allowCmyk || header.Components != 4))
-                    {
-                        return PassThrough(bytes, header);
-                    }
+                    return (bytes.ToArray(), header);
                 }
-            }
 
-            return Decode(image, compression);
+                return null;
+            }
         }
 
         /// <summary>
@@ -98,7 +120,7 @@ namespace LitoPDF.Pdf.Images
         private static bool IsRgbComponentIds(byte[] ids) =>
             ids is [(byte)'R', (byte)'G', (byte)'B'];
 
-        private static PdfImage PassThrough(ReadOnlySpan<byte> bytes, JpegHeader header)
+        private static PdfImage PassThrough(byte[] bytes, JpegHeader header)
         {
             return new PdfImage
             {
@@ -114,7 +136,7 @@ namespace LitoPDF.Pdf.Images
                 // Skia (like Photoshop and libjpeg-based readers) treats the samples of a 4-component JPEG as inverted
                 // CMYK; the PDF filter does not invert, so the writer adds the Decode array
                 InvertedCmyk = header.Components == 4,
-                Data = bytes.ToArray(),
+                Data = bytes,
                 Hash = Convert.ToHexStringLower(SHA256.HashData(bytes))
             };
         }

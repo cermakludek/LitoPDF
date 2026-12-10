@@ -69,6 +69,17 @@ dotnet test LitoPDF.sln -c Release
   in the default viewer. Benchmarks and tests that need network are `[Explicit]`.
 - Example tests that use Windows fonts (Calibri, Consolas, Segoe UI …) have the category
   `WindowsFonts`; on Linux run `dotnet test LitoPDF.sln --filter "TestCategory!=WindowsFonts"`.
+- **Test counts in CI.** A crashing test host ends a run early; `dotnet test` then exits non-zero, and in addition
+  `scripts/check-test-counts.ps1` reads the trx files and fails when an assembly executed fewer tests than its minimum
+  in `scripts/test-counts.json` (profiles `linux`, with the WindowsFonts filter, and `windows`; `[Explicit]` tests do
+  not count). When you add tests, raise the numbers in the same commit (the script prints the actual counts; locally:
+  `dotnet test LitoPDF.sln -c Release --logger trx --results-directory ../TestResults`, then
+  `pwsh scripts/check-test-counts.ps1 -ResultsDirectory TestResults -TestProfile windows`). Lower a number only when
+  tests are removed on purpose.
+- Code that a document generation runs may run on several threads at once with the same image or font (documents
+  generated in parallel share them). `ConcurrentImageEncodingTests` hammers that path; SkiaSharp returns one shared
+  managed wrapper per native object (e.g. `SKImage.EncodedData`), so never dispose such a wrapper while another thread
+  may use it (see `ImageEncoding.EncodedDataGate`).
 
 ## PDF validation
 

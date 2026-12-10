@@ -47,12 +47,17 @@ jobs:
         working-directory: Source
         run: |
           dotnet restore LitoPDF.sln --locked-mode
-          dotnet build LitoPDF.sln -c Release --no-restore -p:Version=$PACKAGE_VERSION
-          dotnet test LitoPDF.sln -c Release --no-build --blame-hang-timeout 10m --filter "TestCategory!=WindowsFonts"
+          dotnet build LitoPDF.sln -c Release --no-restore -p:Version="$PACKAGE_VERSION"
+          dotnet test LitoPDF.sln -c Release --no-build --blame-hang-timeout 10m --filter "TestCategory!=WindowsFonts" --logger trx --results-directory "${{ github.workspace }}/TestResults"
+
+      # fails when a test host crash (or anything else) left fewer executed tests than scripts/test-counts.json expects
+      - name: Check test counts
+        shell: pwsh
+        run: ./scripts/check-test-counts.ps1 -ResultsDirectory "${{ github.workspace }}/TestResults" -TestProfile linux
 
       - name: Pack
         working-directory: Source
-        run: dotnet pack LitoPDF.sln -c Release --no-build -p:Version=$PACKAGE_VERSION -o ${{ github.workspace }}/packages
+        run: dotnet pack LitoPDF.sln -c Release --no-build -p:Version="$PACKAGE_VERSION" -o "${{ github.workspace }}/packages"
 
       - uses: actions/upload-artifact@v4
         with:

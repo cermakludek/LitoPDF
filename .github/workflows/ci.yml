@@ -29,10 +29,13 @@ jobs:
       matrix:
         include:
           # Example tests tagged WindowsFonts use Calibri, Consolas, Segoe UI …, which Linux runners lack.
+          # test-profile selects the minimum test counts in scripts/test-counts.json.
           - os: ubuntu-latest
             test-filter: TestCategory!=WindowsFonts
+            test-profile: linux
           - os: windows-latest
             test-filter: ''
+            test-profile: windows
 
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +70,8 @@ jobs:
             exit 1
           fi
 
+      # A crashed test host makes dotnet test exit non-zero, which fails this step on both runners (bash -e, and pwsh
+      # exits with the native command's code).
       - name: Test
         working-directory: Source
         run: >
@@ -76,6 +81,12 @@ jobs:
           --collect "XPlat Code Coverage"
           --results-directory ${{ github.workspace }}/TestResults
           --blame-hang-timeout 10m
+
+      # A run that silently executed fewer tests (a crash that ended a run early, a lost assembly) fails here.
+      - name: Check test counts
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./scripts/check-test-counts.ps1 -ResultsDirectory "${{ github.workspace }}/TestResults" -TestProfile ${{ matrix.test-profile }}
 
       - name: Upload test results
         if: always()
