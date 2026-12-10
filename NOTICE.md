@@ -20,4 +20,6 @@ section *Clean-room rule*.
 | HarfBuzz, native part of HarfBuzzSharp | text shaping, font subsetting | MIT ("Old MIT") |
 
 Test and sample projects (not shipped) also use NUnit (MIT), AwesomeAssertions (MIT),
-BenchmarkDotNet (MIT), Microcharts (MIT), Svg.Skia (MIT) and the Libre Barcode 39 font (OFL 1.1).
+BenchmarkDotNet (MIT), Microcharts (MIT), Svg.Skia (MIT), the Libre Barcode 39 font (OFL 1.1) and the
+Source Sans 3 font by Adobe (OFL 1.1, `Source/LitoPDF.UnitTests/Resources/Fonts/SourceSans3-OFL.md`; the CFF font of the
+font embedding tests, unmodified).
