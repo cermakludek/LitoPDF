@@ -7,6 +7,13 @@ Version 2026.12.0 (first LitoPDF release):
 - Fix: font subsetting no longer writes subset fonts into a shared list from several threads
 - Text font handling moved from obsolete SKPaint text properties to SKFont (identical output)
 - Previewer tool removed
+- Default font Lato 2.015 (all 18 styles, full Latin incl. Czech) instead of Lato 1.104
+- A missing glyph is an error unless a fallback font covers it (Settings.CheckIfAllTextGlyphsAreAvailable, default true); tabs are drawn as spaces
+- Standard ligatures are off so text read back from the PDF stays intact
+- Fixes taken from FossPDF branches #16, #17, #20, #21: faster text layout, alignment of lines made of several spans (e.g. "Page X of Y" footers), letter spacing in measurement, right-to-left lines, table column widths per available width, page-number digits kept when subsetting fonts, clear error for undecodable images
+- Fix: a table cell spanning rows was drawn again on the next page
+- Fix: shared fonts could be changed by a document's subset fonts
+- Document dates are written in UTC by default and with the correct offset; output is byte-identical for identical input
 
 Version 2026.5.1:
 
