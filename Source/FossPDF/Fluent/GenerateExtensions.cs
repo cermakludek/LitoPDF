@@ -69,6 +69,7 @@ namespace FossPDF.Fluent
             return DocumentGenerator.GenerateImages(document);
         }
         
+        /// <param name="document">The document to render.</param>
         /// <param name="filePath">Method should return fileName for given index</param>
         public static void GenerateImages(this IDocument document, Func<int, string> filePath)
         {
@@ -95,6 +96,7 @@ namespace FossPDF.Fluent
             return DocumentGenerator.GenerateSvg(document);
         }
 
+        /// <param name="document">The document to render.</param>
         /// <param name="filePath">Method should return fileName for given index</param>
         public static void GenerateSvg(this IDocument document, Func<int, string> filePath)
         {

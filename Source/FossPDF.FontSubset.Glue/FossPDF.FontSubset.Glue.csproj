@@ -2,6 +2,7 @@
 
     <PropertyGroup>
         <IsPackable>true</IsPackable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <PackageId>Intelis.FossPDF.FontSubset.Glue</PackageId>
         <PackageDescription>Turns on font subsetting in Intelis.FossPDF with one line.</PackageDescription>
         <PackageReadmeFile>PackageReadme.md</PackageReadmeFile>

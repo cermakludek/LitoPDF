@@ -24,6 +24,7 @@ namespace FossPDF.Fluent
             return element.SimpleRotate(x => x.TurnCount++);
         }
         
+        /// <param name="element">The container to rotate.</param>
         /// <param name="angle">In degrees</param>
         public static IContainer Rotate(this IContainer element, float angle)
         {

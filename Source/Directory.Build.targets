@@ -2,11 +2,8 @@
   <!-- Settings of the packable (shipped) libraries; a project opts in with IsPackable=true (WI-07348). -->
   <PropertyGroup Condition="'$(IsPackable)' == 'true'">
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- Missing XML comments on public members are tracked as a separate cleanup, not a build break. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
-    <!-- PDBs embedded in the DLL: Azure Artifacts has no snupkg symbol store, SourceLink still points to GitHub. -->
-    <DebugType>embedded</DebugType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
   </PropertyGroup>

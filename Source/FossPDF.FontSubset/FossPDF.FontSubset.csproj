@@ -2,6 +2,7 @@
 
     <PropertyGroup>
         <IsPackable>true</IsPackable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <PackageId>Intelis.FossPDF.FontSubset</PackageId>
         <PackageDescription>Font subsetting for Intelis.FossPDF on top of the HarfBuzz subsetter.</PackageDescription>
         <PackageReadmeFile>PackageReadme.md</PackageReadmeFile>

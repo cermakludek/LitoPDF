@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <IsPackable>true</IsPackable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <PackageId>Intelis.FossPDF</PackageId>
         <AssemblyName>FossPDF</AssemblyName>
         <RootNamespace>FossPDF</RootNamespace>
