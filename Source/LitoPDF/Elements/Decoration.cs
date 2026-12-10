@@ -14,7 +14,7 @@ namespace LitoPDF.Elements
         public Position Offset { get; set; }
     }
     
-    internal class Decoration : Element, ICacheable, IContentDirectionAware
+    internal class Decoration : Element, ICacheable, IContentDirectionAware, IStateResettable
     {
         public ContentDirection ContentDirection { get; set; }
         
@@ -61,19 +61,52 @@ namespace LitoPDF.Elements
         {
             var renderingCommands = PlanLayout(availableSpace).ToList();
             var width = renderingCommands.Max(x => x.Measurement.Width);
-            
+
+            // tagged PDF: the decoration before the content is content where it is drawn first, the decoration after it
+            // where the content ends (a table header on the first page, its footer on the last); every other drawing of
+            // them only repeats them because of pagination and is an artifact
+            var structure = Pdf.PdfDocumentCanvas.StructureOf(Canvas);
+            var contentEnds = renderingCommands[1].Measurement.Type == SpacePlanType.FullRender;
+
             foreach (var command in renderingCommands)
             {
                 var elementSize = new Size(width, command.Measurement.Height);
-                
+
                 var offset = ContentDirection == ContentDirection.LeftToRight
                     ? command.Offset
                     : new Position(availableSpace.Width - width, command.Offset.Y);
-                
+
+                var repeated = structure != null && IsRepeated(command.Element, contentEnds);
+
+                if (repeated)
+                    structure!.BeginArtifact(Pdf.Tagging.ArtifactKind.Pagination);
+
                 Canvas.Translate(offset);
                 command.Element.Draw(elementSize);
                 Canvas.Translate(offset.Reverse());
+
+                if (repeated)
+                    structure!.EndArtifact();
             }
+
+            if (structure != null)
+                BeforeIsDrawn = !contentEnds;
+        }
+
+        // Whether the decoration before the content has been drawn as content since the content began (tagged PDF only).
+        private bool BeforeIsDrawn { get; set; }
+
+        private bool IsRepeated(Element element, bool contentEnds)
+        {
+            if (element == Before)
+                return BeforeIsDrawn;
+
+            return element == After && !contentEnds;
+        }
+
+        public void ResetState()
+        {
+            BeforeIsDrawn = false;
         }
 
         private IEnumerable<DecorationItemRenderingCommand> PlanLayout(Size availableSpace)

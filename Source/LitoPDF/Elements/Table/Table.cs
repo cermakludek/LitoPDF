@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using LitoPDF.Drawing;
@@ -6,6 +6,13 @@ using LitoPDF.Infrastructure;
 
 namespace LitoPDF.Elements.Table
 {
+    internal enum TablePart
+    {
+        Body,
+        Header,
+        Footer
+    }
+
     internal class Table : Element, IStateResettable, IContentDirectionAware
     {
         public ContentDirection ContentDirection { get; set; }
@@ -115,6 +122,10 @@ namespace LitoPDF.Elements.Table
             UpdateColumnsWidth(availableSpace.Width);
             var renderingCommands = PlanLayout(availableSpace);
 
+            // tagged PDF: THead, TBody or TFoot of the enclosing Table element, rows TR and cells TH or TD
+            var structure = Pdf.PdfDocumentCanvas.StructureOf(Canvas);
+            var partOpened = structure != null && renderingCommands.Count > 0 && structure.Begin(this, PartType);
+
             foreach (var command in renderingCommands.OrderBy(x => x.Cell.ZIndex))
             {
                 if (command.Measurement.Type == SpacePlanType.FullRender)
@@ -126,11 +137,22 @@ namespace LitoPDF.Elements.Table
                 var offset = ContentDirection == ContentDirection.LeftToRight
                     ? command.Offset
                     : new Position(availableSpace.Width - command.Offset.X - command.Size.Width, command.Offset.Y);
-                
+
+                var cellOpened = partOpened && BeginCell(structure!, command.Cell);
+
                 Canvas.Translate(offset);
                 command.Cell.Draw(command.Size);
                 Canvas.Translate(offset.Reverse());
+
+                if (cellOpened)
+                {
+                    structure!.End();
+                    structure.End();
+                }
             }
+
+            if (partOpened)
+                structure!.End();
 
             CurrentRow = FindLastRenderedRow(renderingCommands) + 1;
             
@@ -138,6 +160,43 @@ namespace LitoPDF.Elements.Table
             
             if (isFullRender)
                 ResetState();
+        }
+
+        /// <summary>Which part of the table this is: the header rows, the body or the footer rows.</summary>
+        public TablePart Part { get; set; }
+
+        private Pdf.Tagging.StructureType PartType => Part switch
+        {
+            TablePart.Header => Pdf.Tagging.StructureType.THead,
+            TablePart.Footer => Pdf.Tagging.StructureType.TFoot,
+            _ => Pdf.Tagging.StructureType.TBody
+        };
+
+        // keys of the TR structure elements by row number (tagged PDF only)
+        private object[]? RowKeys { get; set; }
+
+        /// <summary>Opens the row (TR) and the cell (TH with a column scope in the header, otherwise TD) scopes of a cell.</summary>
+        private bool BeginCell(Pdf.Tagging.StructureTree structure, TableCell cell)
+        {
+            if (RowKeys == null || RowKeys.Length <= cell.Row)
+            {
+                var keys = new object[Math.Max(cell.Row + 1, RowsCount + 1)];
+                RowKeys?.CopyTo(keys, 0);
+                for (var i = RowKeys?.Length ?? 0; i < keys.Length; i++)
+                    keys[i] = new object();
+                RowKeys = keys;
+            }
+
+            if (!structure.Begin(RowKeys[cell.Row], Pdf.Tagging.StructureType.TR, order: cell.Row))
+                return false;
+
+            var header = Part == TablePart.Header;
+
+            structure.Begin(cell, header ? Pdf.Tagging.StructureType.TH : Pdf.Tagging.StructureType.TD, order: cell.Column,
+                scope: header ? Pdf.Tagging.HeaderScope.Column : Pdf.Tagging.HeaderScope.None,
+                rowSpan: cell.RowSpan, columnSpan: cell.ColumnSpan);
+
+            return true;
         }
 
         private int FindLastRenderedRow(ICollection<TableCellRenderingCommand> commands)
