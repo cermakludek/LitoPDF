@@ -23,7 +23,14 @@ namespace LitoPDF.Elements
             if (InternalImage == null)
                 return;
 
+            // tagged PDF: an image is a figure; PDF/UA needs its alternative text (AlternativeText) unless it is Decorative
+            var structure = Pdf.PdfDocumentCanvas.StructureOf(Canvas);
+            var opened = structure != null && structure.Begin(this, Pdf.Tagging.StructureType.Figure);
+
             Canvas.DrawImage(InternalImage, Position.Zero, availableSpace);
+
+            if (opened)
+                structure!.End();
         }
     }
 }

@@ -79,7 +79,8 @@ public sealed class ImagesDocument : IDocument
         {
             column.Spacing(6);
             column.Item().Text(caption).FontSize(8).FontColor(Colors.Grey.Darken2);
-            column.Item().Element(content);
+            // tagged PDF and PDF/UA (WI-07356): the image or drawing is a figure described by its caption
+            column.Item().AlternativeText(caption).Element(content);
         });
 
     /// <summary>240 × 160 PNG: a semi-transparent orange disc, an opaque dark-blue square in the top left, transparent background.</summary>

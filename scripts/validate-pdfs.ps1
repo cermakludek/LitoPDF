@@ -12,12 +12,13 @@
       qpdf --check            structure and stream encoding           gating
       pdfcpu validate relaxed ISO 32000 conformance                   gating
       pdfcpu validate strict  ISO 32000 conformance incl. versions    gating (switch -PdfcpuStrictGating)
-      veraPDF                 PDF/A-2b, 2u, 3b, 3u                    gating (switch -VeraPdfGatingProfiles)
-      veraPDF                 PDF/UA-1                                reported only until WI-07356
+      veraPDF                 PDF/A-2b, 2u, 2a, 3b, 3u, 3a, PDF/UA-1  gating (switch -VeraPdfGatingProfiles)
 
-    The golden documents are exported once without a PDF/A declaration (pdf/: qpdf, pdfcpu, PDF/UA-1) and once per
-    PDF/A level (pdf-a/2b, 2u, 3b, 3u: each checked by the veraPDF profile of its own level; qpdf and pdfcpu also
-    check pdf-a/3u). A file declares exactly one PDF/A part and level, so it is checked only against that profile.
+    The golden documents are exported once without a PDF/A declaration (pdf/: qpdf, pdfcpu) and once per PDF/A level
+    (pdf-a/2b, 2u, 2a, 3b, 3u, 3a: each checked by the veraPDF profile of its own level; qpdf and pdfcpu also check
+    pdf-a/3u and pdf-a/3a). A file declares exactly one PDF/A part and level, so it is checked only against that profile.
+    The level A exports are tagged and declare PDF/UA-1 as well (--conformance pdfa2a,pdfua1 and pdfa3a,pdfua1, WI-07356);
+    the PDF/UA-1 profile checks pdf-a/3a.
 
     qpdf and pdfcpu are the projects' Linux x86_64 release binaries, downloaded once into the tool cache,
     verified against the SHA-256 pinned below and run inside a pinned Debian image without network.
@@ -45,8 +46,8 @@
     Export only these golden documents (names from `LitoPDF.GoldenDocuments list`). Default: all.
 
 .PARAMETER VeraPdfGatingProfiles
-    GATING SWITCH for veraPDF: the profiles every document must pass. Default '2b','2u','3b','3u' (PDF/A, WI-07355);
-    WI-07356 (PDF/UA) adds 'ua1'.
+    GATING SWITCH for veraPDF: the profiles every document must pass. Default '2b','2u','2a','3b','3u','3a','ua1'
+    (PDF/A, WI-07355; level A and PDF/UA-1, WI-07356).
 
 .PARAMETER PdfcpuStrictGating
     Make pdfcpu strict mode gating; on by default (LitoPDF's writer writes %PDF-1.7). Turn it off with
@@ -65,8 +66,8 @@ param(
     [string] $OutputDir,
     [string] $PdfDir,
     [string[]] $Document = @(),
-    # GATING SWITCH (veraPDF): PDF/A since WI-07355; WI-07356 adds 'ua1'.
-    [string[]] $VeraPdfGatingProfiles = @('2b', '2u', '3b', '3u'),
+    # GATING SWITCH (veraPDF): PDF/A since WI-07355; level A and PDF/UA-1 since WI-07356.
+    [string[]] $VeraPdfGatingProfiles = @('2b', '2u', '2a', '3b', '3u', '3a', 'ua1'),
     [switch] $PdfcpuStrictGating = $true,
     [string] $ToolCache
 )
@@ -96,12 +97,14 @@ $Pdfcpu = @{
 $VeraPdfProfiles = [ordered]@{
     '2b'  = 'PDF/A-2b'
     '2u'  = 'PDF/A-2u'
+    '2a'  = 'PDF/A-2a'
     '3b'  = 'PDF/A-3b'
     '3u'  = 'PDF/A-3u'
+    '3a'  = 'PDF/A-3a'
     'ua1' = 'PDF/UA-1'
 }
 # The PDF/A profiles; the golden documents are exported once per level (LitoPDF.GoldenDocuments --conformance pdfa<level>).
-$PdfAProfiles = @('2b', '2u', '3b', '3u')
+$PdfAProfiles = @('2b', '2u', '2a', '3b', '3u', '3a')
 
 # Accept "2b,2u" as well as an array (pwsh -File passes a single string).
 $VeraPdfGatingProfiles = @($VeraPdfGatingProfiles | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
@@ -203,7 +206,7 @@ New-Item -ItemType Directory -Force $OutputDir | Out-Null
 Set-Content -Path $marker -Value 'Created by scripts/validate-pdfs.ps1; deleted and recreated on every run.'
 
 # Which directory each check reads. The golden documents are exported once without a PDF/A declaration (pdf/,
-# checked by qpdf, pdfcpu and the non-gating PDF/UA-1 profile) and once per PDF/A level (pdf-a/<level>/, each checked
+# checked by qpdf and pdfcpu) and once per PDF/A level (pdf-a/<level>/, each checked
 # by the veraPDF profile of its own level, since a file declaring PDF/A-2u is not a PDF/A-3u file); qpdf and pdfcpu
 # check the PDF/A-3u export as well. With -PdfDir every check reads that directory.
 $structureSets = [ordered]@{}                # check-name suffix -> directory
@@ -218,7 +221,8 @@ else {
     $PdfDir = Join-Path $OutputDir 'pdf'
     $project = Join-Path $RepoRoot 'Source/LitoPDF.GoldenDocuments'
     $exports = [ordered]@{ $PdfDir = 'none' }
-    foreach ($level in $PdfAProfiles) { $exports[(Join-Path $OutputDir "pdf-a/$level")] = "pdfa$level" }
+    # level A is tagged; its exports declare PDF/UA-1 too, so one file is checked against both standards
+    foreach ($level in $PdfAProfiles) { $exports[(Join-Path $OutputDir "pdf-a/$level")] = if ($level.EndsWith('a')) { "pdfa$level,pdfua1" } else { "pdfa$level" } }
     $build = @()
     foreach ($directory in $exports.Keys) {
         Write-Step "Exporting the golden documents (conformance $($exports[$directory]))"
@@ -228,8 +232,10 @@ else {
     }
     $structureSets[''] = $PdfDir
     $structureSets['-pdfa3u'] = Join-Path $OutputDir 'pdf-a/3u'
+    $structureSets['-pdfa3a'] = Join-Path $OutputDir 'pdf-a/3a'
     foreach ($veraProfile in $VeraPdfProfiles.Keys) {
-        $veraSources[$veraProfile] = if ($PdfAProfiles -contains $veraProfile) { Join-Path $OutputDir "pdf-a/$veraProfile" } else { $PdfDir }
+        $veraSources[$veraProfile] = if ($PdfAProfiles -contains $veraProfile) { Join-Path $OutputDir "pdf-a/$veraProfile" }
+            elseif ($veraProfile -eq 'ua1') { Join-Path $OutputDir 'pdf-a/3a' } else { $PdfDir }
     }
 }
 $pdfs = @(Get-ChildItem -File -Path $PdfDir -Filter '*.pdf' | Sort-Object Name)

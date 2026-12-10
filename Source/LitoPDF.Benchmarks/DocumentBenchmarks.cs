@@ -14,6 +14,9 @@ public class SingleCoreBenchmarks
     public long GridExport5000() => Scenarios.Generate(GoldenCatalog.GridExport5000);
 
     [Benchmark]
+    public long GridExport5000PdfUA() => Scenarios.GenerateTagged(GoldenCatalog.GridExport5000);
+
+    [Benchmark]
     public long AcceptanceProtocol() => Scenarios.Generate(GoldenCatalog.AcceptanceProtocol);
 
     [Benchmark]
@@ -37,6 +40,7 @@ public static class BenchmarkNames
     public static readonly IReadOnlyDictionary<string, string> ScenarioByMethod = new Dictionary<string, string>
     {
         [nameof(SingleCoreBenchmarks.GridExport5000)] = GoldenCatalog.GridExport5000.Name,
+        [nameof(SingleCoreBenchmarks.GridExport5000PdfUA)] = Scenarios.GridExportTaggedName,
         [nameof(SingleCoreBenchmarks.AcceptanceProtocol)] = GoldenCatalog.AcceptanceProtocol.Name,
         [nameof(SingleCoreBenchmarks.Small)] = GoldenCatalog.Small.Name,
         [nameof(ParallelBenchmarks.AcceptanceProtocolParallel8)] = Scenarios.ParallelName,

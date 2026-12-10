@@ -580,6 +580,70 @@ namespace LitoPDF.UnitTests.Pdf
 
         #endregion
 
+        #region Tagged PDF
+
+        private static DocumentMetadata TaggedMetadata(PdfConformance conformance = PdfConformance.None) => new()
+        {
+            Title = "Akceptační protokol",
+            Language = "cs-CZ",
+            CreationDate = Date,
+            ModifiedDate = Date,
+            Accessibility = PdfAccessibility.PdfUA1,
+            PdfConformance = conformance,
+            Compression = PdfCompression.None
+        };
+
+        [Test]
+        public void Tagged_EveryWidgetIsAFormElementWithAnObjectReferenceAndStructParent()
+        {
+            var bytes = PdfWriterScope.GenerateWithLitoPdf(IntercomAcceptanceForm.Protocol(TaggedMetadata(PdfConformance.PdfA3a)));
+            PdfWriterScope.Keep("forms-tagged-pdfa-3a-ua1", bytes);
+            var pdf = new TaggedPdfReader(bytes);
+            pdf.CheckCrossReferenceStream();
+
+            var parentTree = pdf.ParentTree();
+            var forms = pdf.All("Form").ToList();
+            forms.Should().HaveCount(7, "two radio buttons, the reservations, two dates and two signatures");
+
+            foreach (var form in forms)
+            {
+                form.Kids.Should().ContainSingle().Which.Object.Should().NotBeNull("the only kid of a Form element is its widget");
+                form.Page.Should().NotBeNull();
+
+                var widget = pdf.Objects[form.Kids[0].Object!.Value];
+                widget.Should().Contain("/Subtype /Widget");
+                var key = int.Parse(Regex.Match(widget, @"/StructParent (\d+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                parentTree[key].Should().Be(form.Number, "the parent tree maps the widget to its Form element");
+            }
+
+            pdf.Objects[pdf.Pages[0]].Should().Contain("/Tabs /S", "the tab order of a page with widgets follows the structure");
+            pdf.All("P").Should().NotBeEmpty("the labels of the fields stay ordinary tagged text");
+
+            // the accessible names (/TU) are on the fields, the radio group's on its parent
+            using var document = PdfDocument.Open(bytes);
+            FieldDictionaries(document).Values.Should().OnlyContain(field => field.Data.ContainsKey(Tu.Data));
+        }
+
+        [Test]
+        public void Tagged_UntaggedFormsHaveNoStructParent()
+        {
+            Encoding.Latin1.GetString(Protocol(compression: PdfCompression.None)).Should().NotContain("/StructParent").And.NotContain("/Tabs");
+        }
+
+        [Test]
+        public void PdfUA_FieldWithoutATooltip_Fails()
+        {
+            var act = () => PdfWriterScope.GenerateWithLitoPdf(Create(column =>
+            {
+                column.Item().Text("Jméno:");
+                column.Item().Height(20).TextField("name");
+            }, TaggedMetadata()));
+
+            act.Should().Throw<Exception>().Where(e => AllMessages(e).Contains("accessible name"));
+        }
+
+        #endregion
+
         #region PDF/A, determinism, other canvases
 
         [Test]

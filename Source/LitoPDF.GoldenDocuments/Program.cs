@@ -6,10 +6,11 @@ using LitoPDF.Fluent;
 using LitoPDF.GoldenDocuments;
 
 // Exports the golden documents for the external validators (qpdf, pdfcpu, veraPDF), the rendering comparison and manual review.
-//   export <dir> [name ...] [--writer skia|litopdf] [--conformance none|pdfa2b|pdfa2u|pdfa3b|pdfa3u]
+//   export <dir> [name ...] [--writer skia|litopdf] [--conformance <level>[,pdfua1|,tagged]]
 //                                                    writes <dir>/<name>.pdf for every (or the named) golden document,
-//                                                    with the given PDF writer (default: Settings.PdfWriter) and PDF/A
-//                                                    level (default: none)
+//                                                    with the given PDF writer (default: Settings.PdfWriter), PDF/A
+//                                                    level (none, pdfa2b, 2u, 2a, 3b, 3u, 3a; default none) and
+//                                                    accessibility (pdfua1 or tagged; default none), e.g. pdfa3a,pdfua1
 //   images <dir> [name ...] [--dpi N]                writes the Skia raster of the pages (GenerateImages, default 96 DPI) to
 //                                                    <dir>/<name>/page-NNN.png (heavy documents: the first 3 pages) and
 //                                                    <dir>/<name>/pages.json (page count of the whole document, DPI, pixel sizes)
@@ -27,15 +28,35 @@ if (TakeOption("--writer") is { } writerText)
 
 if (TakeOption("--conformance") is { } conformanceText)
 {
-    // "pdfa3u", "PdfA3u" or "3u"
-    var name = conformanceText.StartsWith("pdfa", StringComparison.OrdinalIgnoreCase) || conformanceText.Equals("none", StringComparison.OrdinalIgnoreCase)
-        ? conformanceText
-        : "pdfa" + conformanceText;
+    // a comma-separated list: a PDF/A level ("pdfa3u", "PdfA3u" or "3u"), "pdfua1" (or "ua1") and "tagged",
+    // e.g. "pdfa3a,pdfua1"
+    const string usage = "--conformance needs a comma-separated list of 'none', 'pdfa2b', 'pdfa2u', 'pdfa2a', 'pdfa3b', 'pdfa3u', 'pdfa3a', 'pdfua1' and 'tagged'.";
+    var values = conformanceText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    if (!Enum.TryParse<PdfConformance>(name, ignoreCase: true, out var conformance) || !Enum.IsDefined(conformance))
-        return Fail("--conformance needs 'none', 'pdfa2b', 'pdfa2u', 'pdfa3b' or 'pdfa3u'.");
+    if (values.Length == 0)
+        return Fail(usage);
 
-    Fixed.Conformance = conformance;
+    foreach (var value in values)
+    {
+        if (value.Equals("pdfua1", StringComparison.OrdinalIgnoreCase) || value.Equals("ua1", StringComparison.OrdinalIgnoreCase))
+        {
+            Fixed.Accessibility = PdfAccessibility.PdfUA1;
+            continue;
+        }
+
+        if (value.Equals("tagged", StringComparison.OrdinalIgnoreCase))
+        {
+            Fixed.Accessibility = PdfAccessibility.Tagged;
+            continue;
+        }
+
+        var name = value.StartsWith("pdfa", StringComparison.OrdinalIgnoreCase) || value.Equals("none", StringComparison.OrdinalIgnoreCase) ? value : "pdfa" + value;
+
+        if (!Enum.TryParse<PdfConformance>(name, ignoreCase: true, out var conformance) || !Enum.IsDefined(conformance))
+            return Fail(usage);
+
+        Fixed.Conformance = conformance;
+    }
 }
 
 var dpi = 96;
@@ -84,7 +105,7 @@ switch (arguments.ToArray())
         return 0;
 
     default:
-        return Fail("Usage: LitoPDF.GoldenDocuments export <dir> [name ...] [--writer skia|litopdf] [--conformance none|pdfa2b|pdfa2u|pdfa3b|pdfa3u] | images <dir> [name ...] [--dpi N] | list");
+        return Fail("Usage: LitoPDF.GoldenDocuments export <dir> [name ...] [--writer skia|litopdf] [--conformance <level>[,pdfua1|,tagged]] | images <dir> [name ...] [--dpi N] | list");
 }
 
 string? TakeOption(string name)

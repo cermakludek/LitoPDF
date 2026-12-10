@@ -23,6 +23,7 @@ public static class Fixed
         ModifiedDate = Timestamp,
         Language = "cs-CZ",
         PdfConformance = Conformance,
+        Accessibility = Accessibility,
     };
 
     /// <summary>
@@ -30,6 +31,9 @@ public static class Fixed
     /// default none.
     /// </summary>
     public static PdfConformance Conformance { get; set; } = PdfConformance.None;
+
+    /// <summary>Tagged PDF or PDF/UA-1 of every golden document created after it is set (<c>--conformance pdfua1</c>); default none.</summary>
+    public static PdfAccessibility Accessibility { get; set; } = PdfAccessibility.None;
 
     /// <summary>Namespace of the caller-defined XMP properties of the golden documents.</summary>
     public const string XmpNamespace = "https://github.com/cermakludek/LitoPDF/ns/golden-documents/1.0/";
