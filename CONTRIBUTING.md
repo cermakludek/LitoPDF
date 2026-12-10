@@ -102,6 +102,8 @@ kept for comparison until PDF/A). The environment variable
 are exported with a chosen writer by `LitoPDF.GoldenDocuments export <dir> --writer litopdf`; validate them with
 `pwsh scripts/validate-pdfs.ps1 -PdfDir <dir>` (the own writer writes `%PDF-1.7`, so pdfcpu strict mode passes too).
 The writer's unit tests (`LitoPDF.UnitTests/Pdf`) keep their PDFs in `bin/<configuration>/net10.0/litopdf-writer`.
+Features beyond what Skia can write go to `ICanvas` as calls the Skia canvases ignore, e.g. the document outline
+(`Bookmark`, `Heading`, `DrawBookmark`, `Pdf/PdfOutline.cs`; tests in `LitoPDF.UnitTests/Pdf/OutlineTests.cs`).
 
 ## Benchmarks
 
