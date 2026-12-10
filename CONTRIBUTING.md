@@ -129,6 +129,9 @@ The writer's unit tests (`LitoPDF.UnitTests/Pdf`) keep their PDFs in `bin/<confi
 `DocumentMetadata.Compression = PdfCompression.None` writes the streams uncompressed, to read a PDF's content while
 debugging (`Fastest` and `SmallestSize` trade size for speed; the default is `Optimal`).
 
+Features beyond what Skia can write go to `ICanvas` as calls the Skia canvases ignore, e.g. the document outline
+(`Bookmark`, `Heading`, `DrawBookmark`, `Pdf/PdfOutline.cs`; tests in `LitoPDF.UnitTests/Pdf/OutlineTests.cs`).
+
 ## Benchmarks
 
 `Source/LitoPDF.Benchmarks` measures the golden documents (`LitoPDF.GoldenDocuments`) with BenchmarkDotNet:

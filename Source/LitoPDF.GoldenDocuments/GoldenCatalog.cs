@@ -44,6 +44,10 @@ public static class GoldenCatalog
         "multilingual-cs-pl-sk", "Czech, Polish and Slovak: every letter with a diacritic, pangrams, mixed paragraph",
         GoldenDocumentKind.Business, () => new MultilingualDocument());
 
+    public static readonly GoldenDocument ReportWithOutline = new(
+        "report-with-outline", "Multi-page report with a document outline: headings H1–H3 and explicit bookmarks, repeated header",
+        GoldenDocumentKind.Business, () => new ReportWithOutline());
+
     public static readonly GoldenDocument LongWordNarrowColumn = new(
         "long-word-narrow-column", "Words, identifiers and URLs longer than their narrow table column or row item",
         GoldenDocumentKind.EdgeCase, () => new LongWordNarrowColumn());
@@ -71,6 +75,7 @@ public static class GoldenCatalog
         LeaveRequest,
         TravelOrder,
         Multilingual,
+        ReportWithOutline,
         LongWordNarrowColumn,
         RightToLeft,
         EmptyTable,

@@ -66,6 +66,11 @@ namespace LitoPDF.Drawing
 
         }
 
+        public void DrawBookmark(string title, int level, bool isHeading)
+        {
+
+        }
+
         public void Rotate(float angle)
         {
 

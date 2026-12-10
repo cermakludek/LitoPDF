@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using LitoPDF.Drawing;
 using LitoPDF.Infrastructure;
@@ -22,5 +22,6 @@ namespace LitoPDF.UnitTests.TestEngine
         public void DrawHyperlink(string url, Size size) => throw new NotImplementedException();
         public void DrawSectionLink(string sectionName, Size size) => throw new NotImplementedException();
         public void DrawSection(string sectionName) => throw new NotImplementedException();
+        public void DrawBookmark(string title, int level, bool isHeading) => throw new NotImplementedException();
     }
 }

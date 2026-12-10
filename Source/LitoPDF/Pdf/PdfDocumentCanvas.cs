@@ -47,6 +47,7 @@ namespace LitoPDF.Pdf
         private readonly Dictionary<byte, AlphaState> _alphaStates = new();
         private readonly Dictionary<string, SKColor> _colors = new(StringComparer.Ordinal);
         private readonly Dictionary<string, NamedDestination> _destinations = new(StringComparer.Ordinal);
+        private readonly PdfOutline _outline = new();
 
         // the page being drawn
         private int _pageIndex = -1;
@@ -194,6 +195,10 @@ namespace LitoPDF.Pdf
 
             if (_destinations.Count > 0)
                 catalog.Set("Names", new PdfDictionary().Set("Dests", writer.WriteObject(BuildDestinationNameTree())));
+
+            // document outline (WI-07355): the navigation pane opens with the bookmarks, the reason a document has them
+            if (!_outline.IsEmpty)
+                catalog.Set("Outlines", _outline.Write(writer)).SetName("PageMode", "UseOutlines");
 
             var pages = new PdfDictionary()
                 .SetName("Type", "Pages")
@@ -541,6 +546,21 @@ namespace LitoPDF.Pdf
 
             var (x, y) = _matrix.Transform(0, 0);
             _destinations[sectionName] = new NamedDestination(pageReference, x, y);
+        }
+
+        /// <summary>
+        /// Records an outline item at the current position (the top-left corner of the element) on the current page; headings
+        /// only with <see cref="DocumentMetadata.BookmarksFromHeadings"/>. The outline is written after the last page
+        /// (<see cref="PdfOutline"/>).
+        /// </summary>
+        public void DrawBookmark(string title, int level, bool isHeading)
+        {
+            if (isHeading && !_metadata.BookmarksFromHeadings)
+                return;
+
+            var pageReference = _pageReference ?? throw new InvalidOperationException("There is no page to draw on.");
+            var (x, y) = _matrix.Transform(0, 0);
+            _outline.Add(title, level, pageReference, x, y);
         }
 
         #endregion

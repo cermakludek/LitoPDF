@@ -2,6 +2,7 @@ using LitoPDF.GoldenDocuments;
 using LitoPDF.GoldenDocuments.Documents;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Outline;
 
 namespace LitoPDF.RegressionTests.Infrastructure;
 
@@ -58,6 +59,10 @@ internal sealed record Expectation(
                 .Concat(["Żądanie wystawienia faktury", "Požiadavka na fakturáciu"])
                 .ToArray()),
 
+        [GoldenCatalog.ReportWithOutline.Name] = new(Pages: 6, A4,
+            ["1 Úvod", "2.1.1 Mzdové náklady", "Riziko: závislost na klíčových lidech", "Příloha A – Seznam projektů"],
+            Extra: OutlineIs(ReportWithOutline.Outline)),
+
         [GoldenCatalog.LongWordNarrowColumn.Name] = new(Pages: 1, A4,
             ["Dlouhé slovo v úzkém sloupci", LongWordNarrowColumn.CzechWord]),
 
@@ -99,4 +104,25 @@ internal sealed record Expectation(
             throw new InvalidOperationException(
                 $"The first row item is at x = {first.BoundingBox.Left:F1}, left of the last one at x = {last.BoundingBox.Left:F1}: the row is not mirrored.");
     }
+
+    /// <summary>The document outline read back by PdfPig: titles, nesting and the page of every item, in order.</summary>
+    private static Action<PdfDocument> OutlineIs(IReadOnlyList<ReportWithOutline.OutlineItem> expected) => pdf =>
+    {
+        if (!pdf.TryGetBookmarks(out var bookmarks))
+            throw new InvalidOperationException("The document has no outline.");
+
+        var actual = Describe(bookmarks.Roots.Select(ToItem).ToList());
+        var wanted = Describe(expected);
+
+        if (actual != wanted)
+            throw new InvalidOperationException($"The outline differs.\nExpected:\n{wanted}\nActual:\n{actual}");
+
+        static ReportWithOutline.OutlineItem ToItem(BookmarkNode node) => new(
+            node.Title,
+            (node as DocumentBookmarkNode)?.PageNumber ?? -1,
+            node.Children.Count == 0 ? null : node.Children.Select(ToItem).ToArray());
+
+        static string Describe(IEnumerable<ReportWithOutline.OutlineItem> items, int depth = 0) => string.Concat(items.Select(x =>
+            $"{new string(' ', depth * 2)}{x.Title} (page {x.Page})\n" + Describe(x.Children ?? [], depth + 1)));
+    };
 }

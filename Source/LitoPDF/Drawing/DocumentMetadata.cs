@@ -77,6 +77,13 @@ namespace LitoPDF.Drawing
         /// <summary>Modification date written to the PDF; same rules as <see cref="CreationDate"/>.</summary>
         public DateTime ModifiedDate { get; set; } = DateTime.UtcNow;
 
+        /// <summary>
+        /// Whether every heading (<c>container.Heading(level)</c>) becomes an item of the document outline (bookmarks).
+        /// The default is true: headings are the document's own structure, and a document without headings is not
+        /// affected. Set it to false to keep only the explicit bookmarks (<c>container.Bookmark(title)</c>).
+        /// </summary>
+        public bool BookmarksFromHeadings { get; set; } = true;
+
         [Obsolete("This API has been moved since version 2022.9. Please use the LitoPDF.Settings.DocumentLayoutExceptionThreshold static property.")]
         public int DocumentLayoutExceptionThreshold
         {
