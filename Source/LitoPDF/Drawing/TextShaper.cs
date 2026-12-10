@@ -38,6 +38,11 @@ namespace LitoPDF.Drawing
             return buffer;
         }
 
+        // Standard and contextual ligatures are off: the PDF output does not map a ligature glyph back to its letters,
+        // so text extraction, search and copy would lose them (Lato 2 turns "tt" into one glyph). Required ligatures
+        // of scripts such as Arabic (rlig) stay on.
+        private static readonly Feature[] ShapingFeatures = [Feature.Parse("-liga"), Feature.Parse("-clig")];
+
         private ushort? _spaceGlyph;
 
         /// <summary>The glyph this shaper's font draws a space with.</summary>
@@ -61,7 +66,7 @@ namespace LitoPDF.Drawing
             if (TextStyle.Direction == TextDirection.RightToLeft)
                 buffer.Direction = Direction.RightToLeft;
 
-            shaperFont.Shape(buffer);
+            shaperFont.Shape(buffer, ShapingFeatures);
 
             var length = buffer.Length;
             var glyphInfos = buffer.GetGlyphInfoSpan();

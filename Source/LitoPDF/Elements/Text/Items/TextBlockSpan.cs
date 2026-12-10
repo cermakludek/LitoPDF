@@ -14,7 +14,17 @@ namespace LitoPDF.Elements.Text.Items
     internal class TextBlockSpan : ITextBlockItem
     {
         // Set by the fluent API when the span is created (page numbers: before each measure and draw).
-        public string Text { get; set; } = null!;
+        /// <summary>
+        /// The span's text. A tab is stored as a space: fonts have no glyph for it (it would draw a placeholder box,
+        /// or fail the glyph check) and LitoPDF has no tab stops; text pasted from other applications often contains tabs.
+        /// </summary>
+        public string Text
+        {
+            get => text;
+            set => text = value.Replace('\t', ' ');
+        }
+
+        private string text = null!;
         public TextStyle Style { get; set; } = TextStyle.Default;
         private TextShapingResult? TextShapingResult { get; set; }
         private ushort? SpaceCodepoint { get; set; }

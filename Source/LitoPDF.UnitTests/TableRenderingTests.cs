@@ -159,11 +159,9 @@ namespace LitoPDF.UnitTests
         }
 
         [Test]
-        [Category("FixedByMerge")]
         public void RowSpan_AcrossPageBreak_DrawsTheSpanningTextOnce()
         {
-            // Observed on main: the text of a cell spanning rows that continue on the next page is drawn
-            // on both pages. Unclear whether the table merge fixes it; kept as a specification of the intent.
+            // a cell spanning rows that continue on the next page used to draw its content again on that page
             var pdf = Render(300, 120, container => container.Table(table =>
             {
                 table.ColumnsDefinition(columns =>

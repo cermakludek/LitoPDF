@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using AwesomeAssertions;
 using LitoPDF.Drawing;
 using LitoPDF.Drawing.Exceptions;
@@ -48,9 +49,9 @@ namespace LitoPDF.UnitTests
         public void MissingGlyphThrowsClearError()
         {
             // the default font (Lato) has no Greek letters
-            Generate(text => text.Span("Ohm: \u03A9"))
+            Generate(text => text.Span("Kanji: \u6F22"))
                 .Should().Throw<DocumentDrawingException>()
-                .WithMessage("*U-03A9 '\u03A9'*");
+                .WithMessage("*U-6F22 '\u6F22'*");
         }
 
         [Test]
@@ -63,9 +64,9 @@ namespace LitoPDF.UnitTests
         [Test]
         public void MissingGlyphNotCoveredByFallbackThrows()
         {
-            Generate(text => text.Span("\u00C9TAT \u03A9").FontFamily(BarcodeFont).Fallback(x => x.FontFamily(Fonts.Lato)))
+            Generate(text => text.Span("\u00C9TAT \u6F22").FontFamily(BarcodeFont).Fallback(x => x.FontFamily(Fonts.Lato)))
                 .Should().Throw<DocumentDrawingException>()
-                .WithMessage("*U-03A9*");
+                .WithMessage("*U-6F22*");
         }
 
         [Test]
@@ -79,10 +80,22 @@ namespace LitoPDF.UnitTests
         [Test]
         public void ControlCharacterWithoutGlyphThrows()
         {
-            // the default font has no tab glyph, so a tab would be drawn as a placeholder box
-            Generate(text => text.Span("tab\there"))
+            // the default font has no glyph for the bell character, so it would be drawn as a placeholder box
+            Generate(text => text.Span("bell\u0007here"))
                 .Should().Throw<DocumentDrawingException>()
-                .WithMessage("*U-0009*");
+                .WithMessage("*U-0007*");
+        }
+
+        [Test]
+        public void TabIsDrawnAsSpace()
+        {
+            // text pasted from other applications often contains tabs; LitoPDF has no tab stops and draws a space
+            Generate(text => text.Span("tab\there"))
+                .Should().NotThrow();
+
+            var pdf = TestEngine.RenderedPdf.Render(document => document.Page(page => page.Content().Text("tab\there")));
+            var words = pdf.Pages[0].Words.Select(x => x.Text).ToList();
+            words.Should().Equal("tab", "here");
         }
     }
 }

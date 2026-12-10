@@ -28,30 +28,12 @@
 
     <ItemGroup>
       <EmbeddedResource Include="Resources\ImagePlaceholder.png" />
+      <!-- Lato 2.015 (latofonts.com, OFL 1.1): full Latin incl. Czech, 18 styles -->
+      <EmbeddedResource Include="Resources\DefaultFont\*.ttf" />
       <None Remove="ImagePlaceholder.png" />
 
       <None Include="Resources\PackageReadme.md" Pack="true" PackagePath="\" />
       <None Include="Resources\DefaultFont\OFL.txt" Pack="true" PackagePath="licenses\Lato-OFL.txt" />
 
-      <None Remove="Resources\DefaultFont\Lato-Black.ttf" />
-      <EmbeddedResource Include="Resources\DefaultFont\Lato-Black.ttf" />
-      <None Remove="Resources\DefaultFont\Lato-BlackItalic.ttf" />
-      <EmbeddedResource Include="Resources\DefaultFont\Lato-BlackItalic.ttf" />
-      <None Remove="Resources\DefaultFont\Lato-Bold.ttf" />
-      <EmbeddedResource Include="Resources\DefaultFont\Lato-Bold.ttf" />
-      <None Remove="Resources\DefaultFont\Lato-BoldItalic.ttf" />
-      <EmbeddedResource Include="Resources\DefaultFont\Lato-BoldItalic.ttf" />
-      <None Remove="Resources\DefaultFont\Lato-Italic.ttf" />
-      <EmbeddedResource Include="Resources\DefaultFont\Lato-Italic.ttf" />
-      <None Remove="Resources\DefaultFont\Lato-Light.ttf" />
-      <EmbeddedResource Include="Resources\DefaultFont\Lato-Light.ttf" />
-      <None Remove="Resources\DefaultFont\Lato-LightItalic.ttf" />
-      <EmbeddedResource Include="Resources\DefaultFont\Lato-LightItalic.ttf" />
-      <None Remove="Resources\DefaultFont\Lato-Regular.ttf" />
-      <EmbeddedResource Include="Resources\DefaultFont\Lato-Regular.ttf" />
-      <None Remove="Resources\DefaultFont\Lato-Thin.ttf" />
-      <EmbeddedResource Include="Resources\DefaultFont\Lato-Thin.ttf" />
-      <None Remove="Resources\DefaultFont\Lato-ThinItalic.ttf" />
-      <EmbeddedResource Include="Resources\DefaultFont\Lato-ThinItalic.ttf" />
     </ItemGroup>
 </Project>

@@ -95,7 +95,6 @@ namespace LitoPDF.UnitTests
         }
 
         [Test]
-        [Category("FixedByMerge")]
         public void RightAlignedMultiSpanFooter_EndsAtTheRightMargin_OnEveryPage()
         {
             var pdf = RenderPages(5, text =>
@@ -113,7 +112,6 @@ namespace LitoPDF.UnitTests
         }
 
         [Test]
-        [Category("FixedByMerge")]
         public void CenterAlignedMultiSpanFooter_IsCentered_OnEveryPage()
         {
             var pdf = RenderPages(5, text =>

@@ -86,16 +86,20 @@ namespace LitoPDF.Drawing
             {
                 "Lato-Black.ttf",
                 "Lato-BlackItalic.ttf",
-
                 "Lato-Bold.ttf",
                 "Lato-BoldItalic.ttf",
-
-                "Lato-Regular.ttf",
+                "Lato-Hairline.ttf",
+                "Lato-HairlineItalic.ttf",
+                "Lato-Heavy.ttf",
+                "Lato-HeavyItalic.ttf",
                 "Lato-Italic.ttf",
-
                 "Lato-Light.ttf",
                 "Lato-LightItalic.ttf",
-
+                "Lato-Medium.ttf",
+                "Lato-MediumItalic.ttf",
+                "Lato-Regular.ttf",
+                "Lato-Semibold.ttf",
+                "Lato-SemiboldItalic.ttf",
                 "Lato-Thin.ttf",
                 "Lato-ThinItalic.ttf"
             };

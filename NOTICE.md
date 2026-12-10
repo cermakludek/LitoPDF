@@ -13,7 +13,7 @@ section *Clean-room rule*.
 
 | Component | Use | Licence |
 |---|---|---|
-| Lato font family (Łukasz Dziedzic) | default font, embedded in `LitoPDF.dll` (`Source/LitoPDF/Resources/DefaultFont`) | SIL Open Font License 1.1 (`Source/LitoPDF/Resources/DefaultFont/OFL.txt`) |
+| Lato 2.015 font family (Łukasz Dziedzic, latofonts.com), 18 styles | default font, embedded in `LitoPDF.dll` (`Source/LitoPDF/Resources/DefaultFont`) | SIL Open Font License 1.1 (`Source/LitoPDF/Resources/DefaultFont/OFL.txt`) |
 | SkiaSharp (Microsoft / .NET Foundation) | drawing, PDF/SVG/XPS/image output | MIT |
 | Skia (Google), native part of SkiaSharp | drawing engine | BSD 3-Clause |
 | HarfBuzzSharp and SkiaSharp.HarfBuzz | text shaping, font subsetting | MIT |

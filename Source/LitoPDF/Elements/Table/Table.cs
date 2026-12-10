@@ -284,7 +284,10 @@ namespace LitoPDF.Elements.Table
                 
                 var cellsToTry = Enumerable
                     .Range(CurrentRow, MaxRow - CurrentRow + 1)
-                    .SelectMany(x => CellsCache[x]);
+                    .SelectMany(x => CellsCache[x])
+                    // a cell spanning several rows whose content was fully drawn on an earlier page
+                    // is still listed under its bottom row; drawing it again would repeat its content
+                    .Where(x => !x.IsRendered);
                 
                 var currentRow = CurrentRow;
                 var maxRenderingRow = RowsCount;
