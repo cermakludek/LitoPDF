@@ -141,6 +141,8 @@ namespace FossPDF.Examples
         }
         
         [Test]
+        
+        [Category("WindowsFonts")]
         public void Debug()
         {
             RenderingTest
@@ -389,6 +391,8 @@ namespace FossPDF.Examples
         }
 
         [Test]
+
+        [Category("WindowsFonts")]
         public void DefinedFonts()
         {
             var fonts = new[]

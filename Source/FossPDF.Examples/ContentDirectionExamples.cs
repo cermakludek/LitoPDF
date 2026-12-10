@@ -60,6 +60,8 @@ namespace FossPDF.Examples
         }
         
         [Test]
+        
+        [Category("WindowsFonts")]
         public void Page()
         {
             RenderingTest

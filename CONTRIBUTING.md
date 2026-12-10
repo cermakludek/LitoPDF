@@ -74,6 +74,8 @@ dotnet test FossPDF.sln -c Release
 - FluentAssertions 8 or later must not be used (commercial licence); tests use AwesomeAssertions.
 - Example tests do not open their output. Set `FOSSPDF_OPEN_RESULTS=1` to open generated files
   in the default viewer. Benchmarks and tests that need network are `[Explicit]`.
+- Example tests that use Windows fonts (Calibri, Consolas, Segoe UI …) have the category
+  `WindowsFonts`; on Linux run `dotnet test FossPDF.sln --filter "TestCategory!=WindowsFonts"`.
 
 ## Releases
 

@@ -45,7 +45,7 @@ jobs:
         run: |
           dotnet restore FossPDF.sln --locked-mode
           dotnet build FossPDF.sln -c Release --no-restore -p:Version=$PACKAGE_VERSION
-          dotnet test FossPDF.sln -c Release --no-build --blame-hang-timeout 10m
+          dotnet test FossPDF.sln -c Release --no-build --blame-hang-timeout 10m --filter "TestCategory!=WindowsFonts"
 
       - name: Pack
         working-directory: Source

@@ -59,6 +59,8 @@ namespace FossPDF.Examples
         }
 
         [Test]
+
+        [Category("WindowsFonts")]
         public void TextWeight()
         {
             RenderingTest
@@ -166,6 +168,8 @@ namespace FossPDF.Examples
         }
 
         [Test]
+
+        [Category("WindowsFonts")]
         public void LetterSpacing_Arabic()
         {
             RenderingTest
@@ -208,6 +212,9 @@ namespace FossPDF.Examples
 
 
         [Test]
+
+
+        [Category("WindowsFonts")]
         public void LetterSpacing_Unicode()
         {
             RenderingTest
@@ -698,6 +705,8 @@ namespace FossPDF.Examples
         }
 
         [Test]
+
+        [Category("WindowsFonts")]
         public void TextShaping_Unicode()
         {
             RenderingTest
@@ -729,6 +738,8 @@ namespace FossPDF.Examples
         }
 
         [Test]
+
+        [Category("WindowsFonts")]
         public void TextShaping_Arabic()
         {
             RenderingTest
@@ -749,6 +760,8 @@ namespace FossPDF.Examples
         }
 
         [Test]
+
+        [Category("WindowsFonts")]
         public void FontFallback()
         {
             RenderingTest
@@ -819,6 +832,8 @@ namespace FossPDF.Examples
         }
 
         [Test]
+
+        [Category("WindowsFonts")]
         public void AdvancedLanguagesSupport()
         {
             RenderingTest
@@ -841,6 +856,8 @@ namespace FossPDF.Examples
         }
 
         [Test]
+
+        [Category("WindowsFonts")]
         public void WordWrappingWhenRightToLeft()
         {
             RenderingTest
@@ -878,6 +895,8 @@ namespace FossPDF.Examples
         }
 
         [Test]
+
+        [Category("WindowsFonts")]
         public void ForcingTextDirection()
         {
             RenderingTest
@@ -918,6 +937,8 @@ namespace FossPDF.Examples
         }
 
         [Test]
+
+        [Category("WindowsFonts")]
         public void DetectSpanPositionExample()
         {
             RenderingTest
@@ -1014,6 +1035,8 @@ namespace FossPDF.Examples
         }
 
         [Test]
+
+        [Category("WindowsFonts")]
         public void FontFallback_Nested()
         {
             RenderingTest

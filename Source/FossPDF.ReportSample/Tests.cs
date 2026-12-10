@@ -7,6 +7,7 @@ using FossPDF.ReportSample.Layouts;
 
 namespace FossPDF.ReportSample
 {
+    [Category("WindowsFonts")]
     public class ReportGeneration
     {
         private StandardReport Report { get; set; }
