@@ -28,7 +28,7 @@
     <PackageProjectUrl>https://github.com/cermakludek/LitoPDF</PackageProjectUrl>
 
     <!-- Version: YYYY.M.patch, overridden by the release pipeline from the tag. -->
-    <VersionPrefix>2026.12.1</VersionPrefix>
+    <VersionPrefix>2026.12.2</VersionPrefix>
   </PropertyGroup>
 
   <!-- Reproducible builds on a build server (GitHub Actions or Azure Pipelines). -->
