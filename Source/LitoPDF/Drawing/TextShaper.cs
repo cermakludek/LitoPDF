@@ -148,7 +148,27 @@ namespace LitoPDF.Drawing
                 }
             }
 
-            return new TextShapingResult(buffer.Direction, glyphs, length, scaleX, scaleY, _fontManager, text, pooled: length > 0);
+            return new TextShapingResult(buffer.Direction, glyphs, length, scaleX, scaleY, _fontManager, text, pooled: length > 0)
+            {
+                // a line broken at a soft hyphen shows a hyphen (left-to-right text only)
+                BreakHyphen = buffer.Direction == Direction.LeftToRight && text.Contains(LineBreaking.SoftHyphenCharacter)
+                    ? Hyphen(shaperFont, scaleX, letterSpacing)
+                    : null
+            };
+        }
+
+        private BreakHyphenGlyph? _hyphen;
+
+        /// <summary>The glyph of U+002D (else U+2010) with its advance and the letter spacing before it.</summary>
+        private BreakHyphenGlyph? Hyphen(Font shaperFont, float scaleX, float letterSpacing)
+        {
+            if (_hyphen != null)
+                return _hyphen;
+
+            if (!shaperFont.TryGetNominalGlyph('-', out var glyph) && !shaperFont.TryGetNominalGlyph('\u2010', out glyph))
+                return null;
+
+            return _hyphen = new BreakHyphenGlyph((ushort)glyph, shaperFont.GetHorizontalGlyphAdvance(glyph) * scaleX, letterSpacing);
         }
 
         void PopulateBufferWithText(Buffer buffer, string text)
@@ -157,6 +177,12 @@ namespace LitoPDF.Drawing
             // the encoding does not change the shaping result
             buffer.AddUtf16(text);
         }
+    }
+
+    /// <summary>The hyphen drawn at the end of a line broken at a soft hyphen: glyph, advance and letter spacing before it.</summary>
+    internal sealed record BreakHyphenGlyph(ushort Glyph, float Advance, float SpacingBefore)
+    {
+        public float Width => SpacingBefore + Advance;
     }
 
     public struct ShapedGlyph
@@ -223,6 +249,42 @@ namespace LitoPDF.Drawing
 
         /// <summary>The text that was shaped; glyph clusters are UTF-16 indexes into it.</summary>
         private string Text { get; }
+
+        /// <summary>The hyphen shown when a line breaks at a soft hyphen; null when the text has none (or is right to left).</summary>
+        internal BreakHyphenGlyph? BreakHyphen { get; init; }
+
+        /// <summary>The first character of the cluster of the glyph at the logical <paramref name="index"/>.</summary>
+        internal char CharacterAt(int index) => Text[(int)this[index].Cluster];
+
+        /// <summary>Whether the glyphs at two logical indexes belong to the same cluster (and may not be broken apart).</summary>
+        internal bool IsSameCluster(int index, int otherIndex) => this[index].Cluster == this[otherIndex].Cluster;
+
+        /// <summary>Whether the glyph at the logical <paramref name="index"/> is a space U+0020 (not a no-break space).</summary>
+        internal bool IsSpace(int index) => CharacterAt(index) == ' ';
+
+        /// <summary>
+        /// Whether a line may break in front of the glyph at the logical <paramref name="index"/> (UAX #14 subset,
+        /// <see cref="LineBreaking"/>); never inside a cluster.
+        /// </summary>
+        internal bool IsBreakBefore(int index)
+        {
+            if (index <= 0 || index >= Length || IsSameCluster(index - 1, index))
+                return false;
+
+            char? beforeBefore = null;
+
+            // the character in front of the one before the break, skipping the further glyphs of its cluster
+            for (var i = index - 2; i >= 0; i--)
+            {
+                if (!IsSameCluster(i, index - 1))
+                {
+                    beforeBefore = CharacterAt(i);
+                    break;
+                }
+            }
+
+            return LineBreaking.IsBreakBetween(beforeBefore, CharacterAt(index - 1), CharacterAt(index));
+        }
 
         // per glyph (buffer order): UTF-16 end of its cluster; computed on the first PositionText call
         private int[]? _clusterEnds;
@@ -400,7 +462,7 @@ namespace LitoPDF.Drawing
                 : this[previousIndex].SpacingBefore;
         }
 
-        internal GlyphRun? PositionText(int startIndex, int endIndex, TextStyle textStyle)
+        internal GlyphRun? PositionText(int startIndex, int endIndex, TextStyle textStyle, bool withBreakHyphen = false)
         {
             if (Length == 0)
                 return null;
@@ -414,7 +476,19 @@ namespace LitoPDF.Drawing
             for (var i = startIndex; i <= endIndex; i++)
                 minX = Math.Min(minX, this[i].Position.X);
 
-            var count = endIndex - startIndex + 1;
+            var hyphen = withBreakHyphen ? BreakHyphen : null;
+            var skipInvisible = HasInvisibleBreaks;
+            var count = (hyphen != null ? 1 : 0);
+
+            for (var i = startIndex; i <= endIndex; i++)
+            {
+                if (!skipInvisible || !IsInvisibleBreak((int)this[i].Cluster))
+                    count++;
+            }
+
+            if (count == 0)
+                return null;
+
             // pooled: TextBlockSpan.Draw gives the arrays back once the canvas has drawn the run
             var run = GlyphRun.Rent(FontManager.ToFont(textStyle), Text, count);
             var glyphIds = run.Glyphs;
@@ -424,12 +498,19 @@ namespace LitoPDF.Drawing
             var clusterEnds = ClusterEnds();
             uint? previousCluster = null;
 
+            var runIndex = -1;
+
             for (var sourceIndex = startIndex; sourceIndex <= endIndex; sourceIndex++)
             {
-                var runIndex = sourceIndex - startIndex;
                 var bufferIndex = Direction == Direction.LeftToRight ? sourceIndex : Length - 1 - sourceIndex;
-
                 var glyph = Glyphs[bufferIndex];
+
+                // a soft hyphen and a zero width space are not drawn: HarfBuzz gives them the space glyph with no advance,
+                // which would only add a glyph that text extraction reads as a space
+                if (skipInvisible && IsInvisibleBreak((int)glyph.Cluster))
+                    continue;
+
+                runIndex++;
                 glyphIds[runIndex] = glyph.Codepoint;
                 positions[runIndex] = new SKPoint(glyph.Position.X - minX, glyph.Position.Y);
 
@@ -440,8 +521,26 @@ namespace LitoPDF.Drawing
                 previousCluster = glyph.Cluster;
             }
 
+            if (hyphen != null)
+            {
+                // after the last glyph (left to right only); it stands for no character of its own: the soft hyphen
+                // it shows is not text (copied text reads the word whole)
+                var last = Glyphs[endIndex];
+                var hyphenIndex = count - 1;
+                glyphIds[hyphenIndex] = hyphen.Glyph;
+                positions[hyphenIndex] = new SKPoint(last.Position.X + last.Width + hyphen.SpacingBefore - minX, last.Position.Y);
+                characterStarts[hyphenIndex] = (int)last.Cluster;
+                characterLengths[hyphenIndex] = 0;
+            }
+
             return run;
         }
+
+        private bool? _hasInvisibleBreaks;
+
+        private bool HasInvisibleBreaks => _hasInvisibleBreaks ??= Text.AsSpan().IndexOfAny(LineBreaking.SoftHyphenCharacter, '\u200B') >= 0;
+
+        private bool IsInvisibleBreak(int characterIndex) => Text[characterIndex] is LineBreaking.SoftHyphenCharacter or '\u200B';
 
         IEnumerator<ShapedGlyph> IEnumerable<ShapedGlyph>.GetEnumerator()
         {

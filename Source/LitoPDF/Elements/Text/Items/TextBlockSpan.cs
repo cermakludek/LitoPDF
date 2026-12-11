@@ -27,7 +27,6 @@ namespace LitoPDF.Elements.Text.Items
         private string text = null!;
         public TextStyle Style { get; set; } = TextStyle.Default;
         private TextShapingResult? TextShapingResult { get; set; }
-        private ushort? SpaceCodepoint { get; set; }
 
         // every glyph shaped by this span since the last reset, for a font subset callback (only then: LitoPDF's own
         // writer records the glyphs it draws); the text of some spans (e.g. page numbers) changes between pages, so the
@@ -50,7 +49,6 @@ namespace LitoPDF.Elements.Text.Items
         {
             TextShapingResult?.Release();
             TextShapingResult = null;
-            SpaceCodepoint = null;
             HasCachedMeasurement = false;
             CachedMeasurement = null;
             MeasureCache = null;
@@ -67,6 +65,10 @@ namespace LitoPDF.Elements.Text.Items
 
                 for (var i = 0; i < result.Length; i++)
                     UsedGlyphs.Add(result[i].Codepoint);
+
+                // the hyphen shown at a line broken at a soft hyphen
+                if (result.BreakHyphen is { } hyphen)
+                    UsedGlyphs.Add(hyphen.Glyph);
             }
 
             return result;
@@ -123,15 +125,14 @@ namespace LitoPDF.Elements.Text.Items
             TextShapingResult ??= Shape(textShaper, request.PageContext.FontManager);
 
             var fontMetrics = request.PageContext.FontManager.ToFontMetrics(Style);
-            SpaceCodepoint = textShaper.SpaceGlyph;
 
             var startIndex = request.StartIndex;
 
             // if the element is the first one within the line,
-            // ignore leading spaces
+            // ignore leading spaces (U+0020 only: a no-break space is content)
             if (request is { IsFirstElementInBlock: false, IsFirstElementInLine: true })
             {
-                while (startIndex < TextShapingResult.Length && TextShapingResult[startIndex].Codepoint == SpaceCodepoint)
+                while (startIndex < TextShapingResult.Length && TextShapingResult.IsSpace(startIndex))
                     startIndex++;
             }
 
@@ -153,18 +154,19 @@ namespace LitoPDF.Elements.Text.Items
             if (endIndex < startIndex)
                 return null;
 
-            // break text only on spaces
-            var wrappedText = WrapText(startIndex, endIndex, request.IsFirstElementInLine);
+            // break text at the line break opportunities of UAX #14 (LineBreaking)
+            var wrappedText = WrapText(startIndex, endIndex, request.AvailableWidth, request.IsFirstElementInLine);
 
-            if (wrappedText == null)
+            if (wrappedText is not { } wrap)
                 return null;
 
-            // measure final text
-            var width = TextShapingResult.MeasureWidth(startIndex, wrappedText.Value.endIndex);
+            // measure final text: trailing spaces at a break hang beyond the line and are not measured
+            var width = TextShapingResult.MeasureWidth(startIndex, wrap.WidthEndIndex);
+            var hyphenWidth = wrap.Hyphenated ? TextShapingResult.BreakHyphen!.Width : 0;
 
             var result = new TextMeasurementResult
             {
-                Width = width.Width,
+                Width = width.Width + hyphenWidth,
                 FirstGlyphBearing = width.FirstGlyphBearing,
                 LastGlyphBearing = width.LastGlyphBearing,
                 Ascent = fontMetrics.Ascent,
@@ -173,59 +175,105 @@ namespace LitoPDF.Elements.Text.Items
                 LineHeight = Style.LineHeight ?? 1,
 
                 StartIndex = startIndex,
-                EndIndex = wrappedText.Value.endIndex,
-                NextIndex = wrappedText.Value.nextIndex,
-                TotalIndex = TextShapingResult.Length - 1
+                EndIndex = wrap.EndIndex,
+                NextIndex = wrap.NextIndex,
+                TotalIndex = TextShapingResult.Length - 1,
+                Hyphenated = wrap.Hyphenated
             };
 
             if (Style.RemoveExtents == true)
             {
-                result.Width = width.Width - width.FirstGlyphBearing - width.LastGlyphBearing;
+                result.Width = width.Width - width.FirstGlyphBearing - width.LastGlyphBearing + hyphenWidth;
             }
 
             return result;
         }
 
-        // TODO: consider introducing text wrapping abstraction (basic, english-like, asian-like)
-        private (int endIndex, int nextIndex)? WrapText(int startIndex, int endIndex, bool isFirstElementInLine)
+        /// <summary>
+        /// Where a line of this span ends: <see cref="EndIndex"/> is the last glyph drawn, <see cref="WidthEndIndex"/> the
+        /// last glyph measured (without spaces that hang at the end of the line), <see cref="NextIndex"/> where the next
+        /// line starts.
+        /// </summary>
+        private readonly record struct LineWrap(int EndIndex, int WidthEndIndex, int NextIndex, bool Hyphenated);
+
+        private LineWrap? WrapText(int startIndex, int endIndex, float availableWidth, bool isFirstElementInLine)
         {
-            // textLength - length of the part of the text that fits in available width (creating a line)
+            // endIndex: the last glyph that fits into the available width (advance widths, TextShapingResult.BreakText)
 
             // called only after MeasureWithoutCache has shaped the text
-            if (TextShapingResult == null)
-                throw new InvalidOperationException("The text has not been shaped.");
+            var text = TextShapingResult ?? throw new InvalidOperationException("The text has not been shaped.");
+            var length = text.Length;
 
             // entire text fits, no need to wrap
-            if (endIndex == TextShapingResult.Length - 1)
-                return (endIndex, endIndex);
+            if (endIndex == length - 1)
+                return new LineWrap(endIndex, endIndex, endIndex, false);
 
             // breaking anywhere
             if (Style.WrapAnywhere ?? false)
-                return (endIndex, endIndex + 1);
+                return new LineWrap(endIndex, endIndex, endIndex + 1, false);
 
-            // current line ends at word, next character is space, perfect place to wrap
-            if (TextShapingResult[endIndex].Codepoint != SpaceCodepoint && TextShapingResult[endIndex + 1].Codepoint == SpaceCodepoint)
-                return (endIndex, endIndex + 2);
+            // the next glyph is a space: the line ends after the spaces, which hang beyond its end
+            if (text.IsSpace(endIndex + 1))
+                return AfterSpaces(endIndex + 1);
 
-            // find last space within the available text to wrap
-            var lastSpaceIndex = endIndex;
-
-            while (lastSpaceIndex >= startIndex)
+            // the last break opportunity within the part that fits (UAX #14), the latest first
+            for (var next = endIndex + 1; next > startIndex; next--)
             {
-                if (TextShapingResult[lastSpaceIndex].Codepoint == SpaceCodepoint)
-                    break;
+                if (!text.IsBreakBefore(next))
+                    continue;
 
-                lastSpaceIndex--;
+                if (text.IsSpace(next - 1))
+                    return AfterSpaces(next - 1);
+
+                // a soft hyphen shows a hyphen at the end of the line, which must fit too
+                if (text.CharacterAt(next - 1) == LineBreaking.SoftHyphenCharacter && text.BreakHyphen is { } hyphen)
+                {
+                    if (text.MeasureWidth(startIndex, next - 1).Width + hyphen.Width > availableWidth + Size.Epsilon)
+                        continue;
+
+                    return new LineWrap(next - 1, next - 1, next, true);
+                }
+
+                return new LineWrap(next - 1, next - 1, next, false);
             }
 
-            // text contains space that can be used to wrap
-            if (lastSpaceIndex > 1 && lastSpaceIndex >= startIndex)
-                return (lastSpaceIndex - 1, lastSpaceIndex + 1);
+            // there is no break opportunity in the part that fits:
+            // if the item is first within the line, break the word between two clusters (emergency break, UAX #14 6.1),
+            // otherwise move the item into the next line
+            if (!isFirstElementInLine)
+                return null;
 
-            // there is no available space to wrap text
-            // if the item is first within the line, perform safe mode and chop the word
-            // otherwise, move the item into the next line
-            return isFirstElementInLine ? (endIndex, endIndex + 1) : null;
+            var end = endIndex;
+
+            while (end > startIndex && text.IsSameCluster(end, end + 1))
+                end--;
+
+            return new LineWrap(end, end, end + 1, false);
+
+            // a break after the spaces from (and including) the glyph at spaceIndex
+            LineWrap? AfterSpaces(int spaceIndex)
+            {
+                var lastVisible = spaceIndex - 1;
+
+                while (lastVisible >= startIndex && text.IsSpace(lastVisible))
+                    lastVisible--;
+
+                var next = spaceIndex;
+
+                while (next < length && text.IsSpace(next))
+                    next++;
+
+                // nothing of this span before the spaces: it starts on the next line; a first item of a line keeps the
+                // spaces that fit (its leading spaces are content)
+                if (lastVisible < startIndex)
+                    return isFirstElementInLine ? new LineWrap(next - 1, Math.Min(next - 1, endIndex), next == length ? length - 1 : next, false) : null;
+
+                // only spaces are left: the span ends in this line, its trailing spaces are not measured
+                if (next == length)
+                    return new LineWrap(length - 1, lastVisible, length - 1, false);
+
+                return new LineWrap(lastVisible, lastVisible, next, false);
+            }
         }
 
         /// <summary>
@@ -263,7 +311,7 @@ namespace LitoPDF.Elements.Text.Items
             if (request.Canvas is FreeCanvas)
                 return;
 
-            var glyphRun = TextShapingResult.PositionText(request.StartIndex, request.EndIndex, Style);
+            var glyphRun = TextShapingResult.PositionText(request.StartIndex, request.EndIndex, Style, request.Hyphenated);
 
             if (Style.BackgroundColor is { } backgroundColor && backgroundColor != Colors.Transparent)
                 request.Canvas.DrawRectangle(new Position(0, request.TotalAscent), new Size(request.TextSize.Width, request.TextSize.Height), backgroundColor);

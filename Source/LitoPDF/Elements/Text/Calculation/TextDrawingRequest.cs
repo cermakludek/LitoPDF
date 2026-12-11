@@ -9,6 +9,9 @@ namespace LitoPDF.Elements.Text.Calculation
         public required IPageContext PageContext { get; set; }
         public int StartIndex { get; set; }
         public int EndIndex { get; set; }
+
+        /// <summary>The line breaks at a soft hyphen after <see cref="EndIndex"/>: a hyphen is drawn there.</summary>
+        public bool Hyphenated { get; set; }
         public float TotalAscent { get; set; }
         public Size TextSize { get; set; }
     }

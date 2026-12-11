@@ -79,7 +79,7 @@ internal sealed record Expectation(
             ["Faktura – daňový doklad", "Zelená Louka a.s.", "Celkem k úhradě", "230 870,65 Kč", "Elektronická faktura Factur-X, profil EN 16931 (příloha factur-x.xml)"],
             Extra: AttachmentIs("factur-x.xml", new EInvoice(EInvoiceFormat.FacturX).Xml)),
 
-        [GoldenCatalog.LongWordNarrowColumn.Name] = new(Pages: 1, A4,
+        [GoldenCatalog.LongWordNarrowColumn.Name] = new(Pages: 2, A4,
             ["Dlouhé slovo v úzkém sloupci", LongWordNarrowColumn.CzechWord]),
 
         [GoldenCatalog.RightToLeft.Name] = new(Pages: 1, A4,

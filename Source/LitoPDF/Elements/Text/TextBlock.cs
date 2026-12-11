@@ -219,6 +219,7 @@ namespace LitoPDF.Elements.Text
                     var itemOffset = lineOffset;
                     textDrawingRequest.StartIndex = item.Measurement.StartIndex;
                     textDrawingRequest.EndIndex = item.Measurement.EndIndex;
+                    textDrawingRequest.Hyphenated = item.Measurement.Hyphenated;
                     textDrawingRequest.TextSize = new Size(item.Measurement.Width, line.LineHeight);
                     textDrawingRequest.TotalAscent = line.Ascent;
 
@@ -268,35 +269,34 @@ namespace LitoPDF.Elements.Text
                 if (lineItems.Count == 0)
                     return 0;
 
-                // the free space is a property of the whole line: the bearing of its first and last glyph
-                // and the width of all its items, so every item of the line moves by the same offset
-                var firstGlyphBearing = lineItems[0].Measurement.FirstGlyphBearing;
-                var lastGlyphBearing = lineItems[lineItems.Count - 1].Measurement.LastGlyphBearing;
+                // the free space is a property of the whole line (the width of all its items), so every item of the
+                // line moves by the same offset. Widths are advance widths (pen positions), as in typesetting: a line
+                // starts where its first glyph's origin is and ends after the last glyph's advance, whatever the side
+                // bearings of these glyphs are, so text aligned left, centred or right lines up with other text and
+                // boxes by the font's design, not by its ink. Only a span with RemoveExtents measures its ink, and is
+                // moved by its first glyph's left side bearing to place the ink where its measured width begins.
+                var firstGlyphBearing = InkBearing(lineItems[0]);
 
                 var lineWidth = 0f;
                 foreach (var lineItem in lineItems)
                     lineWidth += lineItem.Measurement.Width;
 
-                var visualWidth = lineWidth
-                                  - firstGlyphBearing
-                                  + lastGlyphBearing;
+                var emptySpace = availableSpace.Width - lineWidth;
 
-                var emptySpace = availableSpace.Width - visualWidth;
-
-                return Alignment switch
+                // left to right the items are placed from the left edge, right to left from the right edge: the offset
+                // moves the line from there
+                var offset = Alignment switch
                 {
-                    HorizontalAlignment.Left => ContentDirection == ContentDirection.LeftToRight
-                        ? -firstGlyphBearing
-                        : emptySpace + firstGlyphBearing,
-
-                    HorizontalAlignment.Right => ContentDirection == ContentDirection.LeftToRight
-                        ? emptySpace - firstGlyphBearing
-                        : -firstGlyphBearing,
-
-                    HorizontalAlignment.Center => (emptySpace / 2) - firstGlyphBearing,
-
+                    HorizontalAlignment.Left => ContentDirection == ContentDirection.LeftToRight ? 0 : -emptySpace,
+                    HorizontalAlignment.Right => ContentDirection == ContentDirection.LeftToRight ? emptySpace : 0,
+                    HorizontalAlignment.Center => ContentDirection == ContentDirection.LeftToRight ? emptySpace / 2 : -emptySpace / 2,
                     _ => 0
                 };
+
+                return offset - firstGlyphBearing;
+
+                static float InkBearing(TextLineElement element) =>
+                    element.Item is TextBlockSpan { Style.RemoveExtents: true } ? element.Measurement.FirstGlyphBearing : 0;
             }
         }
 

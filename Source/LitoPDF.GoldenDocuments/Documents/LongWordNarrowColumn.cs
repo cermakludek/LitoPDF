@@ -6,9 +6,9 @@ using LitoPDF.Infrastructure;
 namespace LitoPDF.GoldenDocuments.Documents;
 
 /// <summary>
-/// Edge case: words longer than the column they are in (a long Czech word, an identifier and a URL without any
-/// break opportunity) in narrow table columns and a narrow row item. The text must stay inside its column and the
-/// layout must not fail.
+/// Edge case: words longer than the column they are in (a long Czech word and an identifier without any break
+/// opportunity, a URL that may break only after its slashes and hyphens, UAX #14) in narrow table columns and a narrow
+/// row item. The text must stay inside its column and the layout must not fail.
 /// </summary>
 public sealed class LongWordNarrowColumn : IDocument
 {

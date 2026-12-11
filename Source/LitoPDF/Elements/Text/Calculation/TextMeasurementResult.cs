@@ -20,6 +20,9 @@ namespace LitoPDF.Elements.Text.Calculation
         public int NextIndex { get; set; }
         public int TotalIndex { get; set; }
 
+        /// <summary>The text breaks at a soft hyphen after <see cref="EndIndex"/>; <see cref="Width"/> includes the hyphen.</summary>
+        public bool Hyphenated { get; set; }
+
         public bool IsLast => EndIndex == TotalIndex;
     }
 }
