@@ -208,6 +208,12 @@ namespace LitoPDF.Elements.Text
                 // alignment applies to the whole line, not to each span separately
                 var lineOffset = GetLineAlignmentOffset(lineItems);
 
+                // right to left: the items of a left-to-right run keep their reading order inside the run
+                var distancesFromRight = ContentDirection == ContentDirection.RightToLeft
+                    ? RightToLeftLineLayout.GetDistancesFromRightEdge(lineItems)
+                    : null;
+                var itemIndex = 0;
+
                 foreach (var item in lineItems)
                 {
                     var itemOffset = lineOffset;
@@ -218,7 +224,8 @@ namespace LitoPDF.Elements.Text
 
                     var canvasOffset = ContentDirection == ContentDirection.LeftToRight
                         ? new Position(leftOffset + itemOffset, topOffset - line.Ascent)
-                        : new Position(availableSpace.Width - leftOffset - item.Measurement.Width + itemOffset, topOffset - line.Ascent);
+                        : new Position(availableSpace.Width - distancesFromRight![itemIndex] - item.Measurement.Width + itemOffset, topOffset - line.Ascent);
+                    itemIndex++;
 
                     Canvas.Translate(canvasOffset);
                     item.Item.Draw(textDrawingRequest);

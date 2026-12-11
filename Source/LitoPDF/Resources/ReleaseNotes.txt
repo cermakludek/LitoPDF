@@ -1,3 +1,8 @@
+Version 2026.12.2:
+
+- Fix: a Row item (for example Text) that was finished on one page was drawn again on the next page when another item of the row continued there
+- Fix: with content from right to left, the spans of a left-to-right text (Latin text made of differently styled parts) came out in reversed order; left-to-right runs now keep their reading order and only the runs are placed from the right (not the full Unicode bidirectional algorithm)
+
 Version 2026.12.1:
 
 - PDF is written by LitoPDF's own managed writer (docs/adr/0001-own-pdf-writer.md): PDF 1.7, fonts always subset (Type0/CIDFont, Identity-H, ToUnicode for every glyph), JPEG embedded unchanged, other images Flate with a soft mask, deterministic output; files are much smaller (a one-page document about 30 kB instead of about 1 MB). Settings.PdfWriter = PdfWriter.Skia (or LITOPDF_PDF_WRITER=skia) brings back the SkiaSharp output
