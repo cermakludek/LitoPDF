@@ -132,13 +132,17 @@ LitoPDF's own writer produces PDF/A-2b, 2u, 3b and 3u (ISO 19005-2/-3), chosen p
 `DocumentMetadata.PdfConformance`; the older `DocumentMetadata.PdfA = true` still means PDF/A-2b. The SkiaSharp writer
 supports only PDF/A-2b and refuses the other levels.
 
-- **Always written**, with or without PDF/A: the XMP metadata stream (uncompressed, equal to the Info dictionary:
-  `dc:title`, `dc:creator`, `dc:description`, `pdf:Keywords`, `pdf:Producer`, `xmp:CreatorTool`, `xmp:CreateDate`,
-  `xmp:ModifyDate`, `xmp:MetadataDate`, the dates with the same offset as the Info dates) and the sRGB output intent
-  (`GTS_PDFA1`, the CC0 profile `Source/LitoPDF/Resources/ColorProfiles/sRGB-v2-magic.icc`, 736 bytes). Together about
-  3 kB; they state what is true anyway (LitoPDF's colours are sRGB) and keep one code path that veraPDF checks.
-- **A PDF/A level adds** the identification (`pdfaid:part`, `pdfaid:conformance`), decodes CMYK JPEG to RGB (no
-  DeviceCMYK under an RGB output intent) and refuses fonts whose licence forbids embedding (OS/2 `fsType` 2).
+- **Every document** has the Info dictionary (title, author, subject, keywords, creator, producer, dates). Text that is
+  empty or only whitespace is written nowhere (no empty `/Title`, no empty `dc:title`).
+- **The XMP metadata stream** (uncompressed, equal to the Info dictionary: `dc:title`, `dc:creator`, `dc:description`,
+  `pdf:Keywords`, `pdf:Producer`, `xmp:CreatorTool`, `xmp:CreateDate`, `xmp:ModifyDate`, `xmp:MetadataDate`, the dates
+  with the same offset as the Info dates) is written only when something requires it: a PDF/A level, PDF/UA-1 (the
+  `pdfuaid` identification) or `XmpProperties` of the caller (WI-07360; before 2026.12.3 every document had it). A plain
+  document is about 3 kB smaller and is described by its Info dictionary alone, as ISO 32000-1 allows.
+- **A PDF/A level adds** the sRGB output intent (`GTS_PDFA1`, the CC0 profile
+  `Source/LitoPDF/Resources/ColorProfiles/sRGB-v2-magic.icc`, 736 bytes), the identification (`pdfaid:part`,
+  `pdfaid:conformance`), decodes CMYK JPEG to RGB (no DeviceCMYK under an RGB output intent) and refuses fonts whose
+  licence forbids embedding (OS/2 `fsType` 2).
 - A page that uses transparency (constant alpha, an image with alpha) gets a page group with `/CS /DeviceRGB`.
 - Every glyph code has a ToUnicode entry; a glyph without characters of its own (a combining mark drawn as a further
   glyph of its cluster) maps to an empty string, so the "u" levels hold and the text is extracted once.
@@ -356,6 +360,32 @@ pwsh scripts/render-compare.ps1 -PdfDir <dir>                    # existing PDFs
   `Source/LitoPDF/Pdf` with a unit test); if one renderer fails alone, compare its rendering with the other two before
   calling it a renderer limitation, and document such a limitation here.
 - Adobe Acrobat Reader and macOS Preview are checked by hand: `docs/manual-viewer-check.md`.
+
+## Text layout: line breaking and alignment
+
+WI-07360 (code: `Drawing/LineBreaking.cs`, `Elements/Text/Items/TextBlockSpan.cs`, `Elements/Text/TextBlock.cs`):
+
+- **Line breaking** follows Unicode UAX #14 for a documented subset of classes (pair rules, see `LineBreaking`): after
+  a run of spaces (which hang at the end of the line and are not measured), after U+200B zero width space, after a
+  hyphen-minus (not before a digit, LB25: a minus sign, `ABC-123`, dates; not after a hyphen that begins a word), after
+  a soft hyphen (U+00AD; the line then shows a hyphen, left-to-right text only), U+2010 hyphen, U+2012 figure dash and
+  U+2013 en dash, before and after U+2014 em dash, after a solidus (not between digits, `11/12/2026`). No break next to
+  U+00A0, U+202F, U+2007, U+2011, U+2060 and U+FEFF. The last opportunity that fits wins; a word is broken between two
+  characters (never inside a cluster) only when no opportunity fits and it is the first item of the line, i.e. when it
+  alone is wider than the line. Not covered: ideographic scripts and Thai (they break between characters only by that
+  emergency rule), quotation and bracket classes. A full line-break class table (UCD `LineBreak.txt`) was not taken: the
+  pair rules above cover the business text of Intercom, and the table with the full rule set would be several times the
+  code. `WrapAnywhere()` still breaks anywhere.
+- **Soft hyphens and zero width spaces** are not drawn (HarfBuzz gives them the space glyph with no advance, which text
+  extraction would read as a space); the hyphen drawn at a soft-hyphen break stands for no text, so copied text reads
+  the word whole.
+- **Widths and alignment** use advance widths (pen positions), as typesetting does: a line starts at its first glyph's
+  origin and ends after its last glyph's advance. Left, centre and right alignment therefore line up with other text and
+  boxes by the font's design, whatever the side bearings of the first and last glyph are (until 2026.12.2 alignment
+  subtracted the bearings, which moved text by 0.1–1 pt and a centred rotated watermark by several points). Only a span
+  with `RemoveExtents()` measures its ink and is placed by it. Line fitting has always used advances.
+- **Right-to-left content** (`ContentFromRightToLeft`) aligns inside the line: left, centre and right put the line at
+  the left edge, the middle and the right edge (before 2026.12.3 left and centre moved it past the right edge).
 
 ## Generation: passes, memory, settings and concurrency
 

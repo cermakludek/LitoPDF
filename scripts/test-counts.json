@@ -1,13 +1,13 @@
 {
   "_comment": "Minimum number of executed tests per test assembly and CI test profile, checked by scripts/check-test-counts.ps1 after dotnet test. A test host that crashes ends the run early; this catches a run that silently executed fewer tests. Raise a number when tests are added (the script prints the actual counts); lower it only when tests are deliberately removed. 'linux' runs with --filter \"TestCategory!=WindowsFonts\", 'windows' runs every test. [Explicit] tests are not executed and not counted.",
   "linux": {
-    "LitoPDF.UnitTests": 583,
+    "LitoPDF.UnitTests": 649,
     "LitoPDF.Examples": 109,
     "LitoPDF.RegressionTests": 77
   },
   "windows": {
     "LitoPDF.ReportSample": 2,
-    "LitoPDF.UnitTests": 583,
+    "LitoPDF.UnitTests": 649,
     "LitoPDF.Examples": 124,
     "LitoPDF.RegressionTests": 77
   }
