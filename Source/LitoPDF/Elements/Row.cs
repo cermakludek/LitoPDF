@@ -87,6 +87,11 @@ namespace LitoPDF.Elements
 
             foreach (var command in renderingCommands)
             {
+                // an item finished on an earlier page stays empty: a text block resets itself when it ends,
+                // so measuring it again would report (and draw) its whole content once more
+                if (command.RowItem.IsRendered)
+                    continue;
+
                 if (command.Measurement.Type == SpacePlanType.FullRender)
                     command.RowItem.IsRendered = true;
                 
