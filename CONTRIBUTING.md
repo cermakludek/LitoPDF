@@ -387,6 +387,9 @@ WI-07360 (code: `Drawing/LineBreaking.cs`, `Elements/Text/Items/TextBlockSpan.cs
   boxes by the font's design, whatever the side bearings of the first and last glyph are (until 2026.12.2 alignment
   subtracted the bearings, which moved text by 0.1–1 pt and a centred rotated watermark by several points). Only a span
   with `RemoveExtents()` measures its ink and is placed by it. Line fitting has always used advances.
+- **Shaping units**: HarfBuzz shapes in the font's design units (`UnitsPerEm`), so advances and kerning are exact; until
+  2026.12.3 it shaped at 512 units per em, which rounded every advance by up to 1/1024 em and moved the end of a 10 pt
+  line by up to 0.35 pt. `TextShaper.FontShapingScale` is kept for compatibility (fallback for a font without units per em).
 - **Right-to-left content** (`ContentFromRightToLeft`) aligns inside the line: left, centre and right put the line at
   the left edge, the middle and the right edge (before 2026.12.3 left and centre moved it past the right edge).
 

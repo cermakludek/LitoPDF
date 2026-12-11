@@ -375,7 +375,10 @@ namespace LitoPDF.Drawing
                 SafeToDisposeAtSubsetTime.Add(face);
                 SafeToDisposeAtSubsetTime.Add(harfBuzzBlob);
                 SafeToDisposeAtSubsetTime.Add(typefaceStream);
-                font.SetScale(TextShaper.FontShapingScale, TextShaper.FontShapingScale);
+                // shaping in the font's own design units: advances and kerning are exact (WI-07360). A scale of 512 per em
+                // rounded every advance to 1/512 em, up to 0.01 pt per glyph at 10 pt, which added up along a line
+                var unitsPerEm = typeface.UnitsPerEm > 0 ? typeface.UnitsPerEm : TextShaper.FontShapingScale;
+                font.SetScale(unitsPerEm, unitsPerEm);
                 font.SetFunctionsOpenType();
 
                 return font;

@@ -222,6 +222,27 @@ namespace LitoPDF.UnitTests
         }
 
         [Test]
+        public void GlyphsAdvanceByTheirExactFontAdvance()
+        {
+            // shaping in the font's design units: no rounding of advances to 1/512 em (up to 0.01 pt per glyph at 10 pt)
+            var pdf = Document.Create(document => document.Page(page =>
+            {
+                page.Size(300, 100);
+                page.Margin(20);
+                page.DefaultTextStyle(x => x.FontSize(10));
+                page.Content().Text("zákoníku práce");
+            })).GeneratePdf();
+
+            var letters = LettersOf(pdf);
+
+            // z → á and á → k have no kerning in Lato: the pen moves by exactly the advance of the glyph before
+            (letters[1].StartBaseLine.X - letters[0].StartBaseLine.X).Should().BeApproximately(letters[0].Width, 0.001);
+            (letters[2].StartBaseLine.X - letters[1].StartBaseLine.X).Should().BeApproximately(letters[1].Width, 0.001);
+            // z is 904/2000 em in Lato 2 Regular
+            letters[0].Width.Should().BeApproximately(4.52, 0.001);
+        }
+
+        [Test]
         public void TextFitsIntoItsOwnAdvanceWidth()
         {
             const string text = "Wolf Tf Wolf";

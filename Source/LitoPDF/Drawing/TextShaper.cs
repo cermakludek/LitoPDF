@@ -73,7 +73,8 @@ namespace LitoPDF.Drawing
             var glyphInfos = buffer.GetGlyphInfoSpan();
             var glyphPositions = buffer.GetGlyphPositionSpan();
 
-            var scaleY = skFont.Size / FontShapingScale;
+            shaperFont.GetScale(out _, out var fontScale);
+            var scaleY = skFont.Size / fontScale;
             var scaleX = scaleY * skFont.ScaleX;
 
             var xOffset = 0f;
