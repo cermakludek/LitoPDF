@@ -31,49 +31,60 @@
       "meanMsMax": 100
     }
   },
-  "updatedUtc": "2026-12-11T09:23:43.5814557Z",
+  "updatedUtc": "2026-12-11T11:48:14.5179427Z",
   "mode": "ci",
-  "commit": "3734d5cb4711a4d76cae7ac3afdf2f27815a69d1",
+  "commit": "880ab14fb992b64c3c3a62b25b3eda7be5a28f3e",
   "environment": {
     "os": "linux",
-    "osDescription": "Ubuntu 24.04.4 LTS",
+    "osDescription": "Ubuntu 26.04.1 LTS",
     "architecture": "X64",
-    "runtime": ".NET 10.0.12",
-    "cpu": "Intel(R) Core(TM) Ultra 5 125U",
-    "processorCount": 1,
-    "inContainer": true,
-    "gitHubActions": false,
+    "runtime": ".NET 10.0.16",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "largestCacheBytes": 33554432,
+    "processorCount": 4,
+    "inContainer": false,
+    "gitHubActions": true,
     "benchmarkDotNet": "0.15.8.0"
   },
   "scenarios": {
     "acceptance-protocol": {
-      "allocatedBytes": 1455265,
-      "meanMs": 17.605,
-      "peakWorkingSetBytes": 89661440,
+      "allocatedBytes": 1455326,
+      "meanMs": 9.305,
+      "peakWorkingSetBytes": 74706944,
+      "peakWorkingSetHostGcBytes": 74428416,
+      "hostGcGen0BudgetBytes": 16777216,
       "cores": 1
     },
     "acceptance-protocol-parallel-8": {
-      "allocatedBytes": 11643248,
-      "meanMs": 179.797,
-      "peakWorkingSetBytes": 96550912,
-      "cores": 1
+      "allocatedBytes": 11587906,
+      "meanMs": 22.4,
+      "peakWorkingSetBytes": 87515136,
+      "peakWorkingSetHostGcBytes": 90255360,
+      "hostGcGen0BudgetBytes": 16777216,
+      "cores": 4
     },
     "grid-export-5000": {
-      "allocatedBytes": 131449504,
-      "meanMs": 1139.088,
-      "peakWorkingSetBytes": 135446528,
+      "allocatedBytes": 131399896,
+      "meanMs": 976.174,
+      "peakWorkingSetBytes": 120184832,
+      "peakWorkingSetHostGcBytes": 126840832,
+      "hostGcGen0BudgetBytes": 16777216,
       "cores": 1
     },
     "grid-export-5000-pdfua": {
-      "allocatedBytes": 192330008,
-      "meanMs": 1740.501,
-      "peakWorkingSetBytes": 158666752,
+      "allocatedBytes": 192327608,
+      "meanMs": 1438.798,
+      "peakWorkingSetBytes": 145199104,
+      "peakWorkingSetHostGcBytes": 148488192,
+      "hostGcGen0BudgetBytes": 16777216,
       "cores": 1
     },
     "small": {
-      "allocatedBytes": 805406,
-      "meanMs": 10.462,
-      "peakWorkingSetBytes": 82350080,
+      "allocatedBytes": 805267,
+      "meanMs": 3.744,
+      "peakWorkingSetBytes": 65892352,
+      "peakWorkingSetHostGcBytes": 65933312,
+      "hostGcGen0BudgetBytes": 16777216,
       "cores": 1
     }
   }
