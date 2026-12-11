@@ -51,6 +51,31 @@ def pdfium_version():
     return f"PDFium {pypdfium2.PDFIUM_INFO} (pypdfium2 {pypdfium2.PYPDFIUM_INFO})"
 
 
+def render_exact(page, scale):
+    """The page at exactly `scale` pixels per point, like poppler and pdf.js.
+
+    PdfPage.render sizes the bitmap to ceil(page size x scale) and stretches the page onto it (FPDF_RenderPageBitmap), so
+    two pages a fraction of a point apart in size are drawn at slightly different scales: the Skia-writer reference
+    rounds its MediaBox to whole points (842 x 595 for A4 landscape, 841.89 x 595.28), and the same content then drifts
+    by up to a pixel across the page. FPDF_RenderPageBitmapWithMatrix draws at the given scale into the same bitmap
+    size, with the render options PdfPage.render would use (annotations drawn).
+    """
+    import math
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as pdfium_c
+    from pypdfium2._helpers.page import _parse_renderopts
+
+    width = math.ceil(page.get_width() * scale)
+    height = math.ceil(page.get_height() * scale)
+    cl_format, rev_byteorder, fill_color, flags = _parse_renderopts(page, draw_annots=True)
+    bitmap = pdfium.PdfBitmap.new_native(width, height, format=cl_format, rev_byteorder=rev_byteorder)
+    bitmap.fill_rect(fill_color, 0, 0, width, height)
+    matrix = pdfium_c.FS_MATRIX(scale, 0, 0, scale, 0, 0)
+    clip = pdfium_c.FS_RECTF(0, 0, width, height)
+    pdfium_c.FPDF_RenderPageBitmapWithMatrix(bitmap, page, matrix, clip, flags)
+    return bitmap
+
+
 def render_pdfium(pdf, out, pages, dpi):
     import pypdfium2 as pdfium
     document = pdfium.PdfDocument(str(pdf))
@@ -60,7 +85,7 @@ def render_pdfium(pdf, out, pages, dpi):
         for index in range(min(pages, count)):
             page = document[index]
             width, height = page.get_size()
-            bitmap = page.render(scale=dpi / 72, draw_annots=True, may_draw_forms=True)
+            bitmap = render_exact(page, dpi / 72)
             bitmap.to_pil().convert("RGB").save(out / f"page-{index + 1:03d}.png")
             result.append({"widthPt": width, "heightPt": height, "warnings": ""})
             page.close()

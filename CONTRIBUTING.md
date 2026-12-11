@@ -317,7 +317,10 @@ pwsh scripts/render-compare.ps1 -PdfDir <dir>                    # existing PDFs
 
 - Every page (heavy documents: the first 3) is rendered at 150 DPI by **poppler** (`pdftoppm`), **PDFium** (`pypdfium2`,
   the engine of Chrome and Edge) and **pdf.js** (`pdfjs-dist` in Node with `@napi-rs/canvas`, the engine of Firefox),
-  each in a container without network. Versions are pinned in `scripts/render-compare/` (base images by digest, the
+  each in a container without network. PDFium draws at exactly 150/72 pixels per point (`render.py`,
+  `FPDF_RenderPageBitmapWithMatrix`), as the other two do: `PdfPage.render` stretches the page onto a bitmap of whole
+  pixels, and the Skia-writer reference rounds its MediaBox to whole points (842 × 595 for an exact A4 landscape page of
+  841.89 × 595.28), so the same content was drawn at two slightly different scales and drifted by up to a pixel. Versions are pinned in `scripts/render-compare/` (base images by digest, the
   Debian poppler packages by exact version, Python packages by SHA-256 in `requirements.txt`, npm packages by
   `package-lock.json`); the script tags the images by a hash of those folders. Update a pin together with its lock or
   hash file, as the comments in the two `Dockerfile`s describe, and record it in `docs/sources-log.md`.
