@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -37,7 +38,10 @@ public sealed class ScenarioResult
     /// <summary>BenchmarkDotNet managed allocation per operation (warm process, all threads). The gated value.</summary>
     public long? AllocatedBytes { get; set; }
 
-    /// <summary>Peak working set (resident set) of a fresh process that generates the scenario once; median of the runs.</summary>
+    /// <summary>
+    /// Peak working set (resident set) of a fresh process that generates the scenario once, with the reference gen0
+    /// budget (<see cref="PeakMemory.ReferenceGen0Size"/>, the same on every machine); median of the runs. The gated value.
+    /// </summary>
     public long? PeakWorkingSetBytes { get; set; }
 
     /// <summary>Peak private bytes (commit charge) of that process; Windows only, null elsewhere.</summary>
@@ -45,6 +49,23 @@ public sealed class ScenarioResult
 
     /// <summary>Peak working set of every fresh-process run, for spread.</summary>
     public List<long>? PeakWorkingSetRuns { get; set; }
+
+    /// <summary>Gen0 collections during the generation in the reference-GC run of the median.</summary>
+    public int? Gen0Collections { get; set; }
+
+    /// <summary>
+    /// The same peak with the runtime's default GC configuration of this machine (gen0 budget sized from its CPU cache);
+    /// informative, it depends on the machine.
+    /// </summary>
+    public long? PeakWorkingSetHostGcBytes { get; set; }
+
+    public List<long>? PeakWorkingSetHostGcRuns { get; set; }
+
+    /// <summary>The runtime's default gen0 budget on this machine (<c>GCGen0MaxBudget</c>), when it reports one.</summary>
+    public long? HostGcGen0BudgetBytes { get; set; }
+
+    /// <summary>Gen0 collections during the generation with the host's default GC.</summary>
+    public int? HostGcGen0Collections { get; set; }
 
     /// <summary>Managed allocation of the first (cold) generation in a fresh process, JIT and font loading included.</summary>
     public long? ColdAllocatedBytes { get; set; }
@@ -60,6 +81,10 @@ public sealed class EnvironmentInfo
     public string Architecture { get; set; } = "";
     public string Runtime { get; set; } = "";
     public string Cpu { get; set; } = "";
+
+    /// <summary>Size of the CPU's largest cache level (Linux sysfs), from which the GC sizes its gen0 budget.</summary>
+    public long? LargestCacheBytes { get; set; }
+
     public int ProcessorCount { get; set; }
     public bool InContainer { get; set; }
     public bool GitHubActions { get; set; }
@@ -72,11 +97,35 @@ public sealed class EnvironmentInfo
         Architecture = RuntimeInformation.OSArchitecture.ToString(),
         Runtime = RuntimeInformation.FrameworkDescription,
         Cpu = CpuName(),
+        LargestCacheBytes = LargestCache(),
         ProcessorCount = System.Environment.ProcessorCount,
         InContainer = System.Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") == "true",
         GitHubActions = System.Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true",
         BenchmarkDotNet = typeof(BenchmarkDotNet.Running.BenchmarkRunner).Assembly.GetName().Version?.ToString() ?? "",
     };
+
+    private static long? LargestCache()
+    {
+        const string root = "/sys/devices/system/cpu/cpu0/cache";
+        if (!OperatingSystem.IsLinux() || !Directory.Exists(root))
+            return null;
+
+        try
+        {
+            // e.g. index3/level = 3, index3/size = 266240K
+            return Directory.GetDirectories(root, "index*")
+                .Select(dir => (Level: int.Parse(File.ReadAllText(Path.Combine(dir, "level")).Trim(), CultureInfo.InvariantCulture),
+                    Size: File.ReadAllText(Path.Combine(dir, "size")).Trim()))
+                .Where(c => c.Size.EndsWith('K'))
+                .OrderByDescending(c => c.Level)
+                .Select(c => (long?)long.Parse(c.Size[..^1], CultureInfo.InvariantCulture) * 1024)
+                .FirstOrDefault();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return null; // informative only
+        }
+    }
 
     private static string CpuName()
     {

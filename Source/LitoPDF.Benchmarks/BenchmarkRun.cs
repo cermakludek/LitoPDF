@@ -62,15 +62,24 @@ public static class BenchmarkRun
 
         foreach (var scenario in Scenarios.All.Where(s => Selected(s.Name)))
         {
-            Console.WriteLine($"Peak memory: {scenario.Name} ({PeakRuns} fresh processes, {scenario.Cores} core(s))");
-            var samples = PeakMemory.Measure(scenario, PeakRuns);
-            var median = samples.OrderBy(s => s.PeakWorkingSetBytes).ElementAt(samples.Count / 2);
+            Console.WriteLine($"Peak memory: {scenario.Name} ({PeakRuns} fresh processes per GC configuration, {scenario.Cores} core(s))");
             var result = results.Scenarios[scenario.Name];
+
+            var samples = PeakMemory.Measure(scenario, PeakRuns, PeakMemory.GcMode.Reference);
+            var median = Median(samples);
             result.PeakWorkingSetBytes = median.PeakWorkingSetBytes;
             result.PeakPrivateBytes = median.PeakPrivateBytes;
             result.PeakWorkingSetRuns = samples.Select(s => s.PeakWorkingSetBytes).ToList();
+            result.Gen0Collections = median.Gen0Collections;
             result.ColdAllocatedBytes = median.AllocatedBytes;
             result.PdfBytes = median.PdfBytes;
+
+            var host = PeakMemory.Measure(scenario, PeakRuns, PeakMemory.GcMode.HostDefault);
+            var hostMedian = Median(host);
+            result.PeakWorkingSetHostGcBytes = hostMedian.PeakWorkingSetBytes;
+            result.PeakWorkingSetHostGcRuns = host.Select(s => s.PeakWorkingSetBytes).ToList();
+            result.HostGcGen0BudgetBytes = hostMedian.Gen0BudgetBytes;
+            result.HostGcGen0Collections = hostMedian.Gen0Collections;
         }
 
         var path = Path.Combine(outputDirectory, "results.json");
@@ -79,10 +88,13 @@ public static class BenchmarkRun
         Console.WriteLine($"Results: {path}");
         foreach (var (name, r) in results.Scenarios)
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"  {name,-32} mean {r.MeanMs,10:F1} ms   allocated {Format.Megabytes(r.AllocatedBytes),10}   peak WS {Format.Megabytes(r.PeakWorkingSetBytes),10}   cores {r.Cores}"));
+                $"  {name,-32} mean {r.MeanMs,10:F1} ms   allocated {Format.Megabytes(r.AllocatedBytes),10}   peak WS {Format.Megabytes(r.PeakWorkingSetBytes),10} (host GC {Format.Megabytes(r.PeakWorkingSetHostGcBytes)}, gen0 budget {Format.Megabytes(r.HostGcGen0BudgetBytes)})   cores {r.Cores}"));
 
         return failed ? 1 : 0;
     }
+
+    private static PeakSample Median(List<PeakSample> samples) =>
+        samples.OrderBy(s => s.PeakWorkingSetBytes).ElementAt(samples.Count / 2);
 
     private static string ScenarioOf(string method) => BenchmarkNames.ScenarioByMethod[method];
 

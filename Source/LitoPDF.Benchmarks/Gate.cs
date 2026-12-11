@@ -14,8 +14,9 @@ namespace LitoPDF.Benchmarks;
 /// </list>
 /// Output: a markdown table to stdout and to <c>$GITHUB_STEP_SUMMARY</c> when that variable is set.
 /// <item>Goals (<c>goals</c> in the baseline, WI-07358) are absolute limits per scenario: allocations and peak memory over
-/// their goal FAIL (both are stable to a few percent on any runner, and the goals leave room), a mean time over its goal
-/// only WARNS (machine dependent).</item>
+/// their goal FAIL, a mean time over its goal only WARNS (machine dependent). The gated peak is measured with the
+/// reference GC gen0 budget (<see cref="PeakMemory.ReferenceGen0Size"/>), which makes it stable to a few percent on any
+/// runner; the peak with the machine's default GC is shown beside it and never gates (it follows the CPU cache size).</item>
 /// <c>--update-baseline</c> writes the results into the baseline (scenarios and environment; thresholds, targets and
 /// goals kept).
 /// </summary>
@@ -48,6 +49,11 @@ public static class Gate
         markdown.AppendLine(CultureInfo.InvariantCulture,
             $"Allocations over +{allocatedThreshold}% fail the gate; mean time over +{meanThreshold}% and peak memory over +{peakThreshold}% only warn (shared runners are noisy). Baseline times are informative. Goals are absolute limits: allocations and peak memory over the goal fail, a mean time over the goal warns.");
         markdown.AppendLine();
+        var hostBudget = results.Scenarios.Values.Select(r => r.HostGcGen0BudgetBytes).FirstOrDefault(b => b is not null);
+        markdown.AppendLine(CultureInfo.InvariantCulture,
+            $"Peak working set = one generation in a fresh process with the **reference GC gen0 budget of {Format.Megabytes(PeakMemory.ReferenceGen0SizeBytes)}** (`DOTNET_GCgen0size={PeakMemory.ReferenceGen0Size}`), the same on every machine; this is the value compared with the baseline and the goal. " +
+            $"\"peak, host GC\" is the same run with this machine's default GC: gen0 budget {Format.Megabytes(hostBudget)} (the runtime sizes it from the CPU cache, here {Format.Megabytes(results.Environment.LargestCacheBytes)}), so a one-shot process holds up to that much garbage on top; informative only. See CONTRIBUTING.md, Benchmarks.");
+        markdown.AppendLine();
         markdown.AppendLine("| Scenario | Metric | Current | Baseline | Delta | Goal | QuestPDF target | Status |");
         markdown.AppendLine("|---|---|---:|---:|---:|---:|---:|---|");
 
@@ -68,6 +74,9 @@ public static class Gate
                 Format.Milliseconds, TargetTime(target), Double(goal, "meanMsMax"), goalGating: false);
             Row("peak working set", current?.PeakWorkingSetBytes, Long(basis, "peakWorkingSetBytes"), peakThreshold, gating: false,
                 Format.Megabytes, TargetBytes(target, "peakWorkingSetBytes"), Long(goal, "peakWorkingSetBytesMax"), goalGating: true);
+            // informative: the same peak with this machine's default gen0 budget; neither gated nor held to the goal
+            Row("peak, host GC", current?.PeakWorkingSetHostGcBytes, Long(basis, "peakWorkingSetHostGcBytes"), peakThreshold, gating: false,
+                Format.Megabytes, "-", (long?)null, goalGating: false);
 
             void Row<T>(string metric, T? now, T? before, double threshold, bool gating, Func<T?, string> format, string targetText,
                 T? goalMax, bool goalGating)
@@ -151,6 +160,8 @@ public static class Gate
                 ["allocatedBytes"] = r.AllocatedBytes,
                 ["meanMs"] = r.MeanMs,
                 ["peakWorkingSetBytes"] = r.PeakWorkingSetBytes,
+                ["peakWorkingSetHostGcBytes"] = r.PeakWorkingSetHostGcBytes,
+                ["hostGcGen0BudgetBytes"] = r.HostGcGen0BudgetBytes,
                 ["cores"] = r.Cores,
             };
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "about": "Benchmark baseline of the CI gate (WI-07351). Scenarios are written by 'LitoPDF.Benchmarks gate --update-baseline' from a Linux CI-mode run (GitHub runner or mcr.microsoft.com/dotnet/sdk:10.0). Allocated bytes gate (fail over the threshold); mean time and peak working set only warn and are informative, because they depend on the machine. Targets are the measured QuestPDF 2026.9.2 values (production goal, observed output only, measured outside this repository).",
+  "about": "Benchmark baseline of the CI gate (WI-07351). Scenarios are written by 'LitoPDF.Benchmarks gate --update-baseline' from a Linux CI-mode run (GitHub runner or mcr.microsoft.com/dotnet/sdk:10.0). Allocated bytes gate (fail over the threshold); mean time and peak working set only warn and are informative, because they depend on the machine. peakWorkingSetBytes is measured with the reference GC gen0 budget of 6 MB (DOTNET_GCgen0size=0x600000), peakWorkingSetHostGcBytes with the machine's default GC (gen0 budget hostGcGen0BudgetBytes, sized by the runtime from the CPU cache; informative only). Targets are the measured QuestPDF 2026.9.2 values (production goal, observed output only, measured outside this repository).",
   "thresholds": {
     "allocatedPercent": 10,
     "meanPercent": 10,
@@ -21,7 +21,7 @@
     }
   },
   "goals": {
-    "about": "WI-07358: absolute limits on one core. Allocations and peak memory over the goal fail the gate, a mean time over it warns. 1 MB = 1 048 576 B.",
+    "about": "WI-07358: absolute limits on one core. Allocations and peak memory (peakWorkingSetBytes, reference GC gen0 budget of 6 MB) over the goal fail the gate, a mean time over it warns. 1 MB = 1 048 576 B.",
     "grid-export-5000": {
       "meanMsMax": 2200,
       "allocatedBytesMax": 157286400,

@@ -371,7 +371,10 @@ WI-07358 (code: Drawing/DocumentGenerator.cs, Drawing/DocumentSettings.cs, Eleme
   the content still to be drawn. A text drawn again (page header, repeated table header) is shaped again, with the same
   result. GlyphRun arrays are rented per draw and returned after the canvas drew them: a canvas must not keep a
   GlyphRun. No LINQ, closures or iterators in Measure/Draw of tables and text and in the tree walks
-  (Helpers.VisitChildren reads ContainerElement.Child directly).
+  (Helpers.VisitChildren reads ContainerElement.Child directly). The 18 default Lato styles (12 MB) are registered
+  from the mapped assembly image without a copy (FontManager.EmbeddedResourceData: SKData over the
+  UnmanagedMemoryStream of a non-collectible assembly), so only the pages of the fonts actually used become resident;
+  this took about 20 MB off every process (peak of the grid export 129 → 110 MB with the reference GC).
 - **Settings.** DocumentSettings (per call, else DocumentMetadata.Settings, else the static Settings) is resolved
   once into ResolvedSettings at the start of a generation and reaches elements through IPageContext.Settings. Code
   that runs during a generation must not read Settings.* statics.
@@ -400,6 +403,29 @@ generated at once on **four cores** (the size of a GitHub-hosted runner; fewer w
 Peak memory is measured separately: each scenario runs three times in a fresh child process that generates it once
 and reads the operating system's peak counters (Windows peak working set and peak private bytes, Linux `VmHWM`).
 
+**Peak memory and the GC configuration.** The workstation GC lets a process allocate its *gen0 budget* before it
+collects, and .NET sizes that budget from the CPU's largest cache (about half of the L3), not from the work.
+Measured on .NET 10 (WI-07358, diagnostic runs on the diag/peak-memory branch): 6 MB on a notebook CPU with a 12 MB L3,
+80 MB on a GitHub runner's Xeon Platinum 8573C (260 MB L3). The 5 000-row grid export allocates 125 MB, so a one-shot
+process with an 80 MB budget collects only twice and holds the garbage: for the same code the peak was 204–216 MB on
+Xeon runners (8573C, 6975P-C), 138 MB on an AMD EPYC 9V74 runner and 129 MB on the notebook; with the gen0 budget
+pinned (`DOTNET_GCgen0size=0x600000`) the Xeon runner measured 129 MB as well. Of those 129 MB about 85 MB was what
+any generation costs in a fresh process (the small acceptance protocol peaked at 87 MB: runtime, mapped assemblies,
+JIT, ICU, Skia, HarfBuzz, and 20 MB of default fonts that are no longer copied, see Generation); the rest is the
+export's own memory: 30–40 MB of managed heap in use (layout data still to draw, gen2 garbage not collected yet) plus
+the GC's and native working memory.
+
+- The **gated peak** (`peakWorkingSetBytes`, compared with the baseline and the goal) is therefore measured with the
+  **reference gen0 budget of 6 MB** (`DOTNET_GCgen0size=0x600000`, what .NET picks on a 12 MB L3 CPU), the same on
+  every machine. It measures what the library holds and allocates in flight, not the runner's CPU.
+- The same scenario also runs with the machine's **default GC** (`peakWorkingSetHostGcBytes`, row "peak, host GC" in the
+  job summary, with the gen0 budget the runtime chose and the cache size). It is informative and never gates.
+- Production: a long-running service (Intercom on the one-vCPU App Service plan) shares one gen0 budget among all its
+  requests, so an export adds about its in-flight memory (the reference peak minus the process's own ~60 MB) to the
+  process, not its whole allocation. A fresh process on a large-L3 host does peak higher; an application that needs a
+  hard bound on that sets `DOTNET_GCgen0size` (or `DOTNET_GCHeapHardLimit`, which also shrinks the budget) itself.
+  The library does not call `GC.Collect`.
+
 ```shell
 cd Source
 dotnet build LitoPDF.Benchmarks -c Release
@@ -411,8 +437,8 @@ dotnet LitoPDF.Benchmarks/bin/Release/net10.0/LitoPDF.Benchmarks.dll gate       
 - Results: `benchmarks/results/results.json` (git-ignored; per scenario mean, allocated bytes, peak memory,
   environment) plus the BenchmarkDotNet reports in `benchmarks/results/bdn`.
 - Goals (`goals` in the baseline, WI-07358): absolute limits per scenario. The 5 000-row grid export may allocate and
-  peak at most 150 MB (over **fails**) and should take at most 2.2 s (over warns); the acceptance protocol at most 100 ms
-  (warns). `pwsh scripts/benchmarks-linux.ps1 -Cpus 1 -OutName linux-1cpu` runs the container on one CPU, like
+  peak at most 150 MB (over **fails**; the peak with the reference gen0 budget, see above) and should take at most
+  2.2 s (over warns); the acceptance protocol at most 100 ms (warns). `pwsh scripts/benchmarks-linux.ps1 -Cpus 1 -OutName linux-1cpu` runs the container on one CPU, like
   production.
 - Gate: `benchmarks/baseline.json` is committed. **Allocations** (managed bytes per operation, deterministic for a
   runtime) growing more than 10 % **fail** the CI job; **mean time** and **peak memory** growing more than 10 % only
