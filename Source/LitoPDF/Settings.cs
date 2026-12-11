@@ -4,6 +4,10 @@ using LitoPDF.Infrastructure;
 
 namespace LitoPDF
 {
+    /// <summary>
+    /// Process-wide defaults. Each generation reads them once when it starts; a document overrides any of them with
+    /// <see cref="Drawing.DocumentSettings"/> (WI-07358), so prefer that over changing these while documents are generated.
+    /// </summary>
     public static class Settings
     {
         /// <summary>

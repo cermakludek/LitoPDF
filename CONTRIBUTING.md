@@ -357,6 +357,40 @@ pwsh scripts/render-compare.ps1 -PdfDir <dir>                    # existing PDFs
   calling it a renderer limitation, and document such a limitation here.
 - Adobe Acrobat Reader and macOS Preview are checked by hand: `docs/manual-viewer-check.md`.
 
+## Generation: passes, memory, settings and concurrency
+
+WI-07358 (code: Drawing/DocumentGenerator.cs, Drawing/DocumentSettings.cs, Elements/Text/TextBlock.cs):
+
+- **Passes.** A document is laid out and drawn in **one pass** unless something on a page depends on later pages: a page
+  number other than the current one (TotalPages, section page numbers; TextBlockPageNumber.DependsOnLaterPages) or a
+  dynamic component (it is told the total). Such a document first runs a counting pass on a FreeCanvas. A font subset
+  callback adds its glyph-collecting pass. The output of one and two passes is byte-identical for the same content.
+- **Memory.** Line breaking is cached per text block, start position and width (TextBlock.LineCache, lazily, for the
+  largest height asked); a text block that is drawn completely releases its lines and the shaping results of its spans
+  (ReleaseLayout; pooled ShapedGlyph and cluster arrays go back to ArrayPool), so a pass holds layout data only of
+  the content still to be drawn. A text drawn again (page header, repeated table header) is shaped again, with the same
+  result. GlyphRun arrays are rented per draw and returned after the canvas drew them: a canvas must not keep a
+  GlyphRun. No LINQ, closures or iterators in Measure/Draw of tables and text and in the tree walks
+  (Helpers.VisitChildren reads ContainerElement.Child directly).
+- **Settings.** DocumentSettings (per call, else DocumentMetadata.Settings, else the static Settings) is resolved
+  once into ResolvedSettings at the start of a generation and reaches elements through IPageContext.Settings. Code
+  that runs during a generation must not read Settings.* statics.
+- **Cancellation and limits.** The token and DocumentSettings.Timeout are checked once per page (GenerationControl);
+  cancellation throws OperationCanceledException, the time limit TimeoutException, the page limit
+  DocumentLayoutException (a document of exactly MaxPages pages is allowed). An aborted own-writer document writes
+  nothing more (PdfDocumentCanvas.Abort).
+- **Output.** The own writer only appends: GeneratePdf(stream) writes to any writable stream (no seeking; blocks of
+  64 kB for a stream that is not a MemoryStream). The SkiaSharp writers still require a seekable stream.
+- **Concurrency.** Static state shared by generations is immutable or concurrent: FontManager registrations
+  (ConcurrentDictionary; register fonts before generating), the text style caches, ImageEncoder.EncodeCached
+  (one encoding per image instance and options, ConditionalWeakTable; only the first encoding passes
+  EncodedDataGate), the form font, Placeholders.Random (Random.Shared). Every other cache is per document
+  (DocumentSpecificFontManager, element state). Tests: GenerationSettingsTests (settings of two threads, 600
+  documents in 8 threads without memory growth, cancellation, time limit, non-seekable stream).
+- **Profiling.** dotnet LitoPDF.Benchmarks.dll profile <scenario> [n] generates a scenario n times in one process and
+  prints time and allocations per run; attach dotnet-trace collect --profile dotnet-sampled-thread-time or
+  dotnet-gcdump collect -p <pid> to it, or set LITOPDF_PROFILE_ALLOCATIONS=1 for sampled allocations by type.
+  LITOPDF_PEAK_GC=1 makes the peak child print the GC heap figures. Profile before and after a change.
 ## Benchmarks
 
 `Source/LitoPDF.Benchmarks` measures the golden documents (`LitoPDF.GoldenDocuments`) with BenchmarkDotNet:
@@ -376,6 +410,10 @@ dotnet LitoPDF.Benchmarks/bin/Release/net10.0/LitoPDF.Benchmarks.dll gate       
 
 - Results: `benchmarks/results/results.json` (git-ignored; per scenario mean, allocated bytes, peak memory,
   environment) plus the BenchmarkDotNet reports in `benchmarks/results/bdn`.
+- Goals (`goals` in the baseline, WI-07358): absolute limits per scenario. The 5 000-row grid export may allocate and
+  peak at most 150 MB (over **fails**) and should take at most 2.2 s (over warns); the acceptance protocol at most 100 ms
+  (warns). `pwsh scripts/benchmarks-linux.ps1 -Cpus 1 -OutName linux-1cpu` runs the container on one CPU, like
+  production.
 - Gate: `benchmarks/baseline.json` is committed. **Allocations** (managed bytes per operation, deterministic for a
   runtime) growing more than 10 % **fail** the CI job; **mean time** and **peak memory** growing more than 10 % only
   **warn**, because shared CI runners are noisy and a gate nobody trusts gets ignored. The comparison (current,

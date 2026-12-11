@@ -55,7 +55,8 @@ Fluent API → elements → layout (unchanged)
 - **Determinism**: no clock, no random, no hash-ordered output. Object numbers follow drawing order; dictionaries are
   written in a fixed key order; the document ID is derived from the content and the metadata.
 - **Streaming**: finished pages are written to the output stream as they complete; fonts and images whose content is
-  known only at the end are written after the last page.
+  known only at the end are written after the last page. The writer only appends, so the output stream needs no seeking
+  (WI-07358: `GeneratePdf(stream)` writes into the caller's stream directly).
 - **`Canvas` element** (free drawing with SkiaSharp): rasterised into an image at `DocumentMetadata.RasterDpi`.
 - **Version**: header `%PDF-1.7`.
 - **Old path**: the `SKDocument` PDF canvas stays available (`Settings` switch) until B2, to compare output.
