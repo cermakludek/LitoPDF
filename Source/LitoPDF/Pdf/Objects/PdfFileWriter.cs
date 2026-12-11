@@ -42,9 +42,19 @@ namespace LitoPDF.Pdf.Objects
         private long _position;
         private bool _finished;
 
+        // a stream not in memory (a file, a network or blob stream) gets the bytes in blocks instead of one write per object
+        private readonly byte[]? _output;
+        private int _outputLength;
+
+        /// <summary>Bytes gathered before they are written to a stream that is not a <see cref="MemoryStream"/>.</summary>
+        internal const int OutputBufferSize = 64 * 1024;
+
         public PdfFileWriter(Stream target)
         {
             _target = target;
+
+            if (target is not MemoryStream)
+                _output = System.Buffers.ArrayPool<byte>.Shared.Rent(OutputBufferSize);
         }
 
         /// <summary>The number of bytes written so far (offsets in the file are relative to the header).</summary>
@@ -308,9 +318,10 @@ namespace LitoPDF.Pdf.Objects
             trailer.WriteTo(_buffer);
             _buffer.Append("\nstartxref\n").AppendInteger(xrefOffset).Append("\n%%EOF\n");
 
-            _target.Write(_buffer.Span);
+            Output(_buffer.Span);
             _position += _buffer.Length;
             _buffer.Clear();
+            FlushOutput();
             _target.Flush();
 
             _finished = true;
@@ -377,9 +388,10 @@ namespace LitoPDF.Pdf.Objects
 
             _buffer.Clear();
             _buffer.Append("startxref\n").AppendInteger(xrefOffset).Append("\n%%EOF\n");
-            _target.Write(_buffer.Span);
+            Output(_buffer.Span);
             _position += _buffer.Length;
             _buffer.Clear();
+            FlushOutput();
             _target.Flush();
 
             _finished = true;
@@ -393,15 +405,56 @@ namespace LitoPDF.Pdf.Objects
 
         private void WriteBytes(ReadOnlySpan<byte> bytes)
         {
-            _target.Write(bytes);
+            Output(bytes);
             _hash.AppendData(bytes);
             _position += bytes.Length;
+        }
+
+        private void Output(ReadOnlySpan<byte> bytes)
+        {
+            if (_output == null)
+            {
+                _target.Write(bytes);
+                return;
+            }
+
+            if (_outputLength + bytes.Length > _output.Length)
+            {
+                FlushOutput();
+
+                // a large block (a content stream, an image) goes on directly
+                if (bytes.Length >= _output.Length)
+                {
+                    _target.Write(bytes);
+                    return;
+                }
+            }
+
+            bytes.CopyTo(_output.AsSpan(_outputLength));
+            _outputLength += bytes.Length;
+        }
+
+        private void FlushOutput()
+        {
+            if (_output == null || _outputLength == 0)
+                return;
+
+            _target.Write(_output, 0, _outputLength);
+            _outputLength = 0;
         }
 
         public void Dispose()
         {
             _hash.Dispose();
             _compressed.Dispose();
+
+            // an unfinished document (cancelled, failed) does not write what is still gathered
+            if (_output != null && !_disposed)
+                System.Buffers.ArrayPool<byte>.Shared.Return(_output);
+
+            _disposed = true;
         }
+
+        private bool _disposed;
     }
 }

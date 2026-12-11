@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using LitoPDF.Drawing;
 using LitoPDF.Elements.Text.Calculation;
@@ -11,6 +11,12 @@ namespace LitoPDF.Elements.Text.Items
         public const string PageNumberPlaceholder = "123";
         public Func<IPageContext, string?> Source { get; set; } = _ => PageNumberPlaceholder;
         protected override bool EnableTextCache => false;
+
+        /// <summary>
+        /// Whether the number may change once later pages are laid out (the total, the pages of a section): the document
+        /// then needs a layout pass that counts the pages first. Only the current page number is known when it is drawn.
+        /// </summary>
+        public bool DependsOnLaterPages { get; init; } = true;
         
         public override TextMeasurementResult? Measure(TextMeasurementRequest request)
         {

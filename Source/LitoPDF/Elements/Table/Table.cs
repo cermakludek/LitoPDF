@@ -96,17 +96,23 @@ namespace LitoPDF.Elements.Table
         
         internal override SpacePlan Measure(Size availableSpace)
         {
-            if (!Cells.Any())
+            if (Cells.Count == 0)
                 return SpacePlan.FullRender(Size.Zero);
             
             UpdateColumnsWidth(availableSpace.Width);
             var renderingCommands = PlanLayout(availableSpace);
 
-            if (!renderingCommands.Any())
+            if (renderingCommands.Count == 0)
                 return SpacePlan.Wrap();
-            
-            var width = Columns.Sum(x => x.Width);
-            var height = renderingCommands.Max(x => x.Offset.Y + x.Size.Height);
+
+            var width = 0f;
+            foreach (var column in Columns)
+                width += column.Width;
+
+            var height = float.MinValue;
+            foreach (var command in renderingCommands)
+                height = Math.Max(height, command.Offset.Y + command.Size.Height);
+
             var tableSize = new Size(width, height);
 
             if (tableSize.Width > availableSpace.Width + Size.Epsilon)
@@ -126,7 +132,10 @@ namespace LitoPDF.Elements.Table
             var structure = Pdf.PdfDocumentCanvas.StructureOf(Canvas);
             var partOpened = structure != null && renderingCommands.Count > 0 && structure.Begin(this, PartType);
 
-            foreach (var command in renderingCommands.OrderBy(x => x.Cell.ZIndex))
+            // drawing order: by the cells' z-index (unique in a table), which is usually the planned order already
+            SortByZIndex(renderingCommands);
+
+            foreach (var command in renderingCommands)
             {
                 if (command.Measurement.Type == SpacePlanType.FullRender)
                     command.Cell.IsRendered = true;
@@ -154,9 +163,10 @@ namespace LitoPDF.Elements.Table
             if (partOpened)
                 structure!.End();
 
-            CurrentRow = FindLastRenderedRow(renderingCommands) + 1;
+            var lastRenderedRow = FindLastRenderedRow(renderingCommands);
+            CurrentRow = lastRenderedRow + 1;
             
-            var isFullRender = FindLastRenderedRow(renderingCommands) == StartingRowsCount;
+            var isFullRender = lastRenderedRow == StartingRowsCount;
             
             if (isFullRender)
                 ResetState();
@@ -199,14 +209,49 @@ namespace LitoPDF.Elements.Table
             return true;
         }
 
-        private int FindLastRenderedRow(ICollection<TableCellRenderingCommand> commands)
+        private static void SortByZIndex(List<TableCellRenderingCommand> commands)
         {
-            return commands
-                .GroupBy(x => x.Cell.Row)
-                .Where(x => x.All(y => y.Cell.IsRendered || y.Measurement.Type == SpacePlanType.FullRender))
-                .Select(x => x.Key)
-                .DefaultIfEmpty(0)
-                .Max();
+            for (var i = 1; i < commands.Count; i++)
+            {
+                if (commands[i - 1].Cell.ZIndex > commands[i].Cell.ZIndex)
+                {
+                    commands.Sort(static (x, y) => x.Cell.ZIndex.CompareTo(y.Cell.ZIndex));
+                    return;
+                }
+            }
+        }
+
+        /// <summary>The last row whose every planned cell is drawn completely (now or on an earlier page); 0 when there is none.</summary>
+        private static int FindLastRenderedRow(List<TableCellRenderingCommand> commands)
+        {
+            var lastRow = 0;
+
+            foreach (var command in commands)
+            {
+                var row = command.Cell.Row;
+
+                if (row <= lastRow || !IsDone(command))
+                    continue;
+
+                // every command of this row must be done
+                var rowIsDone = true;
+                foreach (var other in commands)
+                {
+                    if (other.Cell.Row == row && !IsDone(other))
+                    {
+                        rowIsDone = false;
+                        break;
+                    }
+                }
+
+                if (rowIsDone)
+                    lastRow = row;
+            }
+
+            return lastRow;
+
+            static bool IsDone(TableCellRenderingCommand command) =>
+                command.Cell.IsRendered || command.Measurement.Type == SpacePlanType.FullRender;
         }
         
         private void UpdateColumnsWidth(float availableWidth)
@@ -308,71 +353,107 @@ namespace LitoPDF.Elements.Table
 
             return Columns.Select(x => x.Width).ToArray();
         }
-        private ICollection<TableCellRenderingCommand> PlanLayout(Size availableSpace)
+        // Reused by every PlanLayout of this table (WI-07358): a plan is used before the next one is made (Measure, then
+        // Draw), and a table never plans itself again while it measures or draws its cells. The command objects are
+        // recycled too; nobody keeps them after the plan is used.
+        private readonly List<TableCellRenderingCommand> _plan = [];
+        private readonly List<TableCellRenderingCommand> _commandPool = [];
+        private readonly Dictionary<int, float> _rowBottomOffsets = [];
+        private float[] _columnOffsets = [];
+
+        private TableCellRenderingCommand RentCommand(int index)
+        {
+            if (index < _commandPool.Count)
+                return _commandPool[index];
+
+            var command = new TableCellRenderingCommand { Cell = null! };
+            _commandPool.Add(command);
+            return command;
+        }
+
+        private List<TableCellRenderingCommand> PlanLayout(Size availableSpace)
         {
             var columnOffsets = GetColumnLeftOffsets(Columns);
             
             var commands = GetRenderingCommands();
 
-            if (!commands.Any())
+            if (commands.Count == 0)
                 return commands;
 
             if (ExtendLastCellsToTableBottom)
             {
-                var tableHeight = commands.Max(cell => cell.Offset.Y + cell.Size.Height);
+                var tableHeight = float.MinValue;
+                foreach (var command in commands)
+                    tableHeight = Math.Max(tableHeight, command.Offset.Y + command.Size.Height);
+
                 AdjustLastCellSizes(tableHeight, commands);
             }
 
             return commands;
 
-            static float[] GetColumnLeftOffsets(IList<TableColumnDefinition> columns)
+            float[] GetColumnLeftOffsets(List<TableColumnDefinition> columns)
             {
-                var cellOffsets = new float[columns.Count + 1];
+                if (_columnOffsets.Length != columns.Count + 1)
+                    _columnOffsets = new float[columns.Count + 1];
+
+                var cellOffsets = _columnOffsets;
                 cellOffsets[0] = 0;
 
-                foreach (var column in Enumerable.Range(1, cellOffsets.Length - 1))
+                for (var column = 1; column < cellOffsets.Length; column++)
                     cellOffsets[column] = columns[column - 1].Width + cellOffsets[column - 1];
 
                 return cellOffsets;
             }
+
+            float RowBottom(int row) => _rowBottomOffsets.TryGetValue(row, out var offset) ? offset : 0;
             
-            ICollection<TableCellRenderingCommand> GetRenderingCommands()
+            List<TableCellRenderingCommand> GetRenderingCommands()
             {
-                var rowBottomOffsets = new DynamicDictionary<int, float>();
-                var commands = new List<TableCellRenderingCommand>();
-                
-                var cellsToTry = Enumerable
-                    .Range(CurrentRow, MaxRow - CurrentRow + 1)
-                    .SelectMany(x => CellsCache[x])
-                    // a cell spanning several rows whose content was fully drawn on an earlier page
-                    // is still listed under its bottom row; drawing it again would repeat its content
-                    .Where(x => !x.IsRendered);
+                var rowBottomOffsets = _rowBottomOffsets;
+                rowBottomOffsets.Clear();
+
+                var commands = _plan;
+                commands.Clear();
+                var pooled = 0;
                 
                 var currentRow = CurrentRow;
                 var maxRenderingRow = RowsCount;
-                
-                foreach (var cell in cellsToTry)
+                var stopped = false;
+
+                for (var cacheRow = CurrentRow; cacheRow <= MaxRow && !stopped; cacheRow++)
+                foreach (var cell in CellsCache[cacheRow])
                 {
+                    // a cell spanning several rows whose content was fully drawn on an earlier page
+                    // is still listed under its bottom row; drawing it again would repeat its content
+                    if (cell.IsRendered)
+                        continue;
+
                     // update position of previous row
                     if (cell.Row > currentRow)
                     {
-                        rowBottomOffsets[currentRow] = Math.Max(rowBottomOffsets[currentRow], rowBottomOffsets[currentRow - 1]);
+                        rowBottomOffsets[currentRow] = Math.Max(RowBottom(currentRow), RowBottom(currentRow - 1));
                             
-                        if (rowBottomOffsets[currentRow - 1] > availableSpace.Height + Size.Epsilon)
+                        if (RowBottom(currentRow - 1) > availableSpace.Height + Size.Epsilon)
+                        {
+                            stopped = true;
                             break;
+                        }
 
-                        foreach (var row in Enumerable.Range(cell.Row, cell.Row - currentRow))
-                            rowBottomOffsets[row] = Math.Max(rowBottomOffsets[row - 1], rowBottomOffsets[row]);
+                        for (var row = cell.Row; row < cell.Row + (cell.Row - currentRow); row++)
+                            rowBottomOffsets[row] = Math.Max(RowBottom(row - 1), RowBottom(row));
                         
                         currentRow = cell.Row;
                     }
                     
                     // cell visibility optimizations
                     if (cell.Row > maxRenderingRow + MaxRowSpan)
+                    {
+                        stopped = true;
                         break;
+                    }
 
                     // calculate cell position / size
-                    var topOffset = rowBottomOffsets[cell.Row - 1];
+                    var topOffset = RowBottom(cell.Row - 1);
                     
                     var availableWidth = GetCellWidth(cell);
                     var availableHeight = availableSpace.Height - topOffset;
@@ -395,57 +476,75 @@ namespace LitoPDF.Elements.Table
 
                     // update position of the last row that cell occupies
                     var bottomRow = cell.Row + cell.RowSpan - 1;
-                    rowBottomOffsets[bottomRow] = Math.Max(rowBottomOffsets[bottomRow], topOffset + cellSize.Height);
+                    rowBottomOffsets[bottomRow] = Math.Max(RowBottom(bottomRow), topOffset + cellSize.Height);
 
                     // accept cell to be rendered
-                    commands.Add(new TableCellRenderingCommand()
-                    {
-                        Cell = cell,
-                        Measurement = cellSize,
-                        Size = new Size(availableWidth, cellSize.Height),
-                        Offset = new Position(columnOffsets[cell.Column - 1], topOffset)
-                    });
+                    var command = RentCommand(pooled++);
+                    command.Cell = cell;
+                    command.Measurement = cellSize;
+                    command.Size = new Size(availableWidth, cellSize.Height);
+                    command.Offset = new Position(columnOffsets[cell.Column - 1], topOffset);
+                    commands.Add(command);
                 }
 
-                if (!commands.Any())
+                if (commands.Count == 0)
                     return commands;
 
-                var maxRow = commands.Select(x => x.Cell).Max(x => x.Row + x.RowSpan);
+                var maxRow = int.MinValue;
+                foreach (var command in commands)
+                    maxRow = Math.Max(maxRow, command.Cell.Row + command.Cell.RowSpan);
 
-                foreach (var row in Enumerable.Range(CurrentRow, maxRow - CurrentRow))
-                    rowBottomOffsets[row] = Math.Max(rowBottomOffsets[row - 1], rowBottomOffsets[row]);   
+                for (var row = CurrentRow; row < maxRow; row++)
+                    rowBottomOffsets[row] = Math.Max(RowBottom(row - 1), RowBottom(row));
 
-                AdjustCellSizes(commands, rowBottomOffsets);
+                AdjustCellSizes(commands);
                 
-                // corner case: reject cell if other cells within the same row are rejected
-                return commands.Where(x => x.Cell.Row <= maxRenderingRow).ToList();
+                // corner case: reject cell if other cells within the same row are rejected (in place, order kept)
+                var kept = 0;
+                for (var i = 0; i < commands.Count; i++)
+                {
+                    if (commands[i].Cell.Row <= maxRenderingRow)
+                        commands[kept++] = commands[i];
+                }
+
+                commands.RemoveRange(kept, commands.Count - kept);
+                return commands;
             }
             
             // corner sase: if two cells end up on the same row (a.Row + a.RowSpan = b.Row + b.RowSpan),
             // bottom edges of their bounding boxes should be at the same level
-            static void AdjustCellSizes(ICollection<TableCellRenderingCommand> commands, DynamicDictionary<int, float> rowBottomOffsets)
+            void AdjustCellSizes(List<TableCellRenderingCommand> commands)
             {
                 foreach (var command in commands)
                 {
                     var lastRow = command.Cell.Row + command.Cell.RowSpan - 1;
-                    var height = rowBottomOffsets[lastRow] - command.Offset.Y;
+                    var height = RowBottom(lastRow) - command.Offset.Y;
                     
                     command.Size = new Size(command.Size.Width, height);
-                    command.Offset = new Position(command.Offset.X, rowBottomOffsets[command.Cell.Row - 1]);
+                    command.Offset = new Position(command.Offset.X, RowBottom(command.Cell.Row - 1));
                 }
             }
-            
+
             // corner sase: all cells, that are last ones in their respective columns, should take all remaining space
-            static void AdjustLastCellSizes(float tableHeight, ICollection<TableCellRenderingCommand> commands)
+            static void AdjustLastCellSizes(float tableHeight, List<TableCellRenderingCommand> commands)
             {
-                var columnsCount = commands.Select(x => x.Cell).Max(x => x.Column + x.ColumnSpan - 1);
+                var columnsCount = int.MinValue;
+                foreach (var command in commands)
+                    columnsCount = Math.Max(columnsCount, command.Cell.Column + command.Cell.ColumnSpan - 1);
                 
-                foreach (var column in Enumerable.Range(1, columnsCount))
+                for (var column = 1; column <= columnsCount; column++)
                 {
-                    var lastCellInColumn = commands
-                        .Where(x => x.Cell.Column <= column && column < x.Cell.Column + x.Cell.ColumnSpan)
-                        .OrderByDescending(x => x.Cell.Row + x.Cell.RowSpan)
-                        .FirstOrDefault();
+                    // the first of the cells in the column that end lowest
+                    TableCellRenderingCommand? lastCellInColumn = null;
+
+                    foreach (var command in commands)
+                    {
+                        if (command.Cell.Column <= column && column < command.Cell.Column + command.Cell.ColumnSpan
+                            && (lastCellInColumn == null || command.Cell.Row + command.Cell.RowSpan > lastCellInColumn.Cell.Row + lastCellInColumn.Cell.RowSpan))
+                        {
+                            lastCellInColumn = command;
+                        }
+                    }
                 
                     if (lastCellInColumn == null)
                         continue;

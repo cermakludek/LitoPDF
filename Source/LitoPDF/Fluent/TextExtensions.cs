@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using LitoPDF.Drawing;
@@ -48,7 +48,7 @@ namespace LitoPDF.Fluent
 
     public class TextDescriptor
     {
-        private ICollection<TextBlock> TextBlocks { get; } = new List<TextBlock>();
+        private List<TextBlock> TextBlocks { get; } = new List<TextBlock>(1);
         private TextStyle? DefaultStyle { get; set; }
         internal HorizontalAlignment? Alignment { get; set; }
         private float Spacing { get; set; } = 0f;
@@ -85,10 +85,10 @@ namespace LitoPDF.Fluent
 
         private void AddItemToLastTextBlock(ITextBlockItem item)
         {
-            if (!TextBlocks.Any())
+            if (TextBlocks.Count == 0)
                 TextBlocks.Add(new TextBlock());
 
-            var lastTextBlock = TextBlocks.Last();
+            var lastTextBlock = TextBlocks[TextBlocks.Count - 1];
 
             // TextBlock with only one Span with empty text is a special case.
             // It represents an empty line with a given text style (e.g. text height).
@@ -113,6 +113,14 @@ namespace LitoPDF.Fluent
         {
             if (text == null)
                 return new TextSpanDescriptor(_ => { });
+
+            // the common case, one line: no lists (a grid export has tens of thousands of such texts)
+            if (text.IndexOf('\n') < 0 && text.IndexOf('\r') < 0)
+            {
+                var span = new TextBlockSpan { Text = text };
+                AddItemToLastTextBlock(span);
+                return new TextSpanDescriptor(x => span.Style = x);
+            }
 
             var items = text
                 .Replace("\r", string.Empty)
@@ -148,9 +156,9 @@ namespace LitoPDF.Fluent
             return Span(Environment.NewLine);
         }
 
-        private TextPageNumberDescriptor PageNumber(Func<IPageContext, int?> pageNumber)
+        private TextPageNumberDescriptor PageNumber(Func<IPageContext, int?> pageNumber, bool dependsOnLaterPages = true)
         {
-            var textBlockItem = new TextBlockPageNumber();
+            var textBlockItem = new TextBlockPageNumber { DependsOnLaterPages = dependsOnLaterPages };
             AddItemToLastTextBlock(textBlockItem);
 
             return new TextPageNumberDescriptor(x => textBlockItem.Style = x, x => textBlockItem.Source = context => x(pageNumber(context)));
@@ -158,7 +166,7 @@ namespace LitoPDF.Fluent
 
         public TextPageNumberDescriptor CurrentPageNumber()
         {
-            return PageNumber(x => x.CurrentPage);
+            return PageNumber(x => x.CurrentPage, dependsOnLaterPages: false);
         }
 
         public TextPageNumberDescriptor TotalPages()
@@ -254,14 +262,15 @@ namespace LitoPDF.Fluent
 
         internal void Compose(IContainer container)
         {
-            TextBlocks.ToList().ForEach(x => x.Alignment ??= Alignment);
+            foreach (var textBlock in TextBlocks)
+                textBlock.Alignment ??= Alignment;
 
             if (DefaultStyle != null)
                 container = container.DefaultTextStyle(DefaultStyle);
 
             if (TextBlocks.Count == 1)
             {
-                container.Element(TextBlocks.First());
+                container.Element(TextBlocks[0]);
                 return;
             }
 

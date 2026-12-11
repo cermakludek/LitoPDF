@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -128,7 +128,12 @@ namespace LitoPDF.Drawing
             }
         }
 
-        public static DocumentSpecificFontManager MakeDocumentSpecific()
+        /// <summary>The callback of <see cref="RegisterSubsetCallback"/>, the default of every document.</summary>
+        internal static Action<DocumentSpecificFontManager, IEnumerable<FontToBeSubset>>? SubsetCallback => _subsetCallback;
+
+        public static DocumentSpecificFontManager MakeDocumentSpecific() => MakeDocumentSpecific(_subsetCallback);
+
+        internal static DocumentSpecificFontManager MakeDocumentSpecific(Action<DocumentSpecificFontManager, IEnumerable<FontToBeSubset>>? subsetCallback)
         {
             // we must clone the dictionaries to avoid sharing the same instances between different documents
             // which might be processed in parallel
@@ -143,7 +148,7 @@ namespace LitoPDF.Drawing
                 ShaperFonts = new ConcurrentDictionary<TextStyle, Font>(ShaperFonts),
                 Fonts = new ConcurrentDictionary<TextStyle, SKFont>(Fonts),
                 TextShapers = new ConcurrentDictionary<TextStyle, TextShaper>(TextShapers),
-                SubsetCallback = _subsetCallback
+                SubsetCallback = subsetCallback
             };
         }
     }

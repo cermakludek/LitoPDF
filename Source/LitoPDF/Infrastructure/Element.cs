@@ -11,10 +11,8 @@ namespace LitoPDF.Infrastructure
         internal IPageContext PageContext { get; set; } = null!;
         internal ICanvas Canvas { get; set; } = null!;
         
-        internal virtual IEnumerable<Element?> GetChildren()
-        {
-            yield break;
-        }
+        // an empty array, not an iterator: enumerating it allocates nothing
+        internal virtual IEnumerable<Element?> GetChildren() => Array.Empty<Element?>();
 
         internal virtual void CreateProxy(Func<Element?, Element> create)
         {

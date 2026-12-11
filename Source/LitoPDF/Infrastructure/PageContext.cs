@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using LitoPDF.Drawing;
@@ -13,6 +13,9 @@ namespace LitoPDF.Infrastructure
         public int CurrentPage { get; private set; }
 
         public required DocumentSpecificFontManager FontManager { get; set; }
+
+        /// <summary>The settings of the generation (WI-07358); the process-wide defaults unless the document gives its own.</summary>
+        public ResolvedSettings Settings { get; init; } = ResolvedSettings.Defaults;
 
         internal void SetPageNumber(int number)
         {
@@ -42,7 +45,14 @@ namespace LitoPDF.Infrastructure
 
         public DocumentLocation? GetLocation(string name)
         {
-            return Locations.Find(x => x.Name == name);
+            // a handful of locations: a loop, no closure allocated for every page number shown
+            foreach (var location in Locations)
+            {
+                if (location.Name == name)
+                    return location;
+            }
+
+            return null;
         }
 
         public int GetPageNumbers()

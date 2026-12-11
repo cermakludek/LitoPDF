@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using LitoPDF.Drawing;
@@ -29,11 +29,17 @@ namespace LitoPDF.Elements.Text.Items
         private TextShapingResult? TextShapingResult { get; set; }
         private ushort? SpaceCodepoint { get; set; }
 
-        // every glyph shaped by this span since the last reset; the text of some spans
-        // (e.g. page numbers) changes between pages, so the last shaping result is not enough
-        private HashSet<uint> UsedGlyphs { get; } = new();
+        // every glyph shaped by this span since the last reset, for a font subset callback (only then: LitoPDF's own
+        // writer records the glyphs it draws); the text of some spans (e.g. page numbers) changes between pages, so the
+        // last shaping result is not enough
+        private HashSet<uint>? UsedGlyphs { get; set; }
 
-        private Dictionary<MeasurementCacheKey, TextMeasurementResult?> MeasureCache = new ();
+        // measurements by request: nearly every span is measured with one request only (its width in one line), so the
+        // first one is kept in fields and a dictionary is made only for a second one
+        private bool HasCachedMeasurement { get; set; }
+        private MeasurementCacheKey CachedMeasurementKey { get; set; }
+        private TextMeasurementResult? CachedMeasurement { get; set; }
+        private Dictionary<MeasurementCacheKey, TextMeasurementResult?>? MeasureCache { get; set; }
         protected virtual bool EnableTextCache => true;
 
         /// <summary>
@@ -44,16 +50,23 @@ namespace LitoPDF.Elements.Text.Items
         {
             TextShapingResult = null;
             SpaceCodepoint = null;
-            MeasureCache.Clear();
-            UsedGlyphs.Clear();
+            HasCachedMeasurement = false;
+            CachedMeasurement = null;
+            MeasureCache = null;
+            UsedGlyphs = null;
         }
 
-        private TextShapingResult Shape(TextShaper textShaper)
+        private TextShapingResult Shape(TextShaper textShaper, DocumentSpecificFontManager fontManager)
         {
             var result = textShaper.Shape(Text);
 
-            for (var i = 0; i < result.Length; i++)
-                UsedGlyphs.Add(result[i].Codepoint);
+            if (fontManager.HasSubsetCallback)
+            {
+                UsedGlyphs ??= new HashSet<uint>();
+
+                for (var i = 0; i < result.Length; i++)
+                    UsedGlyphs.Add(result[i].Codepoint);
+            }
 
             return result;
         }
@@ -77,9 +90,23 @@ namespace LitoPDF.Elements.Text.Items
                 IsFirstElementInLine = request.IsFirstElementInLine
             };
 
-            if (!MeasureCache.TryGetValue(cacheKey, out var result))
+            if (HasCachedMeasurement && CachedMeasurementKey == cacheKey)
+                return CachedMeasurement;
+
+            if (MeasureCache != null && MeasureCache.TryGetValue(cacheKey, out var cached))
+                return cached;
+
+            var result = MeasureWithoutCache(request);
+
+            if (!HasCachedMeasurement)
             {
-                result = MeasureWithoutCache(request);
+                HasCachedMeasurement = true;
+                CachedMeasurementKey = cacheKey;
+                CachedMeasurement = result;
+            }
+            else
+            {
+                MeasureCache ??= new Dictionary<MeasurementCacheKey, TextMeasurementResult?>();
                 MeasureCache[cacheKey] = result;
             }
 
@@ -92,7 +119,7 @@ namespace LitoPDF.Elements.Text.Items
                 TextShapingResult = null;
 
             var textShaper = request.PageContext.FontManager.ToTextShaper(Style);
-            TextShapingResult ??= Shape(textShaper);
+            TextShapingResult ??= Shape(textShaper, request.PageContext.FontManager);
 
             var fontMetrics = request.PageContext.FontManager.ToFontMetrics(Style);
             SpaceCodepoint = textShaper.SpaceGlyph;
@@ -206,7 +233,7 @@ namespace LitoPDF.Elements.Text.Items
         /// </summary>
         public virtual IReadOnlyCollection<uint>? GetGlyphCodepoints(DocumentSpecificFontManager fontManager)
         {
-            if (UsedGlyphs.Count == 0)
+            if (UsedGlyphs == null || UsedGlyphs.Count == 0)
                 return null;
 
             return UsedGlyphs;
@@ -215,6 +242,7 @@ namespace LitoPDF.Elements.Text.Items
         protected void AddGlyphsUsedBy(string text, DocumentSpecificFontManager fontManager)
         {
             var result = fontManager.ToTextShaper(Style).Shape(text);
+            UsedGlyphs ??= new HashSet<uint>();
 
             for (var i = 0; i < result.Length; i++)
                 UsedGlyphs.Add(result[i].Codepoint);
@@ -228,7 +256,7 @@ namespace LitoPDF.Elements.Text.Items
 
             // if we're here post-subset, we need to re-shape the text because the glyph IDs will have changed
             var textShaper = request.PageContext.FontManager.ToTextShaper(Style);
-            TextShapingResult ??= Shape(textShaper);
+            TextShapingResult ??= Shape(textShaper, request.PageContext.FontManager);
 
             // the layout passes draw nothing: shaping above is all they need (it records the used glyphs)
             if (request.Canvas is FreeCanvas)

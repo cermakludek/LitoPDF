@@ -1,6 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using LitoPDF.Drawing;
 using LitoPDF.Elements.Text.Calculation;
 using LitoPDF.Elements.Text.Items;
@@ -24,38 +25,55 @@ namespace LitoPDF.Elements.Text
 
         private bool FontFallbackApplied { get; set; } = false;
 
-        // The lines of the last layout request. Measure and Draw ask for the same lines several times per page;
-        // items with content that depends on the page (page numbers, embedded elements) are never cached.
+        // Line breaking per width and position in the text (WI-07358). Measure and Draw ask for the lines several times per
+        // page, with different heights (a table measures a cell against the space left below the rows above it), and every
+        // layout pass asks again. The lines do not depend on the height, which only decides how many of them fit, so a
+        // cache entry keeps the lines broken so far from one start position at one width and breaks more only when a larger
+        // height needs them. Two entries: the start of the text (kept across passes) and the latest continuation on a
+        // later page. Items with content that depends on the page (page numbers, embedded elements) are never cached.
         private bool CanCacheLines { get; set; }
-        private List<TextLine>? CachedLines { get; set; }
-        private float CachedWidth { get; set; }
-        private float CachedHeight { get; set; }
-        private int CachedElementIndex { get; set; }
-        private int CachedQueueCount { get; set; }
+        private LineCache? StartLines { get; set; }
+        private LineCache? ContinuedLines { get; set; }
 
-        private List<TextLine> GetLines(float availableWidth, float availableHeight)
+        /// <summary>The lines that fit into the space, from the current position in the text.</summary>
+        private ReadOnlySpan<TextLine> GetLines(float availableWidth, float availableHeight)
         {
-            if (CachedLines != null &&
-                CachedWidth == availableWidth &&
-                CachedHeight == availableHeight &&
-                CachedElementIndex == CurrentElementIndex &&
-                CachedQueueCount == RenderingQueue.Count)
+            if (!CanCacheLines)
+                return CollectionsMarshal.AsSpan(DivideTextItemsIntoLines(availableWidth, availableHeight));
+
+            var atStart = CurrentElementIndex == 0 && RenderingQueue.Count == Items.Count;
+            var cache = atStart ? StartLines : ContinuedLines;
+
+            if (cache == null || cache.Width != availableWidth || cache.ElementIndex != CurrentElementIndex || cache.QueueCount != RenderingQueue.Count)
             {
-                return CachedLines;
+                cache = new LineCache(availableWidth, CurrentElementIndex, RenderingQueue.Count, Items.Count - RenderingQueue.Count);
+
+                if (atStart)
+                    StartLines = cache;
+                else
+                    ContinuedLines = cache;
             }
 
-            var lines = DivideTextItemsIntoLines(availableWidth, availableHeight);
+            return cache.Fit(this, availableHeight);
+        }
 
-            if (CanCacheLines)
+        /// <summary>Drops the cached lines: after font subsetting the glyphs and their widths have changed.</summary>
+        internal void ClearLineCache()
+        {
+            StartLines = null;
+            ContinuedLines = null;
+        }
+
+        /// <summary>Drops the lines and the shaping results of the spans; they are computed again when needed.</summary>
+        private void ReleaseLayout()
+        {
+            ClearLineCache();
+
+            foreach (var item in Items)
             {
-                CachedLines = lines;
-                CachedWidth = availableWidth;
-                CachedHeight = availableHeight;
-                CachedElementIndex = CurrentElementIndex;
-                CachedQueueCount = RenderingQueue.Count;
+                if (item is TextBlockSpan span)
+                    span.ClearTextShapingResult();
             }
-
-            return lines;
         }
 
         public void ResetState()
@@ -63,7 +81,6 @@ namespace LitoPDF.Elements.Text
             ApplyFontFallback();
             InitializeQueue();
             CurrentElementIndex = 0;
-            CachedLines = null;
 
             CanCacheLines = true;
             foreach (var item in Items)
@@ -92,7 +109,9 @@ namespace LitoPDF.Elements.Text
                 if (FontFallbackApplied)
                     return;
 
-                Items = Items.ApplyFontFallback(PageContext).ToList();
+                // a new list only when a span is split: nearly every text has all its characters in its font
+                if (Items.NeedsFontFallback(PageContext))
+                    Items = Items.ApplyFontFallback(PageContext).ToList();
                 FontFallbackApplied = true;
             }
         }
@@ -116,7 +135,7 @@ namespace LitoPDF.Elements.Text
 
             var lines = GetLines(availableSpace.Width, availableSpace.Height);
 
-            if (lines.Count == 0)
+            if (lines.Length == 0)
                 return SpacePlan.Wrap();
 
             var width = 0f;
@@ -158,20 +177,33 @@ namespace LitoPDF.Elements.Text
             SetDefaultAlignment();
 
             var lines = GetLines(availableSpace.Width, availableSpace.Height);
-            CachedLines = null;
 
-            if (lines.Count == 0)
+            if (lines.Length == 0)
                 return;
 
             // tagged PDF: a text block is a paragraph, continued on the next page by the same element
             var structure = Pdf.PdfDocumentCanvas.StructureOf(Canvas);
             var opened = structure != null && structure.Begin(this, Pdf.Tagging.StructureType.P);
 
+            // one request for every item: the items read it while they draw and keep nothing of it
+            var textDrawingRequest = new TextDrawingRequest
+            {
+                Canvas = Canvas,
+                PageContext = PageContext
+            };
+
+            var lineItems = new List<TextLineElement>();
             var topOffset = 0f;
             foreach (var line in lines)
             {
                 var leftOffset = 0f;
-                var lineItems = line.Elements.Where(x => x.Measurement.Width > 0.0).ToList();
+
+                lineItems.Clear();
+                foreach (var element in line.Elements)
+                {
+                    if (element.Measurement.Width > 0.0)
+                        lineItems.Add(element);
+                }
 
                 // alignment applies to the whole line, not to each span separately
                 var lineOffset = GetLineAlignmentOffset(lineItems);
@@ -179,17 +211,10 @@ namespace LitoPDF.Elements.Text
                 foreach (var item in lineItems)
                 {
                     var itemOffset = lineOffset;
-                    var textDrawingRequest = new TextDrawingRequest
-                    {
-                        Canvas = Canvas,
-                        PageContext = PageContext,
-
-                        StartIndex = item.Measurement.StartIndex,
-                        EndIndex = item.Measurement.EndIndex,
-
-                        TextSize = new Size(item.Measurement.Width, line.LineHeight),
-                        TotalAscent = line.Ascent
-                    };
+                    textDrawingRequest.StartIndex = item.Measurement.StartIndex;
+                    textDrawingRequest.EndIndex = item.Measurement.EndIndex;
+                    textDrawingRequest.TextSize = new Size(item.Measurement.Width, line.LineHeight);
+                    textDrawingRequest.TotalAscent = line.Ascent;
 
                     var canvasOffset = ContentDirection == ContentDirection.LeftToRight
                         ? new Position(leftOffset + itemOffset, topOffset - line.Ascent)
@@ -215,12 +240,20 @@ namespace LitoPDF.Elements.Text
             for (var i = 0; i < finishedItems; i++)
                 RenderingQueue.Dequeue();
 
-            var lastLineElements = lines[lines.Count - 1].Elements;
+            var lastLineElements = lines[lines.Length - 1].Elements;
             var lastElementMeasurement = lastLineElements[lastLineElements.Count - 1].Measurement;
             CurrentElementIndex = lastElementMeasurement.IsLast ? 0 : lastElementMeasurement.NextIndex;
 
             if (RenderingQueue.Count == 0)
+            {
                 ResetState();
+
+                // drawn completely for good (WI-07358): the shaped glyphs and the lines are not needed any more, so a long
+                // document does not keep the layout of every page it has already written. A text drawn again (a page
+                // header, a repeated table header) is shaped again, with the same result.
+                if (Canvas is not FreeCanvas)
+                    ReleaseLayout();
+            }
 
             float GetLineAlignmentOffset(List<TextLineElement> lineItems)
             {
@@ -263,18 +296,12 @@ namespace LitoPDF.Elements.Text
         {
             // the rendering queue holds the tail of Items, in order: walk it by index instead of copying it
             var nextItem = Items.Count - RenderingQueue.Count;
-            var firstItem = Items.Count > 0 ? Items[0] : null;
             var currentItemIndex = CurrentElementIndex;
             var currentHeight = 0f;
             var lines = new List<TextLine>();
 
-            while (nextItem < Items.Count)
+            while (BreakLine(availableWidth, ref nextItem, ref currentItemIndex) is { } line)
             {
-                var line = GetNextLine();
-
-                if (line.Elements.Count == 0)
-                    break;
-
                 if (currentHeight + line.LineHeight > availableHeight + Size.Epsilon)
                     break;
 
@@ -283,54 +310,111 @@ namespace LitoPDF.Elements.Text
             }
 
             return lines;
+        }
 
-            TextLine GetNextLine()
+        /// <summary>
+        /// The next line from the item <paramref name="nextItem"/> at the glyph <paramref name="currentItemIndex"/>, both moved
+        /// past it; null at the end of the text or when the next item does not fit even into an empty line.
+        /// </summary>
+        private TextLine? BreakLine(float availableWidth, ref int nextItem, ref int currentItemIndex)
+        {
+            if (nextItem >= Items.Count)
+                return null;
+
+            var firstItem = Items[0];
+            var currentWidth = 0f;
+            var currentLineElements = new List<TextLineElement>();
+
+            // one request for the items of the line: an item reads it while it measures and keeps nothing of it
+            var measurementRequest = new TextMeasurementRequest
             {
-                var currentWidth = 0f;
+                Canvas = Canvas,
+                PageContext = PageContext
+            };
 
-                var currentLineElements = new List<TextLineElement>();
+            while (true)
+            {
+                if (nextItem >= Items.Count)
+                    break;
+
+                var currentElement = Items[nextItem];
+
+                measurementRequest.StartIndex = currentItemIndex;
+                measurementRequest.AvailableWidth = availableWidth - currentWidth;
+                measurementRequest.IsFirstElementInBlock = currentElement == firstItem;
+                measurementRequest.IsFirstElementInLine = currentLineElements.Count == 0;
+
+                var measurementResponse = currentElement.Measure(measurementRequest);
+
+                if (measurementResponse == null)
+                    break;
+
+                currentLineElements.Add(new TextLineElement
+                {
+                    Item = currentElement,
+                    Measurement = measurementResponse
+                });
+
+                currentWidth += measurementResponse.Width;
+                currentItemIndex = measurementResponse.NextIndex;
+
+                if (!measurementResponse.IsLast)
+                    break;
+
+                currentItemIndex = 0;
+                nextItem++;
+            }
+
+            return currentLineElements.Count == 0 ? null : TextLine.From(currentLineElements);
+        }
+
+        /// <summary>
+        /// The lines of a text from one start position at one width, broken lazily: as many as the largest height asked for
+        /// so far needs (and the first one that did not fit). <see cref="Fit"/> returns the same lines, in the same order and
+        /// with the same height sums, as breaking the text anew for that height.
+        /// </summary>
+        private sealed class LineCache(float width, int elementIndex, int queueCount, int nextItem)
+        {
+            public float Width { get; } = width;
+            public int ElementIndex { get; } = elementIndex;
+            public int QueueCount { get; } = queueCount;
+
+            private readonly List<TextLine> _lines = [];
+            private int _nextItem = nextItem;
+            private int _itemIndex = elementIndex;
+            private bool _ended;
+
+            public ReadOnlySpan<TextLine> Fit(TextBlock block, float availableHeight)
+            {
+                var height = 0f;
+                var count = 0;
 
                 while (true)
                 {
-                    if (nextItem >= Items.Count)
-                        break;
-
-                    var currentElement = Items[nextItem];
-
-                    var measurementRequest = new TextMeasurementRequest
+                    if (count == _lines.Count)
                     {
-                        Canvas = Canvas,
-                        PageContext = PageContext,
+                        if (_ended)
+                            break;
 
-                        StartIndex = currentItemIndex,
-                        AvailableWidth = availableWidth - currentWidth,
+                        if (block.BreakLine(Width, ref _nextItem, ref _itemIndex) is not { } next)
+                        {
+                            _ended = true;
+                            break;
+                        }
 
-                        IsFirstElementInBlock = currentElement == firstItem,
-                        IsFirstElementInLine = currentLineElements.Count == 0
-                    };
+                        _lines.Add(next);
+                    }
 
-                    var measurementResponse = currentElement.Measure(measurementRequest);
+                    var line = _lines[count];
 
-                    if (measurementResponse == null)
+                    if (height + line.LineHeight > availableHeight + Size.Epsilon)
                         break;
 
-                    currentLineElements.Add(new TextLineElement
-                    {
-                        Item = currentElement,
-                        Measurement = measurementResponse
-                    });
-
-                    currentWidth += measurementResponse.Width;
-                    currentItemIndex = measurementResponse.NextIndex;
-
-                    if (!measurementResponse.IsLast)
-                        break;
-
-                    currentItemIndex = 0;
-                    nextItem++;
+                    height += line.LineHeight;
+                    count++;
                 }
 
-                return TextLine.From(currentLineElements);
+                return CollectionsMarshal.AsSpan(_lines)[..count];
             }
         }
     }

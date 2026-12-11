@@ -161,6 +161,11 @@ namespace LitoPDF.Drawing
     {
         public ushort Codepoint;
 
+        // which bearings are known: 32 bytes per glyph instead of 40 with two nullable floats (WI-07358); the shaping
+        // results of a document are kept until its text is drawn
+        private byte _bearings;
+        private const byte HasRBearing = 1, HasLBearing = 2;
+
         /// <summary>UTF-16 index of the first character of the cluster this glyph belongs to.</summary>
         public uint Cluster;
         public SKPoint Position;
@@ -170,8 +175,29 @@ namespace LitoPDF.Drawing
         /// Letter spacing inserted between the previous glyph (in buffer order) and this one.
         /// </summary>
         public float SpacingBefore;
-        public float? RBearing { get; set; }
-        public float? LBearing { get; set; }
+
+        private float _rBearing;
+        private float _lBearing;
+
+        public float? RBearing
+        {
+            readonly get => (_bearings & HasRBearing) != 0 ? _rBearing : null;
+            set
+            {
+                _rBearing = value ?? 0;
+                _bearings = (byte)(value.HasValue ? _bearings | HasRBearing : _bearings & ~HasRBearing);
+            }
+        }
+
+        public float? LBearing
+        {
+            readonly get => (_bearings & HasLBearing) != 0 ? _lBearing : null;
+            set
+            {
+                _lBearing = value ?? 0;
+                _bearings = (byte)(value.HasValue ? _bearings | HasLBearing : _bearings & ~HasLBearing);
+            }
+        }
     }
 
     public class TextShapingResult : IEnumerable<ShapedGlyph>

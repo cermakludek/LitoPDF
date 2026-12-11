@@ -252,6 +252,13 @@ namespace LitoPDF.Pdf
             return resources;
         }
 
+        /// <summary>Stops a document that is cancelled or over its page limit: nothing more is written, the output is incomplete.</summary>
+        internal void Abort()
+        {
+            _finished = true;
+            _pageReference = null;
+        }
+
         public void EndDocument()
         {
             // RenderPass ends the document also when drawing failed; the output is discarded then, so nothing more is

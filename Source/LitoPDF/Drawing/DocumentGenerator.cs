@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using LitoPDF.Drawing.Exceptions;
 using LitoPDF.Drawing.Proxy;
 using LitoPDF.Elements;
@@ -21,23 +22,28 @@ namespace LitoPDF.Drawing
             NativeDependencyCompatibilityChecker.Test();
         }
 
-        internal static int GeneratePdf(Stream stream, IDocument document)
+        internal static int GeneratePdf(Stream stream, IDocument document, DocumentSettings? settings = null, CancellationToken cancellationToken = default)
         {
-            CheckIfStreamIsCompatible(stream);
+            CheckIfStreamIsWritable(stream);
 
             var metadata = document.GetMetadata();
+            var resolved = ResolvedSettings.Resolve(settings ?? metadata.Settings);
 
-            if (Settings.PdfWriter == PdfWriter.LitoPdf)
+            if (resolved.PdfWriter == PdfWriter.LitoPdf)
             {
+                // the own writer only appends (it counts the offsets itself), so any writable stream will do: a network
+                // or blob stream needs no seeking (PdfFileWriter gathers small writes for a stream not in memory)
                 using var pdfCanvas = new Pdf.PdfDocumentCanvas(stream, metadata);
-                return RenderDocument(pdfCanvas, document);
+                return RenderDocument(pdfCanvas, document, metadata, resolved, cancellationToken);
             }
+
+            CheckIfStreamIsSeekable(stream);
 
             if (metadata.Encryption != null)
                 throw new NotSupportedException("The SkiaSharp PDF writer cannot encrypt; use Settings.PdfWriter = PdfWriter.LitoPdf.");
 
             var canvas = new PdfCanvas(stream, metadata);
-            return RenderDocument(canvas, document);
+            return RenderDocument(canvas, document, metadata, resolved, cancellationToken);
         }
 
         /// <summary>
@@ -47,34 +53,42 @@ namespace LitoPDF.Drawing
         internal static byte[] GeneratePdfForImport(IDocument document)
         {
             using var stream = new MemoryStream();
-            using var pdfCanvas = new Pdf.PdfDocumentCanvas(stream, document.GetMetadata().WithoutEncryption());
-            RenderDocument(pdfCanvas, document);
+            var metadata = document.GetMetadata();
+            using var pdfCanvas = new Pdf.PdfDocumentCanvas(stream, metadata.WithoutEncryption());
+            RenderDocument(pdfCanvas, document, metadata, ResolvedSettings.Resolve(metadata.Settings));
             return stream.ToArray();
         }
 
         internal static void GenerateXps(Stream stream, IDocument document)
         {
-            CheckIfStreamIsCompatible(stream);
+            CheckIfStreamIsWritable(stream);
+            CheckIfStreamIsSeekable(stream);
 
             var metadata = document.GetMetadata();
             var canvas = new XpsCanvas(stream, metadata);
-            RenderDocument(canvas, document);
+            RenderDocument(canvas, document, metadata);
         }
 
-        private static void CheckIfStreamIsCompatible(Stream stream)
+        private static void CheckIfStreamIsWritable(Stream stream)
         {
+            ArgumentNullException.ThrowIfNull(stream);
+
             if (!stream.CanWrite)
                 throw new ArgumentException("The library requires a Stream object with the 'write' capability available (the CanWrite flag). Please consider using the MemoryStream class.");
+        }
 
+        // the SkiaSharp writers (PDF, XPS) may seek in their output
+        private static void CheckIfStreamIsSeekable(Stream stream)
+        {
             if (!stream.CanSeek)
-                throw new ArgumentException("The library requires a Stream object with the 'seek' capability available (the CanSeek flag). Please consider using the MemoryStream class.");
+                throw new ArgumentException("The SkiaSharp writers require a Stream object with the 'seek' capability available (the CanSeek flag). Please consider using the MemoryStream class, or LitoPDF's own PDF writer, which needs no seeking.");
         }
 
         internal static ICollection<byte[]> GenerateImages(IDocument document)
         {
             var metadata = document.GetMetadata();
             using var canvas = new ImageCanvas(metadata);
-            RenderDocument(canvas, document);
+            RenderDocument(canvas, document, metadata);
 
             return canvas.Images;
         }
@@ -82,7 +96,7 @@ namespace LitoPDF.Drawing
         internal static ICollection<string> GenerateSvg(IDocument document)
         {
             using var canvas = new SvgCanvas();
-            RenderDocument(canvas, document);
+            RenderDocument(canvas, document, document.GetMetadata());
 
             return canvas.Images;
         }
@@ -90,45 +104,126 @@ namespace LitoPDF.Drawing
         internal static ICollection<PreviewerPicture> GeneratePreviewerPictures(IDocument document)
         {
             using var canvas = new SkiaPictureCanvas();
-            RenderDocument(canvas, document);
+            RenderDocument(canvas, document, document.GetMetadata());
             return canvas.Pictures;
         }
 
-        internal static int RenderDocument<TCanvas>(TCanvas canvas, IDocument document)
+        private static int RenderDocument<TCanvas>(TCanvas canvas, IDocument document, DocumentMetadata metadata)
             where TCanvas : ICanvas, IRenderingCanvas
         {
+            return RenderDocument(canvas, document, metadata, ResolvedSettings.Resolve(metadata.Settings));
+        }
+
+        /// <summary>
+        /// Lays the document out and draws it on <paramref name="canvas"/>. One pass when nothing on a page depends on later
+        /// pages; otherwise (the total number of pages, page numbers of sections, dynamic components, which see the total) a
+        /// first pass on a <see cref="FreeCanvas"/> counts the pages, and the second draws. A font subset callback adds a
+        /// pass that collects the glyphs.
+        /// </summary>
+        internal static int RenderDocument<TCanvas>(TCanvas canvas, IDocument document, DocumentMetadata metadata, ResolvedSettings settings,
+            CancellationToken cancellationToken = default)
+            where TCanvas : ICanvas, IRenderingCanvas
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            using var timeout = settings.Timeout is { } limit ? new CancellationTokenSource(limit) : null;
+            using var linked = timeout != null && cancellationToken.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token)
+                : null;
+            var generation = new GenerationControl(
+                linked?.Token ?? timeout?.Token ?? cancellationToken, cancellationToken, timeout?.Token ?? default, settings);
+
             var container = new DocumentContainer();
             document.Compose(container);
             var content = container.Compose();
             ApplyInheritedAndGlobalTexStyle(content, TextStyle.Default);
             ApplyContentDirection(content, ContentDirection.LeftToRight);
 
-            var debuggingState = Settings.EnableDebugging ? ApplyDebugging(content) : null;
+            var debuggingState = settings.EnableDebugging ? ApplyDebugging(content) : null;
 
-            if (Settings.EnableCaching)
+            if (settings.EnableCaching)
                 ApplyCaching(content);
 
-            var documentSpecificFontManager = FontManager.MakeDocumentSpecific();
-            documentSpecificFontManager.Tag = document.GetMetadata().Title ?? string.Empty;
-            var pageContext = new PageContext
-            {
-                FontManager = documentSpecificFontManager
-            };
-            RenderPass(pageContext, new FreeCanvas(), content, debuggingState);
+            var documentSpecificFontManager = FontManager.MakeDocumentSpecific(settings.SubsetCallback);
+            documentSpecificFontManager.Tag = metadata.Title ?? string.Empty;
 
-            // without a subset callback the fonts stay as they are, so the layout of the first pass is final
-            if (documentSpecificFontManager.HasSubsetCallback)
+            try
             {
-                SubsetFonts(content, documentSpecificFontManager);
+                foreach (var font in settings.Fonts)
+                {
+                    using var fontStream = new MemoryStream(font, writable: false);
+                    documentSpecificFontManager.RegisterFont(fontStream);
+                }
 
-                // re-layout with the subset fonts (glyph IDs have changed)
-                RenderPass(pageContext, new FreeCanvas(), content, debuggingState);
+                var pageContext = new PageContext
+                {
+                    FontManager = documentSpecificFontManager,
+                    Settings = settings
+                };
+
+                var layoutPasses = documentSpecificFontManager.HasSubsetCallback || DependsOnLaterPages(content);
+
+                if (layoutPasses)
+                    RenderPass(pageContext, new FreeCanvas(), content, debuggingState, generation);
+
+                // without a subset callback the fonts stay as they are, so the layout of the first pass is final
+                if (documentSpecificFontManager.HasSubsetCallback)
+                {
+                    SubsetFonts(content, documentSpecificFontManager);
+
+                    // re-layout with the subset fonts (glyph IDs have changed)
+                    RenderPass(pageContext, new FreeCanvas(), content, debuggingState, generation);
+                }
+
+                RenderPass(pageContext, canvas, content, debuggingState, generation);
+                return pageContext.GetPageNumbers();
             }
+            finally
+            {
+                documentSpecificFontManager.DisposeDocumentSpecificObjects();
+            }
+        }
 
-            RenderPass(pageContext, canvas, content, debuggingState);
-            pageContext.FontManager.DisposeDocumentSpecificObjects();
+        /// <summary>
+        /// Whether the content shows something only known after later pages are laid out: a page number other than the
+        /// current one (the total, the pages of a section), or a dynamic component, which is told the total number of pages.
+        /// Such a document needs a first layout pass that counts the pages; any other is laid out and drawn in one pass.
+        /// </summary>
+        private static bool DependsOnLaterPages(Element content)
+        {
+            var depends = false;
 
-            return pageContext.GetPageNumbers();
+            content.VisitChildren(element =>
+            {
+                if (depends)
+                    return;
+
+                if (element is DynamicHost)
+                {
+                    depends = true;
+                    return;
+                }
+
+                if (element is TextBlock textBlock)
+                    depends = TextDependsOnLaterPages(textBlock);
+            });
+
+            return depends;
+
+            static bool TextDependsOnLaterPages(TextBlock textBlock)
+            {
+                foreach (var item in textBlock.Items)
+                {
+                    if (item is TextBlockPageNumber { DependsOnLaterPages: true })
+                        return true;
+
+                    // an element inside the text (a text block inside it may show a page number)
+                    if (item is TextBlockElement { Element: var inner } && DependsOnLaterPages(inner))
+                        return true;
+                }
+
+                return false;
+            }
         }
 
         private static void SubsetFonts(Container content, DocumentSpecificFontManager fontManager)
@@ -171,6 +266,9 @@ namespace LitoPDF.Drawing
             if (element is not TextBlock textBlock)
                 return;
 
+            // the lines were broken with the glyph widths of the full fonts
+            textBlock.ClearLineCache();
+
             foreach (var textBlockItem in textBlock.Items)
             {
                 if (textBlockItem is not TextBlockSpan span)
@@ -198,18 +296,26 @@ namespace LitoPDF.Drawing
             }
         }
 
-        internal static void RenderPass<TCanvas>(PageContext pageContext, TCanvas canvas, Container content, DebuggingState? debuggingState)
+        internal static void RenderPass<TCanvas>(PageContext pageContext, TCanvas canvas, Container content, DebuggingState? debuggingState,
+            GenerationControl generation)
             where TCanvas : ICanvas, IRenderingCanvas
         {
-            InjectDependencies(content, pageContext, canvas);
-            content.VisitChildren(x => (x as IStateResettable)?.ResetState());
+            PrepareForPass(content, pageContext, canvas);
 
             canvas.BeginDocument();
 
             var currentPage = 1;
+            var maxPages = generation.Settings.MaxPages;
 
             while(true)
             {
+                // cancellation and the time limit are checked once per page: a page is laid out and drawn as a whole
+                if (generation.IsStopRequested)
+                {
+                    Abort(canvas);
+                    generation.ThrowStopped(currentPage);
+                }
+
                 pageContext.SetPageNumber(currentPage);
                 debuggingState?.Reset();
 
@@ -234,14 +340,14 @@ namespace LitoPDF.Drawing
 
                 canvas.EndPage();
 
-                if (currentPage >= Settings.DocumentLayoutExceptionThreshold)
-                {
-                    canvas.EndDocument();
-                    ThrowLayoutException();
-                }
-
                 if (spacePlan.Type == SpacePlanType.FullRender)
                     break;
+
+                if (currentPage >= maxPages)
+                {
+                    Abort(canvas);
+                    ThrowLayoutException();
+                }
 
                 currentPage++;
             }
@@ -251,8 +357,9 @@ namespace LitoPDF.Drawing
             void ThrowLayoutException()
             {
                 var message = $"Composed layout generates infinite document. This may happen in two cases. " +
-                              $"1) Your document and its layout configuration is correct but the content takes more than {Settings.DocumentLayoutExceptionThreshold} pages. " +
-                              $"In this case, please increase the value {nameof(LitoPDF)}.{nameof(Settings)}.{nameof(Settings.DocumentLayoutExceptionThreshold)} static property. " +
+                              $"1) Your document and its layout configuration is correct but the content takes more than {maxPages} pages. " +
+                              $"In this case, please increase the page limit: DocumentSettings.MaxPages of the document, or the " +
+                              $"{nameof(LitoPDF)}.{nameof(Settings)}.{nameof(Settings.DocumentLayoutExceptionThreshold)} static property, the default of every document. " +
                               $"2) The layout configuration of your document is invalid. Some of the elements require more space than is provided." +
                               $"Please analyze your documents structure to detect this element and fix its size constraints.";
 
@@ -260,6 +367,31 @@ namespace LitoPDF.Drawing
 
                 throw new DocumentLayoutException(message, elementTrace);
             }
+        }
+
+        /// <summary>Ends a document that will not be finished: the own writer writes nothing more, the others close.</summary>
+        private static void Abort<TCanvas>(TCanvas canvas) where TCanvas : ICanvas, IRenderingCanvas
+        {
+            if (canvas is Pdf.PdfDocumentCanvas pdfCanvas)
+                pdfCanvas.Abort();
+            else
+                canvas.EndDocument();
+        }
+
+        /// <summary>
+        /// Before a pass: gives every element the page context and the canvas, and resets the state of the elements that
+        /// have one, in one walk over the tree (children before parents).
+        /// </summary>
+        private static void PrepareForPass(Element content, IPageContext pageContext, ICanvas canvas)
+        {
+            // an element is reset right after it gets its context (its font fallback needs the font manager), and after
+            // its children, which a reset may touch
+            content.VisitChildren(x =>
+            {
+                x.PageContext = pageContext;
+                x.Canvas = canvas;
+                (x as IStateResettable)?.ResetState();
+            });
         }
 
         internal static void InjectDependencies(this Element content, IPageContext pageContext, ICanvas canvas)
@@ -309,6 +441,13 @@ namespace LitoPDF.Drawing
             if (content is IContentDirectionAware contentDirectionAware)
                 contentDirectionAware.ContentDirection = direction;
 
+            // a container's only child directly: GetChildren would allocate an enumerator for each of them
+            if (content is ContainerElement container)
+            {
+                ApplyContentDirection(container.Child, direction);
+                return;
+            }
+
             foreach (var child in content.GetChildren())
                 ApplyContentDirection(child, direction);
         }
@@ -338,9 +477,43 @@ namespace LitoPDF.Drawing
             if (content is DefaultTextStyle defaultTextStyleElement)
                documentDefaultTextStyle = defaultTextStyleElement.TextStyle.ApplyInheritedStyle(documentDefaultTextStyle);
 
+            if (content is ContainerElement container)
+            {
+                ApplyInheritedAndGlobalTexStyle(container.Child, documentDefaultTextStyle);
+                return;
+            }
+
             foreach (var child in content.GetChildren())
                 ApplyInheritedAndGlobalTexStyle(child, documentDefaultTextStyle);
         }
+    }
 
+    /// <summary>
+    /// Cancellation and limits of one generation (WI-07358): the caller's token, the time limit of the settings, and the
+    /// resolved settings themselves. Checked once per page.
+    /// </summary>
+    internal sealed class GenerationControl(CancellationToken stop, CancellationToken caller, CancellationToken timeout, ResolvedSettings settings)
+    {
+        public ResolvedSettings Settings { get; } = settings;
+
+        public bool IsStopRequested => stop.IsCancellationRequested;
+
+        /// <summary>The caller's cancellation as <see cref="OperationCanceledException"/>, the time limit as <see cref="TimeoutException"/>.</summary>
+        public void ThrowStopped(int page)
+        {
+            caller.ThrowIfCancellationRequested();
+
+            if (timeout.IsCancellationRequested)
+            {
+                throw new TimeoutException(
+                    $"The document was not generated within its time limit of {Settings.Timeout} (DocumentSettings.Timeout); " +
+                    $"it stopped before page {page}.");
+            }
+
+            stop.ThrowIfCancellationRequested();
+        }
+
+        /// <summary>No cancellation, the process-wide settings.</summary>
+        public static GenerationControl Default(ResolvedSettings settings) => new(default, default, default, settings);
     }
 }

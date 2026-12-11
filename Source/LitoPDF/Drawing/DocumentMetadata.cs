@@ -142,23 +142,30 @@ namespace LitoPDF.Drawing
         [Obsolete("This API has been moved since version 2022.9. Please use the LitoPDF.Settings.DocumentLayoutExceptionThreshold static property.")]
         public int DocumentLayoutExceptionThreshold
         {
-            get => Settings.DocumentLayoutExceptionThreshold;
-            set => Settings.DocumentLayoutExceptionThreshold = value;
+            get => LitoPDF.Settings.DocumentLayoutExceptionThreshold;
+            set => LitoPDF.Settings.DocumentLayoutExceptionThreshold = value;
         }
 
         [Obsolete("This API has been moved since version 2022.9. Please use the LitoPDF.Settings.EnableCaching static property.")]
         public bool ApplyCaching
         {
-            get => Settings.EnableCaching;
-            set => Settings.EnableCaching = value;
+            get => LitoPDF.Settings.EnableCaching;
+            set => LitoPDF.Settings.EnableCaching = value;
         }
 
         [Obsolete("This API has been moved since version 2022.9. Please use the LitoPDF.Settings.EnableDebugging static property.")]
         public bool ApplyDebugging
         {
-            get => Settings.EnableDebugging;
-            set => Settings.EnableDebugging = value;
+            get => LitoPDF.Settings.EnableDebugging;
+            set => LitoPDF.Settings.EnableDebugging = value;
         }
+
+        /// <summary>
+        /// How this document is generated (WI-07358): page and time limits, glyph check, caching, PDF writer, font subsetting
+        /// and fonts of its own. Null (default) or a property left at null takes the process-wide default of
+        /// <see cref="LitoPDF.Settings"/>. Settings given to a <c>GeneratePdf</c> call replace these.
+        /// </summary>
+        public DocumentSettings? Settings { get; set; }
 
         public static DocumentMetadata Default => new DocumentMetadata();
     }
