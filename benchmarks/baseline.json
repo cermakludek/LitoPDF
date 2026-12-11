@@ -20,6 +20,17 @@
       "source": "QuestPDF 2026.9.2, acceptance protocol: 156-235 ms"
     }
   },
+  "goals": {
+    "about": "WI-07358: absolute limits on one core. Allocations and peak memory over the goal fail the gate, a mean time over it warns. 1 MB = 1 048 576 B.",
+    "grid-export-5000": {
+      "meanMsMax": 2200,
+      "allocatedBytesMax": 157286400,
+      "peakWorkingSetBytesMax": 157286400
+    },
+    "acceptance-protocol": {
+      "meanMsMax": 100
+    }
+  },
   "updatedUtc": "2026-12-10T18:01:35.6047673Z",
   "mode": "ci",
   "commit": "a99beefcb9aa9b63216b5a7136cc9cef35ed8e2e",

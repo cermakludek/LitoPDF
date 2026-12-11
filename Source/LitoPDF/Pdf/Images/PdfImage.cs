@@ -56,5 +56,24 @@ namespace LitoPDF.Pdf.Images
         {
             return ImageEncoding.Encode(image, allowCmyk, compression);
         }
+
+        // The encoded form of every image instance drawn into a PDF, while the instance lives (WI-07358): an image shared
+        // by many documents (a logo in a static field, documents generated in parallel) is decoded, compressed and hashed
+        // once, and only that first encoding passes the process-wide gate around SKImage.EncodedData. PdfImage is
+        // immutable, so documents on any thread share it.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SKImage, System.Collections.Concurrent.ConcurrentDictionary<(bool AllowCmyk, Drawing.PdfCompression Compression), PdfImage>> Encoded = new();
+
+        /// <summary>As <see cref="Encode(SKImage, bool, Drawing.PdfCompression)"/>, remembered per image instance and options.</summary>
+        public static PdfImage EncodeCached(SKImage image, bool allowCmyk, Drawing.PdfCompression compression)
+        {
+            var byOptions = Encoded.GetValue(image, static _ => new());
+            var key = (allowCmyk, compression);
+
+            if (byOptions.TryGetValue(key, out var known))
+                return known;
+
+            // two threads may encode the same image at once; both results are equal, one is kept
+            return byOptions.GetOrAdd(key, ImageEncoding.Encode(image, allowCmyk, compression));
+        }
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using LitoPDF.Infrastructure;
 using SkiaSharp;
@@ -12,7 +12,8 @@ namespace LitoPDF.Helpers
             NativeDependencyCompatibilityChecker.Test();
         }
 
-        public static readonly Random Random = new Random();
+        // thread-safe (WI-07358): documents with placeholders may be composed on several threads at once
+        public static readonly Random Random = System.Random.Shared;
 
         #region Word Cache
 

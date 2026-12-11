@@ -189,7 +189,7 @@ namespace LitoPDF.Drawing
         /// current one (the total, the pages of a section), or a dynamic component, which is told the total number of pages.
         /// Such a document needs a first layout pass that counts the pages; any other is laid out and drawn in one pass.
         /// </summary>
-        private static bool DependsOnLaterPages(Element content)
+        internal static bool DependsOnLaterPages(Element content)
         {
             var depends = false;
 

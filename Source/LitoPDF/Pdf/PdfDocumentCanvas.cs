@@ -777,7 +777,10 @@ namespace LitoPDF.Pdf
                 return known;
 
             // PDF/A with the sRGB output intent allows no DeviceCMYK: a CMYK JPEG is decoded to RGB then
-            var encoded = ImageEncoder.Encode(image, allowCmyk: _conformance == PdfConformance.None, _metadata.Compression);
+            // an image kept by the caller is encoded once per process; a rasterised Canvas drawing exists only now
+            var encoded = rememberInstance
+                ? ImageEncoder.EncodeCached(image, allowCmyk: _conformance == PdfConformance.None, _metadata.Compression)
+                : ImageEncoder.Encode(image, allowCmyk: _conformance == PdfConformance.None, _metadata.Compression);
 
             if (!_imagesByHash.TryGetValue(encoded.Hash, out var resource))
             {
