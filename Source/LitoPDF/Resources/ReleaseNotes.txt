@@ -1,5 +1,7 @@
 Version 2026.12.2:
 
+- Fix: a table cell without content (empty text) gave no TD element in a tagged document, so its row had fewer columns than the others and veraPDF PDF/UA-1 rule 7.2-43 failed; every cell now has its TD (or TH)
+- Doc note: Adobe Acrobat Reader opens a file that declares PDF/A read-only ("PDF/A view", form fields cannot be filled in until "Enable editing" is clicked), so a form meant to be filled in by people should not declare PDF/A
 - Fix: a Row item (for example Text) that was finished on one page was drawn again on the next page when another item of the row continued there
 - Fix: with content from right to left, the spans of a left-to-right text (Latin text made of differently styled parts) came out in reversed order; left-to-right runs now keep their reading order and only the runs are placed from the right (not the full Unicode bidirectional algorithm)
 

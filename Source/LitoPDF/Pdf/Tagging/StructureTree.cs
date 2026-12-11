@@ -184,6 +184,16 @@ namespace LitoPDF.Pdf.Tagging
             frame.Text = null;
         }
 
+        /// <summary>
+        /// Makes sure the innermost open scope has its structure element even when no content is drawn in it, so an empty
+        /// table cell still gives a TD and its row keeps its column count (PDF/UA-1 rule 7.2-43).
+        /// </summary>
+        public void Ensure()
+        {
+            if (_artifacts.Count == 0)
+                Materialize(_depth - 1);
+        }
+
         public void BeginArtifact(ArtifactKind kind) => _artifacts.Add(kind);
 
         public void EndArtifact()

@@ -67,6 +67,7 @@ namespace LitoPDF.Fluent
         internal const string CheckBoxOnState = "Yes";
 
         /// <summary>Makes the space of this container a text field named <paramref name="name"/>.</summary>
+        /// <remarks>Adobe Acrobat Reader opens every file that declares PDF/A in a read-only "PDF/A view": the fields cannot be filled in until the user clicks "Enable editing". A form meant to be filled in by people should therefore not declare PDF/A (leave <see cref="Drawing.PdfConformance"/> at <c>None</c>).</remarks>
         /// <exception cref="ArgumentException">The name is not valid, a single-line default value has a line break, or the max length is not positive.</exception>
         /// <exception cref="ArgumentOutOfRangeException">The font size is not positive.</exception>
         public static IContainer TextField(this IContainer element, string name, TextFieldOptions? options = null)
@@ -99,6 +100,7 @@ namespace LitoPDF.Fluent
         }
 
         /// <summary>Makes the space of this container a check box named <paramref name="name"/>, ticked when <paramref name="isChecked"/>.</summary>
+        /// <remarks>Adobe Acrobat Reader opens every file that declares PDF/A in a read-only "PDF/A view": the fields cannot be filled in until the user clicks "Enable editing". A form meant to be filled in by people should therefore not declare PDF/A (leave <see cref="Drawing.PdfConformance"/> at <c>None</c>).</remarks>
         /// <exception cref="ArgumentException">The name is not valid.</exception>
         public static IContainer CheckBox(this IContainer element, string name, bool isChecked = false, string? tooltip = null)
         {
@@ -122,6 +124,7 @@ namespace LitoPDF.Fluent
         /// is <paramref name="selected"/>. Clicking the chosen button again clears the choice. The
         /// <paramref name="tooltip"/> describes the group (the first one given is used).
         /// </summary>
+        /// <remarks>Adobe Acrobat Reader opens every file that declares PDF/A in a read-only "PDF/A view": the fields cannot be filled in until the user clicks "Enable editing". A form meant to be filled in by people should therefore not declare PDF/A (leave <see cref="Drawing.PdfConformance"/> at <c>None</c>).</remarks>
         /// <exception cref="ArgumentException">The group name or the value is not valid (the value cannot be empty or <c>Off</c>).</exception>
         public static IContainer RadioButton(this IContainer element, string group, string value, bool selected = false, string? tooltip = null)
         {
@@ -148,6 +151,7 @@ namespace LitoPDF.Fluent
         /// Makes the space of this container an empty signature field named <paramref name="name"/>: a viewer signs the
         /// document there (it adds the signature as an incremental update). LitoPDF writes no signature itself.
         /// </summary>
+        /// <remarks>Adobe Acrobat Reader opens every file that declares PDF/A in a read-only "PDF/A view": the fields cannot be filled in until the user clicks "Enable editing". A form meant to be filled in by people should therefore not declare PDF/A (leave <see cref="Drawing.PdfConformance"/> at <c>None</c>).</remarks>
         /// <exception cref="ArgumentException">The name is not valid.</exception>
         public static IContainer SignatureField(this IContainer element, string name, string? tooltip = null)
         {

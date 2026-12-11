@@ -87,7 +87,9 @@ public sealed class Timesheet : IDocument
                     table.Cell().Element(Parts.BodyCell).AlignRight().Text(Fixed.Number(hours));
                 }
 
-                table.Cell().ColumnSpan(4).PaddingTop(4).AlignRight().Text("Celkem odpracováno").Bold();
+                table.Cell().ColumnSpan(3).PaddingTop(4).AlignRight().Text("Celkem odpracováno").Bold();
+                // a cell without content still is a TD, so the totals row keeps its five columns (PDF/UA-1 rule 7.2-43)
+                table.Cell().PaddingTop(4).Text("");
                 table.Cell().PaddingTop(4).AlignRight().Text(Fixed.Number(entries.Sum(x => x.Hours))).Bold();
             });
 

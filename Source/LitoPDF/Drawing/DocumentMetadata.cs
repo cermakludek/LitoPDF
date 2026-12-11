@@ -22,6 +22,7 @@ namespace LitoPDF.Drawing
         /// PDF/A identification in the XMP metadata, and converts images it could not otherwise embed (CMYK JPEG) to RGB.
         /// The SkiaSharp writer (<see cref="LitoPDF.PdfWriter.Skia"/>) supports only <see cref="Drawing.PdfConformance.PdfA2b"/>.
         /// </summary>
+        /// <remarks>Adobe Acrobat Reader opens every file that declares PDF/A in a read-only "PDF/A view": the fields cannot be filled in until the user clicks "Enable editing". A form meant to be filled in by people should therefore not declare PDF/A (leave <see cref="Drawing.PdfConformance"/> at <c>None</c>).</remarks>
         public PdfConformance PdfConformance { get; set; }
 
         /// <summary>

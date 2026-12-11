@@ -47,8 +47,9 @@ Differences that do not matter to the reader:
   instead of the non-embedded Helvetica: Czech letters typed by the client are in the file. Radio buttons have no `/DA`
   and no ZapfDingbats (the check mark is the appearance stream, as before).
 - Widgets name their page (`/P`), and the file is one revision instead of the original plus an update.
-- The form works with PDF/A as well. Intercom keeps `PdfConformance.None` for the protocol on purpose: Acrobat opens a
-  PDF/A file read-only and warns that filling it breaks the conformance.
+- The form works with PDF/A as well, but a form meant to be filled in by people should not declare PDF/A: Adobe Acrobat
+  Reader opens every PDF/A file in a read-only "PDF/A view", and the fields cannot be filled in until the user clicks
+  "Enable editing" (verified with a PDF/A-2a form). Intercom keeps `PdfConformance.None` for the protocol on purpose.
 
 ## Proof of compatibility (WI-07357)
 

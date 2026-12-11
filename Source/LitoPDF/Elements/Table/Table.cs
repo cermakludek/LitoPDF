@@ -196,6 +196,8 @@ namespace LitoPDF.Elements.Table
                 scope: header ? Pdf.Tagging.HeaderScope.Column : Pdf.Tagging.HeaderScope.None,
                 rowSpan: cell.RowSpan, columnSpan: cell.ColumnSpan);
 
+            structure.Ensure();
+
             return true;
         }
 

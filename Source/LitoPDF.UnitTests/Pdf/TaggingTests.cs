@@ -227,6 +227,26 @@ namespace LitoPDF.UnitTests.Pdf
         }
 
         [Test]
+        public void TableCellWithoutContent_StillGivesATd_SoRowsKeepTheirColumnCount()
+        {
+            var pdf = Read(Create(column => column.Item().Table(table =>
+            {
+                table.ColumnsDefinition(c =>
+                {
+                    c.RelativeColumn();
+                    c.RelativeColumn();
+                    c.RelativeColumn();
+                });
+                table.Cell().Text("A");
+                table.Cell().Text("B");
+                table.Cell().Text("C");
+                table.Cell().ColumnSpan(2).Text("Celkem");
+                table.Cell().Text("");
+            }), Metadata(PdfAccessibility.PdfUA1)));
+
+            pdf.Describe().Should().Be("Document(Table(TBody(TR(TD TD TD) TR(TD TD))))");
+        }
+        [Test]
         public void TableWithHeaderButNoBody_HasItsRowsDirectlyInTheTable()
         {
             var pdf = Read(Create(column => column.Item().Table(table =>
