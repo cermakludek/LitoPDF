@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using LitoPDF.Drawing;
@@ -28,7 +28,7 @@ namespace LitoPDF.Elements.Text
         private static SKFontManager FontManager => SKFontManager.Default;
 
         public static IEnumerable<TextRun> SplitWithFontFallback(this string text, TextStyle textStyle,
-            DocumentSpecificFontManager fontManager)
+            DocumentSpecificFontManager fontManager, bool checkGlyphs)
         {
             var fallbackOptions = GetFallbackOptions(textStyle, fontManager).ToArray();
 
@@ -43,7 +43,7 @@ namespace LitoPDF.Elements.Text
                 if (IsInvisible(codepoint))
                     continue;
 
-                var newFallbackOption = MatchFallbackOption(fallbackOptions, codepoint, fontManager);
+                var newFallbackOption = MatchFallbackOption(fallbackOptions, codepoint, fontManager, checkGlyphs);
 
                 if (newFallbackOption == spanFallbackOption)
                     continue;
@@ -85,7 +85,7 @@ namespace LitoPDF.Elements.Text
                 }
             }
 
-            static FallbackOption MatchFallbackOption(ICollection<FallbackOption> fallbackOptions, int codepoint, DocumentSpecificFontManager fontManager)
+            static FallbackOption MatchFallbackOption(ICollection<FallbackOption> fallbackOptions, int codepoint, DocumentSpecificFontManager fontManager, bool checkGlyphs)
             {
                 foreach (var fallbackOption in fallbackOptions)
                 {
@@ -93,7 +93,7 @@ namespace LitoPDF.Elements.Text
                         return fallbackOption;
                 }
 
-                if (Settings.CheckIfAllTextGlyphsAreAvailable)
+                if (checkGlyphs)
                     throw CreateNotMatchingFontException(codepoint);
 
                 return fallbackOptions.First();
@@ -113,7 +113,7 @@ namespace LitoPDF.Elements.Text
                     $"Possible solutions: " +
                     $"1) Use one of the listed fonts as the primary font in your document. " +
                     $"2) Configure the fallback TextStyle using the 'TextStyle.Fallback' method with one of the listed fonts. " +
-                    $"You can disable this check by setting the 'Settings.CheckIfAllTextGlyphsAreAvailable' option to 'false'. " +
+                    $"You can disable this check for a document with 'DocumentSettings.CheckIfAllTextGlyphsAreAvailable' or for all documents with the 'Settings.CheckIfAllTextGlyphsAreAvailable' option set to 'false'. " +
                     $"However, the character is then drawn as a placeholder box without any warning.");
             }
 
@@ -158,9 +158,34 @@ namespace LitoPDF.Elements.Text
                 or (>= 0xE0000 and <= 0xE0FFF);
         }
 
+        /// <summary>Whether <see cref="ApplyFontFallback"/> would split any span (the same tests, without making new items).</summary>
+        public static bool NeedsFontFallback(this List<ITextBlockItem> textBlockItems, IPageContext pageContext)
+        {
+            var checkGlyphs = pageContext.Settings.CheckIfAllTextGlyphsAreAvailable;
+
+            foreach (var textBlockItem in textBlockItems)
+            {
+                if (textBlockItem is TextBlockPageNumber or TextBlockElement)
+                    continue;
+
+                if (textBlockItem is not TextBlockSpan textBlockSpan)
+                    return true; // ApplyFontFallback reports the unsupported item
+
+                if (!checkGlyphs && textBlockSpan.Style.Fallback == null)
+                    continue;
+
+                if (!pageContext.FontManager.ContainsAllGlyphs(pageContext.FontManager.ToFont(textBlockSpan.Style), textBlockSpan.Text))
+                    return true;
+            }
+
+            return false;
+        }
+
         public static IEnumerable<ITextBlockItem> ApplyFontFallback(this ICollection<ITextBlockItem> textBlockItems,
             IPageContext pageContext)
         {
+            var checkGlyphs = pageContext.Settings.CheckIfAllTextGlyphsAreAvailable;
+
             foreach (var textBlockItem in textBlockItems)
             {
                 if (textBlockItem is TextBlockPageNumber or TextBlockElement)
@@ -169,7 +194,7 @@ namespace LitoPDF.Elements.Text
                 }
                 else if (textBlockItem is TextBlockSpan textBlockSpan)
                 {
-                    if (!Settings.CheckIfAllTextGlyphsAreAvailable && textBlockSpan.Style.Fallback == null)
+                    if (!checkGlyphs && textBlockSpan.Style.Fallback == null)
                     {
                         yield return textBlockSpan;
                         continue;
@@ -182,7 +207,7 @@ namespace LitoPDF.Elements.Text
                         continue;
                     }
 
-                    var textRuns = textBlockSpan.Text.SplitWithFontFallback(textBlockSpan.Style, pageContext.FontManager);
+                    var textRuns = textBlockSpan.Text.SplitWithFontFallback(textBlockSpan.Style, pageContext.FontManager, checkGlyphs);
 
                     foreach (var textRun in textRuns)
                     {

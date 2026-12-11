@@ -13,17 +13,24 @@
     pwsh scripts/benchmarks-linux.ps1                  # CI mode, compare with the baseline
     pwsh scripts/benchmarks-linux.ps1 -UpdateBaseline  # CI mode, then refresh benchmarks/baseline.json
     pwsh scripts/benchmarks-linux.ps1 -Full            # BenchmarkDotNet default job (slower)
+    pwsh scripts/benchmarks-linux.ps1 -Cpus 1 -OutName linux-1cpu   # one CPU for the container, like production
 #>
 param(
     [switch] $UpdateBaseline,
     [switch] $Full,
     [int] $TimeoutMinutes = 40,
+    # Limits the container to this many CPUs (docker --cpus), e.g. 1 like the production App Service plan; 0 = no limit.
+    [double] $Cpus = 0,
+    # Folder under benchmarks/results for this run (e.g. linux-before).
+    [string] $OutName = 'linux',
+    # Named Docker volume that caches the NuGet packages between runs; empty = none.
+    [string] $NuGetVolume = 'litopdf-nuget',
     [string] $Image = 'mcr.microsoft.com/dotnet/sdk:10.0'
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$out = Join-Path $root 'benchmarks/results/linux'
+$out = Join-Path $root "benchmarks/results/$OutName"
 New-Item -ItemType Directory -Force $out | Out-Null
 
 $commit = (git -C $root rev-parse HEAD 2>$null)
@@ -41,7 +48,10 @@ dotnet LitoPDF.Benchmarks/bin/Release/net10.0/LitoPDF.Benchmarks.dll run $mode -
 # Passed as a file: a multi-line command line does not survive Start-Process quoting.
 [System.IO.File]::WriteAllText((Join-Path $out 'run.sh'), $script + "`n")
 
-$arguments = @('run', '--rm', '--name', $name,
+$arguments = @('run', '--rm', '--name', $name)
+if ($NuGetVolume) { $arguments += @('-v', "${NuGetVolume}:/root/.nuget/packages") }
+if ($Cpus -gt 0) { $arguments += @('--cpus', $Cpus.ToString([System.Globalization.CultureInfo]::InvariantCulture)) }
+$arguments += @(
     '-v', "${root}:/repo:ro", '-v', "${out}:/out",
     '-e', "LITOPDF_COMMIT=$commit", '-e', 'DOTNET_CLI_TELEMETRY_OPTOUT=1', '-e', 'DOTNET_NOLOGO=1',
     $Image, 'bash', '/out/run.sh')

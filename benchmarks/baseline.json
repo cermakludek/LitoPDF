@@ -20,49 +20,60 @@
       "source": "QuestPDF 2026.9.2, acceptance protocol: 156-235 ms"
     }
   },
-  "updatedUtc": "2026-12-10T18:01:35.6047673Z",
+  "goals": {
+    "about": "WI-07358: absolute limits on one core. Allocations and peak memory over the goal fail the gate, a mean time over it warns. 1 MB = 1 048 576 B.",
+    "grid-export-5000": {
+      "meanMsMax": 2200,
+      "allocatedBytesMax": 157286400,
+      "peakWorkingSetBytesMax": 157286400
+    },
+    "acceptance-protocol": {
+      "meanMsMax": 100
+    }
+  },
+  "updatedUtc": "2026-12-11T09:23:43.5814557Z",
   "mode": "ci",
-  "commit": "a99beefcb9aa9b63216b5a7136cc9cef35ed8e2e",
+  "commit": "3734d5cb4711a4d76cae7ac3afdf2f27815a69d1",
   "environment": {
     "os": "linux",
     "osDescription": "Ubuntu 24.04.4 LTS",
     "architecture": "X64",
     "runtime": ".NET 10.0.12",
     "cpu": "Intel(R) Core(TM) Ultra 5 125U",
-    "processorCount": 14,
+    "processorCount": 1,
     "inContainer": true,
     "gitHubActions": false,
     "benchmarkDotNet": "0.15.8.0"
   },
   "scenarios": {
     "acceptance-protocol": {
-      "allocatedBytes": 1795094,
-      "meanMs": 6.692,
-      "peakWorkingSetBytes": 87986176,
+      "allocatedBytes": 1455265,
+      "meanMs": 17.605,
+      "peakWorkingSetBytes": 89661440,
       "cores": 1
     },
     "acceptance-protocol-parallel-8": {
-      "allocatedBytes": 13889526,
-      "meanMs": 15.919,
-      "peakWorkingSetBytes": 99758080,
-      "cores": 4
+      "allocatedBytes": 11643248,
+      "meanMs": 179.797,
+      "peakWorkingSetBytes": 96550912,
+      "cores": 1
     },
     "grid-export-5000": {
-      "allocatedBytes": 399201016,
-      "meanMs": 1239.691,
-      "peakWorkingSetBytes": 196001792,
+      "allocatedBytes": 131449504,
+      "meanMs": 1139.088,
+      "peakWorkingSetBytes": 135446528,
       "cores": 1
     },
     "grid-export-5000-pdfua": {
-      "allocatedBytes": 460077800,
-      "meanMs": 1500.516,
-      "peakWorkingSetBytes": 218488832,
+      "allocatedBytes": 192330008,
+      "meanMs": 1740.501,
+      "peakWorkingSetBytes": 158666752,
       "cores": 1
     },
     "small": {
-      "allocatedBytes": 841191,
-      "meanMs": 2.771,
-      "peakWorkingSetBytes": 81911808,
+      "allocatedBytes": 805406,
+      "meanMs": 10.462,
+      "peakWorkingSetBytes": 82350080,
       "cores": 1
     }
   }

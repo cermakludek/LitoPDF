@@ -13,6 +13,7 @@ using LitoPDF.Benchmarks;
 return args switch
 {
     ["peak", var scenario] => PeakMemory.RunChild(scenario),
+    ["profile", var scenario, .. var rest] => Profile(scenario, rest.Length > 0 ? int.Parse(rest[0], System.Globalization.CultureInfo.InvariantCulture) : 20),
     ["list", ..] => List(),
     ["run", .. var rest] => BenchmarkRun.Run(
         ci: rest.Contains("--ci"),
@@ -29,6 +30,29 @@ static int List()
 {
     foreach (var scenario in Scenarios.All)
         Console.WriteLine($"{scenario.Name}\t{scenario.Cores} core(s)\t{scenario.Description}");
+    return 0;
+}
+
+// Runs a scenario repeatedly in this process, for a profiler (dotnet-trace, dotnet-gcdump) attached from outside:
+//   dotnet-trace collect --profile gc-verbose -- dotnet LitoPDF.Benchmarks.dll profile grid-export-5000 5
+// With LITOPDF_PROFILE_ALLOCATIONS=1 it also prints the allocations by type, sampled by the runtime's allocation ticks
+// (about one sample per 100 kB), which needs no tool at all.
+static int Profile(string name, int iterations)
+{
+    var scenario = Scenarios.Get(name);
+    using var allocations = Environment.GetEnvironmentVariable("LITOPDF_PROFILE_ALLOCATIONS") == "1" ? new AllocationSampler() : null;
+    for (var i = 0; i < iterations; i++)
+    {
+        var allocatedBefore = GC.GetTotalAllocatedBytes(precise: true);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var bytes = scenario.Run();
+        stopwatch.Stop();
+        var allocated = GC.GetTotalAllocatedBytes(precise: true) - allocatedBefore;
+        Console.WriteLine(System.FormattableString.Invariant(
+            $"{name} #{i + 1}: {stopwatch.Elapsed.TotalMilliseconds:F1} ms, allocated {allocated / 1048576.0:F2} MB, PDF {bytes} B"));
+    }
+
+    allocations?.Print(30);
     return 0;
 }
 

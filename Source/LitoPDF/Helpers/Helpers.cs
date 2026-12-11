@@ -55,9 +55,18 @@ namespace LitoPDF.Helpers
         {
             if (element == null)
                 return;
-            
-            foreach (var child in element.GetChildren())
-                VisitChildren(child, handler);
+
+            // most elements have exactly one child (padding, border, alignment, the cache proxies …): read it directly
+            // instead of through GetChildren, whose enumerator would be allocated for every element of every traversal
+            if (element is ContainerElement container)
+            {
+                VisitChildren(container.Child, handler);
+            }
+            else
+            {
+                foreach (var child in element.GetChildren())
+                    VisitChildren(child, handler);
+            }
 
             handler(element);
         }

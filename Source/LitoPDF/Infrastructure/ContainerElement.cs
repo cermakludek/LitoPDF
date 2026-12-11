@@ -15,7 +15,8 @@ namespace LitoPDF.Infrastructure
             set => Child = value as Element;
         }
 
-        internal override IEnumerable<Element?> GetChildren()
+        // sealed: tree traversals (Helpers.VisitChildren) read Child directly instead of calling this
+        internal sealed override IEnumerable<Element?> GetChildren()
         {
             yield return Child;
         }

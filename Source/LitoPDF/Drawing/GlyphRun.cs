@@ -35,19 +35,48 @@ namespace LitoPDF.Drawing
         /// </summary>
         public int[] CharacterLengths { get; }
 
-        public int Count => Glyphs.Length;
+        /// <summary>The number of glyphs; the arrays may be longer (pooled arrays, see <see cref="Rent"/>).</summary>
+        public int Count { get; }
+
+        private readonly bool _pooled;
 
         public GlyphRun(SKFont font, ushort[] glyphs, SKPoint[] positions, string text, int[] characterStarts, int[] characterLengths)
+            : this(font, glyphs, positions, text, characterStarts, characterLengths, glyphs.Length, pooled: false)
         {
             if (positions.Length != glyphs.Length || characterStarts.Length != glyphs.Length || characterLengths.Length != glyphs.Length)
                 throw new ArgumentException("Every glyph needs a position, a character start and a character length.");
+        }
 
+        private GlyphRun(SKFont font, ushort[] glyphs, SKPoint[] positions, string text, int[] characterStarts, int[] characterLengths, int count, bool pooled)
+        {
             Font = font;
             Glyphs = glyphs;
             Positions = positions;
             Text = text;
             CharacterStarts = characterStarts;
             CharacterLengths = characterLengths;
+            Count = count;
+            _pooled = pooled;
+        }
+
+        /// <summary>
+        /// A run of <paramref name="count"/> glyphs in arrays from the shared pools (WI-07358): a run lives only while a
+        /// canvas draws it, so the drawing code gives the arrays back with <see cref="Return"/> afterwards.
+        /// </summary>
+        internal static GlyphRun Rent(SKFont font, string text, int count) => new(font,
+            System.Buffers.ArrayPool<ushort>.Shared.Rent(count), System.Buffers.ArrayPool<SKPoint>.Shared.Rent(count), text,
+            System.Buffers.ArrayPool<int>.Shared.Rent(count), System.Buffers.ArrayPool<int>.Shared.Rent(count), count, pooled: true);
+
+        /// <summary>Gives the arrays of a rented run back; the run must not be used afterwards.</summary>
+        internal void Return()
+        {
+            if (!_pooled)
+                return;
+
+            System.Buffers.ArrayPool<ushort>.Shared.Return(Glyphs);
+            System.Buffers.ArrayPool<SKPoint>.Shared.Return(Positions);
+            System.Buffers.ArrayPool<int>.Shared.Return(CharacterStarts);
+            System.Buffers.ArrayPool<int>.Shared.Return(CharacterLengths);
         }
 
         /// <summary>The characters glyph <paramref name="index"/> stands for (empty for a non-first glyph of a cluster).</summary>
@@ -57,9 +86,9 @@ namespace LitoPDF.Drawing
         public SKTextBlob ToSkTextBlob()
         {
             using var builder = new SKTextBlobBuilder();
-            var buffer = builder.AllocatePositionedRun(Font, Glyphs.Length);
-            Glyphs.AsSpan().CopyTo(buffer.Glyphs);
-            Positions.AsSpan().CopyTo(buffer.Positions);
+            var buffer = builder.AllocatePositionedRun(Font, Count);
+            Glyphs.AsSpan(0, Count).CopyTo(buffer.Glyphs);
+            Positions.AsSpan(0, Count).CopyTo(buffer.Positions);
 
             // the builder holds one non-empty run, so it always builds a blob
             return builder.Build() ?? throw new InvalidOperationException("Cannot build the text blob.");

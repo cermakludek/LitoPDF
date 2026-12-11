@@ -25,13 +25,19 @@ namespace LitoPDF.Elements.Table
                 
                 if (cellsWindow.Count > Math.Max(columnsCount, 16))
                 {
-                    cellsWindow = cellsWindow
-                        .Where(x => x.Row + x.RowSpan > currentLocation.y)
-                        .ToList();
+                    // keep the cells reaching below the current row, in order (in place: this runs for most cells)
+                    var kept = 0;
+                    for (var i = 0; i < cellsWindow.Count; i++)
+                    {
+                        if (cellsWindow[i].Row + cellsWindow[i].RowSpan > currentLocation.y)
+                            cellsWindow[kept++] = cellsWindow[i];
+                    }
+
+                    cellsWindow.RemoveRange(kept, cellsWindow.Count - kept);
                 }
 
                 SetPartialLocation(cell);
-                
+
                 if (cell.HasLocation())
                 {
                     cellsWindow.Add(cell);
@@ -39,35 +45,31 @@ namespace LitoPDF.Elements.Table
                     continue;
                 }
 
-                foreach (var location in GenerateCoordinates(columnsCount, currentLocation))
-                {
-                    if (location.x + cell.ColumnSpan - 1 > columnsCount)
-                        continue;
-                    
-                    cell.Column = location.x;
-                    cell.Row = location.y;
-                    
-                    if (cell.CollidesWithAnyOf(cellsWindow))
-                        continue;
+                if (currentLocation.x > columnsCount)
+                    throw new ArgumentException();
 
-                    cellsWindow.Add(cell);
-                    currentLocation = (cell.Column, cell.Row);
-                    break;
+                // the positions from the current one on: the rest of the current row, then every following row
+                var placed = false;
+                for (var y = currentLocation.y; !placed && y <= currentLocation.y + 1_000_000; y++)
+                {
+                    for (var x = y == currentLocation.y ? currentLocation.x : 1; x <= columnsCount; x++)
+                    {
+                        if (x + cell.ColumnSpan - 1 > columnsCount)
+                            continue;
+
+                        cell.Column = x;
+                        cell.Row = y;
+
+                        if (cell.CollidesWithAnyOf(cellsWindow))
+                            continue;
+
+                        cellsWindow.Add(cell);
+                        currentLocation = (cell.Column, cell.Row);
+                        placed = true;
+                        break;
+                    }
                 }
             }
-        }
-        
-        private static IEnumerable<(int x, int y)> GenerateCoordinates(int columnsCount, (int x, int y) startPosition)
-        {
-            if (startPosition.x > columnsCount)
-                throw new ArgumentException();
-            
-            foreach (var x in Enumerable.Range(startPosition.x, columnsCount - startPosition.x + 1))
-                yield return (x, startPosition.y);
-
-            foreach (var y in Enumerable.Range(startPosition.y + 1, 1_000_000))
-            foreach (var x in Enumerable.Range(1, columnsCount))
-                yield return (x, y);
         }
 
         private static bool CollidesWith(this TableCell cell, TableCell neighbour)
@@ -78,9 +80,15 @@ namespace LitoPDF.Elements.Table
                    cell.RowSpan + cell.Row > neighbour.Row;
         }
         
-        private static bool CollidesWithAnyOf(this TableCell cell, ICollection<TableCell> neighbours)
+        private static bool CollidesWithAnyOf(this TableCell cell, List<TableCell> neighbours)
         {
-            return neighbours.Any(cell.CollidesWith);
+            foreach (var neighbour in neighbours)
+            {
+                if (cell.CollidesWith(neighbour))
+                    return true;
+            }
+
+            return false;
         }
 
         private static void SetPartialLocation(this TableCell cell)

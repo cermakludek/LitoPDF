@@ -252,6 +252,13 @@ namespace LitoPDF.Pdf
             return resources;
         }
 
+        /// <summary>Stops a document that is cancelled or over its page limit: nothing more is written, the output is incomplete.</summary>
+        internal void Abort()
+        {
+            _finished = true;
+            _pageReference = null;
+        }
+
         public void EndDocument()
         {
             // RenderPass ends the document also when drawing failed; the output is discarded then, so nothing more is
@@ -770,7 +777,10 @@ namespace LitoPDF.Pdf
                 return known;
 
             // PDF/A with the sRGB output intent allows no DeviceCMYK: a CMYK JPEG is decoded to RGB then
-            var encoded = ImageEncoder.Encode(image, allowCmyk: _conformance == PdfConformance.None, _metadata.Compression);
+            // an image kept by the caller is encoded once per process; a rasterised Canvas drawing exists only now
+            var encoded = rememberInstance
+                ? ImageEncoder.EncodeCached(image, allowCmyk: _conformance == PdfConformance.None, _metadata.Compression)
+                : ImageEncoder.Encode(image, allowCmyk: _conformance == PdfConformance.None, _metadata.Compression);
 
             if (!_imagesByHash.TryGetValue(encoded.Hash, out var resource))
             {

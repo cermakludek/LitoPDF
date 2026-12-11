@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using LitoPDF.Drawing;
 
 namespace LitoPDF.Infrastructure
@@ -17,5 +17,6 @@ namespace LitoPDF.Infrastructure
         void SetSectionPage(string name);
         DocumentLocation? GetLocation(string name);
         DocumentSpecificFontManager FontManager { get; }
+        ResolvedSettings Settings { get; }
     }
 }
