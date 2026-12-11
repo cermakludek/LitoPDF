@@ -104,14 +104,31 @@ namespace LitoPDF.Drawing
                 "Lato-ThinItalic.ttf"
             };
 
+            var assembly = typeof(FontManager).Assembly;
+
             foreach (var fileName in fontFileNames)
             {
                 var filePath = $"LitoPDF.Resources.DefaultFont.{fileName}";
 
-                using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(filePath)
+                using var stream = assembly.GetManifestResourceStream(filePath)
                     ?? throw new InvalidOperationException($"Cannot load the library default font from the embedded resource: {filePath}");
-                RegisterFont(stream);
+                using var fontData = EmbeddedResourceData(stream, assembly);
+                RegisterFontType(fontData);
             }
+        }
+
+        /// <summary>
+        /// The bytes of an embedded resource as SKData. A resource of an assembly that stays loaded for the life of the
+        /// process (not collectible) is an UnmanagedMemoryStream over the mapped assembly image: the SKData then points
+        /// at that memory instead of copying it, so the 18 default Lato styles (12 MB) cost neither a native copy nor
+        /// resident pages until a font is actually read (WI-07358, peak memory). Otherwise the bytes are copied.
+        /// </summary>
+        private static unsafe SKData EmbeddedResourceData(Stream stream, Assembly assembly)
+        {
+            if (stream is UnmanagedMemoryStream unmanaged && !assembly.IsCollectible && unmanaged.Length <= int.MaxValue)
+                return SKData.Create((IntPtr)unmanaged.PositionPointer, (int)unmanaged.Length);
+
+            return SKData.Create(stream);
         }
 
         internal static SKPaint ColorToPaint(this string color)
