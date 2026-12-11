@@ -29,6 +29,12 @@ namespace LitoPDF.Drawing
 
         private readonly Dictionary<SKFont, Dictionary<int, bool>> _glyphAvailability = new();
 
+        /// <summary>Glyph arrays of the shaping results of this document, reused once a text is drawn (WI-07358).</summary>
+        internal DocumentArrayPool<ShapedGlyph> GlyphArrays { get; } = new();
+
+        /// <summary>Cluster-end arrays of the shaping results of this document.</summary>
+        internal DocumentArrayPool<int> ClusterArrays { get; } = new();
+
         internal bool ContainsGlyph(SKFont font, int codepoint)
         {
             if (!_glyphAvailability.TryGetValue(font, out var known))

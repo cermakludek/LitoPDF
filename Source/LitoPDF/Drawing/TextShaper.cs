@@ -83,8 +83,8 @@ namespace LitoPDF.Drawing
             var lastCluster = length > 0 ? glyphInfos[length - 1].Cluster : 0;
             var letterSpacing = (TextStyle.LetterSpacing ?? 0) * (TextStyle.Size ?? 16);
 
-            // pooled (WI-07358): the result is given back when the text is drawn for good (TextShapingResult.Release)
-            var glyphs = length == 0 ? [] : ArrayPool<ShapedGlyph>.Shared.Rent(length);
+            // pooled per document (WI-07358): the result is given back when its text is drawn (TextShapingResult.Release)
+            var glyphs = length == 0 ? [] : _fontManager.GlyphArrays.Rent(length);
 
             for (var i = 0; i < length; i++)
             {
@@ -211,7 +211,7 @@ namespace LitoPDF.Drawing
 
         public int Length { get; }
 
-        // the glyphs and the cluster ends come from array pools; Release gives them back
+        // the glyphs and the cluster ends come from the document's array pools; Release gives them back
         private readonly bool _pooled;
 
         private DocumentSpecificFontManager FontManager { get; }
@@ -256,11 +256,11 @@ namespace LitoPDF.Drawing
                 return;
 
             _released = true;
-            ArrayPool<ShapedGlyph>.Shared.Return(Glyphs);
+            FontManager.GlyphArrays.Return(Glyphs);
 
             if (_clusterEnds != null)
             {
-                ArrayPool<int>.Shared.Return(_clusterEnds);
+                FontManager.ClusterArrays.Return(_clusterEnds);
                 _clusterEnds = null;
             }
         }
@@ -282,7 +282,7 @@ namespace LitoPDF.Drawing
 
             starts.Sort();
 
-            var ends = _pooled ? ArrayPool<int>.Shared.Rent(length) : new int[length];
+            var ends = _pooled ? FontManager.ClusterArrays.Rent(length) : new int[length];
             for (var i = 0; i < length; i++)
             {
                 var cluster = Glyphs[i].Cluster;
