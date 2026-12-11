@@ -87,8 +87,8 @@ namespace LitoPDF.UnitTests.Pdf
 
             // red 100 × 30 at the top-left corner of the content area: y = 595.276 - 20 - 30 (A5 of PageSizes, 148 × 210 mm)
             text.Should().Contain("0.957 0.263 0.212 rg\n20 545.276 100 30 re f");
-            // the border is four filled rectangles in blue
-            text.Should().Contain("0.129 0.588 0.953 rg");
+            // the uniform 2 pt border is one blue rectangle stroked along the edge of its box (line centred on it)
+            text.Should().Contain("0.129 0.588 0.953 RG\n2 w\n20 515.276 100 30 re S");
         }
 
         [Test]
@@ -106,8 +106,8 @@ namespace LitoPDF.UnitTests.Pdf
         {
             var bytes = PdfWriterScope.GenerateWithLitoPdf(ShapesDocument());
 
-            // four boxes of the first page: red, the blue border (4 rectangles), semi-transparent red, the rotated green
-            Regex.Matches(RawContent(bytes, 1), " re f| l h f").Count.Should().Be(7);
+            // four boxes of the first page: red, the blue border (one stroked rectangle), semi-transparent red, the rotated green
+            Regex.Matches(RawContent(bytes, 1), " re f| l h f| re S").Count.Should().Be(4);
         }
 
         [Test]

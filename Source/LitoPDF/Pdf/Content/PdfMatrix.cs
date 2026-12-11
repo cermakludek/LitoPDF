@@ -45,6 +45,20 @@ namespace LitoPDF.Pdf.Content
         /// <summary>Only a translation and an axis-aligned scale (no rotation, no skew), so a rectangle stays a rectangle.</summary>
         public bool IsAxisAligned => B == 0 && C == 0;
 
+        /// <summary>
+        /// Whether the transformation keeps angles and scales every direction by the same factor (translation, rotation,
+        /// uniform scaling, mirroring), so a line width is the same in every direction.
+        /// </summary>
+        public bool IsConformal
+        {
+            get
+            {
+                var first = A * A + B * B;
+                var tolerance = 1e-6 * Math.Max(first, 1e-12);
+                return Math.Abs(first - (C * C + D * D)) <= tolerance && Math.Abs(A * C + B * D) <= tolerance;
+            }
+        }
+
         /// <summary>The factor by which the transformation scales lengths on average (square root of the determinant).</summary>
         public double LengthScale => Math.Sqrt(Math.Abs(A * D - B * C));
 

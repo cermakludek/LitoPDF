@@ -17,7 +17,10 @@ namespace LitoPDF.UnitTests.TestEngine
         public void Rotate(float angle) => RotateFunc(angle);
         public void Scale(float scaleX, float scaleY) => ScaleFunc(scaleX, scaleY);
 
+        public Action<Position, Size, float, string> DrawStrokedRectFunc { get; set; }
+
         public void DrawRectangle(Position vector, Size size, string color) => DrawRectFunc(vector, size, color);
+        public void DrawStrokedRectangle(Position vector, Size size, float lineWidth, string color) => DrawStrokedRectFunc(vector, size, lineWidth, color);
         public void DrawText(GlyphRun glyphRun, Position position, TextStyle style, DocumentSpecificFontManager fontManager) => throw new NotImplementedException();
         public void DrawImage(SKImage image, Position position, Size size) => DrawImageFunc(image, position, size);
 

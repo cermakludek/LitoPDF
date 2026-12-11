@@ -32,6 +32,27 @@ namespace LitoPDF.UnitTests
         }
         
         [Test]
+        public void Draw_UniformBorder_IsOneStrokedRectangleAlongTheEdge()
+        {
+            TestPlan
+                .For(x => new Border
+                {
+                    Top = 2,
+                    Right = 2,
+                    Bottom = 2,
+                    Left = 2,
+
+                    Color = Colors.Red.Medium,
+
+                    Child = x.CreateChild()
+                })
+                .DrawElement(new Size(400, 300))
+                .ExpectChildDraw(new Size(400, 300))
+                .ExpectCanvasDrawStrokedRectangle(new Position(0, 0), new Size(400, 300), 2, Colors.Red.Medium)
+                .CheckDrawResult();
+        }
+
+        [Test]
         public void Draw_HorizontalRight_VerticalTop()
         {
             TestPlan

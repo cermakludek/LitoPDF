@@ -32,6 +32,24 @@ namespace LitoPDF.Drawing
             PageCanvas.DrawRect(vector.X, vector.Y, size.Width, size.Height, paint);
         }
 
+        public void DrawStrokedRectangle(Position vector, Size size, float lineWidth, string color)
+        {
+            if (size.Width < Size.Epsilon || size.Height < Size.Epsilon || lineWidth < Size.Epsilon)
+                return;
+
+            using var paint = new SKPaint
+            {
+                Color = SKColor.Parse(color),
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = lineWidth,
+                StrokeJoin = SKStrokeJoin.Miter,
+                StrokeCap = SKStrokeCap.Butt
+            };
+
+            PageCanvas.DrawRect(vector.X, vector.Y, size.Width, size.Height, paint);
+        }
+
         public void DrawText(GlyphRun glyphRun, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
         {
             using var textBlob = glyphRun.ToSkTextBlob();

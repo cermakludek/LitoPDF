@@ -41,6 +41,11 @@ namespace LitoPDF.Drawing
 
         }
 
+        public void DrawStrokedRectangle(Position vector, Size size, float lineWidth, string color)
+        {
+
+        }
+
         public void DrawText(GlyphRun glyphRun, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
         {
 

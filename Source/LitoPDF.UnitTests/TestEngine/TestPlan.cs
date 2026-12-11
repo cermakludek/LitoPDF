@@ -82,6 +82,17 @@ namespace LitoPDF.UnitTests.TestEngine
                     
                     Assert.That(color, Is.EqualTo(expected.Color), "Draw rectangle: color");
                 },
+                DrawStrokedRectFunc = (position, size, lineWidth, color) =>
+                {
+                    var expected = GetExpected<CanvasDrawStrokedRectangleOperation>();
+
+                    Assert.That(position.X, Is.EqualTo(expected.Position.X), "Stroke rectangle: X");
+                    Assert.That(position.Y, Is.EqualTo(expected.Position.Y), "Stroke rectangle: Y");
+                    Assert.That(size.Width, Is.EqualTo(expected.Size.Width), "Stroke rectangle: width");
+                    Assert.That(size.Height, Is.EqualTo(expected.Size.Height), "Stroke rectangle: height");
+                    Assert.That(lineWidth, Is.EqualTo(expected.LineWidth), "Stroke rectangle: line width");
+                    Assert.That(color, Is.EqualTo(expected.Color), "Stroke rectangle: color");
+                },
                 DrawImageFunc = (image, position, size) =>
                 {
                     var expected = GetExpected<CanvasDrawImageOperation>();
@@ -188,6 +199,11 @@ namespace LitoPDF.UnitTests.TestEngine
             return AddOperation(new CanvasDrawRectangleOperation(position, size, color));
         }
         
+        public TestPlan ExpectCanvasDrawStrokedRectangle(Position position, Size size, float lineWidth, string color)
+        {
+            return AddOperation(new CanvasDrawStrokedRectangleOperation(position, size, lineWidth, color));
+        }
+
         public TestPlan ExpectCanvasDrawImage(Position position, Size size)
         {
             return AddOperation(new CanvasDrawImageOperation(position, size));

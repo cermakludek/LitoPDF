@@ -132,6 +132,32 @@ namespace LitoPDF.Pdf.Content
                 .Append(" re f\n");
         }
 
+        /// <summary>
+        /// Strokes an axis-aligned rectangle given by two opposite corners in page coordinates (<c>re S</c>) with the current
+        /// line width; the default miter join gives square corners.
+        /// </summary>
+        public void StrokeRectangle(double x1, double y1, double x2, double y2)
+        {
+            var left = Math.Min(x1, x2);
+            var bottom = Math.Min(y1, y2);
+
+            _buffer
+                .AppendReal(left, CoordinateDecimals).Space()
+                .AppendReal(bottom, CoordinateDecimals).Space()
+                .AppendReal(Math.Max(x1, x2) - left, CoordinateDecimals).Space()
+                .AppendReal(Math.Max(y1, y2) - bottom, CoordinateDecimals)
+                .Append(" re S\n");
+        }
+
+        /// <summary>Strokes the closed quadrilateral of four page points in order (a rotated rectangle).</summary>
+        public void StrokeQuadrilateral((double X, double Y) p1, (double X, double Y) p2, (double X, double Y) p3, (double X, double Y) p4)
+        {
+            AppendPoint(p1).Append(" m ");
+            AppendPoint(p2).Append(" l ");
+            AppendPoint(p3).Append(" l ");
+            AppendPoint(p4).Append(" l s\n");
+        }
+
         /// <summary>Fills the quadrilateral of four page points in order (a rotated or skewed rectangle).</summary>
         public void FillQuadrilateral((double X, double Y) p1, (double X, double Y) p2, (double X, double Y) p3, (double X, double Y) p4)
         {

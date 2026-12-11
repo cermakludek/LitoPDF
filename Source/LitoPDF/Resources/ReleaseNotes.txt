@@ -8,6 +8,7 @@ Version 2026.12.3:
 - Fix: Column.Spacing was added at the top of the page after a page break (or after an item that ended exactly at the end of the previous page); the next page now starts at its top
 - New RotateAroundCenter(angle): rotates the content around the centre of its space (a diagonal watermark centred on the page); Rotate(angle) still rotates around the top-left corner
 - Fix: ShowEntire content taller than a page moved to the next page until the page limit (DocumentLayoutException); it now moves once and is split on the next page, and is split at once at the top of an otherwise empty page. Measurements cached for an element are kept for one page only
+- A border of the same width and colour on all four sides is drawn as one stroked rectangle (line width = border width, centred on the edge of the box, so the outer edge is where it was) instead of four filled bars, which viewers such as PDFium drew darker and sharper; borders of different widths, and uniform borders under unequal scaling, stay four filled bars. Borders stay artifacts in tagged documents
 - Doc note: a Row is as tall as its tallest item; a fixed Height() of the container limits the row but does not stretch its items; ExtendVertical() on an item makes the row fill the container (unchanged behaviour, now documented)
 
 Version 2026.12.2:

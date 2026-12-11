@@ -15,7 +15,17 @@ namespace LitoPDF.Elements
         internal override void Draw(Size availableSpace)
         {
             base.Draw(availableSpace);
-            
+
+            // the same width on every side: one rectangle stroked along the edge of the space, the line centred on it,
+            // covers exactly what the four bars below cover (outer edge half the width outside the space), and viewers
+            // draw a stroked outline as one line instead of four abutting filled bars
+            if (Top > 0 && Top == Right && Top == Bottom && Top == Left &&
+                availableSpace.Width >= Size.Epsilon && availableSpace.Height >= Size.Epsilon)
+            {
+                Canvas.DrawStrokedRectangle(new Position(0, 0), availableSpace, Top, Color);
+                return;
+            }
+
             Canvas.DrawRectangle(
                 new Position(-Left/2, -Top/2), 
                 new Size(availableSpace.Width + Left/2 + Right/2, Top), 

@@ -8,6 +8,12 @@ namespace LitoPDF.Infrastructure
         void Translate(Position vector);
 
         void DrawRectangle(Position vector, Size size, string color);
+
+        /// <summary>
+        /// Strokes the outline of a rectangle with a line of <paramref name="lineWidth"/> centred on it (square corners), as a
+        /// uniform border draws itself: one stroked path instead of four filled bars.
+        /// </summary>
+        void DrawStrokedRectangle(Position vector, Size size, float lineWidth, string color);
         void DrawText(GlyphRun glyphRun, Position position, TextStyle style, DocumentSpecificFontManager fontManager);
         void DrawImage(SKImage image, Position position, Size size);
 

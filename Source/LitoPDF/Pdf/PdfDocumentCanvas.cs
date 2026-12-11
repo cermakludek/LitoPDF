@@ -483,6 +483,51 @@ namespace LitoPDF.Pdf
             }
         }
 
+        public void DrawStrokedRectangle(Position vector, Size size, float lineWidth, string color)
+        {
+            if (size.Width < Size.Epsilon || size.Height < Size.Epsilon || lineWidth < Size.Epsilon)
+                return;
+
+            var m = _matrix;
+
+            // the line width is a length in page space: exact only when the transformation scales every direction alike
+            // (translation, rotation, uniform scaling); otherwise the outline is drawn as the four bars it stands for
+            if (!m.IsConformal)
+            {
+                var half = lineWidth / 2;
+                DrawRectangle(new Position(vector.X - half, vector.Y - half), new Size(size.Width + lineWidth, lineWidth), color);
+                DrawRectangle(new Position(vector.X - half, vector.Y - half), new Size(lineWidth, size.Height + lineWidth), color);
+                DrawRectangle(new Position(vector.X - half, vector.Y + size.Height - half), new Size(size.Width + lineWidth, lineWidth), color);
+                DrawRectangle(new Position(vector.X + size.Width - half, vector.Y - half), new Size(lineWidth, size.Height + lineWidth), color);
+                return;
+            }
+
+            var skColor = ParseColor(color);
+
+            if (skColor.Alpha == 0)
+                return;
+
+            _structure?.MarkContent(_content, ContentKind.Shape);
+            SetAlpha(skColor.Alpha);
+            _content.SetStrokeColor(Rgb(skColor));
+            _content.SetLineWidth(lineWidth * m.LengthScale);
+
+            if (m.IsAxisAligned)
+            {
+                var (x1, y1) = m.Transform(vector.X, vector.Y);
+                var (x2, y2) = m.Transform(vector.X + size.Width, vector.Y + size.Height);
+                _content.StrokeRectangle(x1, y1, x2, y2);
+            }
+            else
+            {
+                _content.StrokeQuadrilateral(
+                    m.Transform(vector.X, vector.Y),
+                    m.Transform(vector.X + size.Width, vector.Y),
+                    m.Transform(vector.X + size.Width, vector.Y + size.Height),
+                    m.Transform(vector.X, vector.Y + size.Height));
+            }
+        }
+
         public void DrawText(GlyphRun glyphRun, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
         {
             var skFont = glyphRun.Font;
