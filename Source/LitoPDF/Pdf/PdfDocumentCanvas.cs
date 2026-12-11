@@ -369,25 +369,35 @@ namespace LitoPDF.Pdf
             PdfUA1: _metadata.Accessibility == PdfAccessibility.PdfUA1);
 
         /// <summary>
-        /// Document-level entries of the catalog for PDF/A (ISO 19005-2) and for every document: the XMP metadata stream
-        /// (section 14.3.2; not compressed, as PDF/A practice expects), the sRGB output intent (14.11.5; ISO 19005-2 6.2.3)
-        /// and the natural language (<c>/Lang</c>, 14.9.2). Both the metadata and the output intent are written for every
-        /// document: they cost about 3 kB, keep one tested code path, and state what is true anyway (LitoPDF's colours are
-        /// sRGB). A PDF/A level adds only the identification to the XMP packet.
+        /// Document-level entries of the catalog: the natural language (<c>/Lang</c>, 14.9.2) whenever it is given; the
+        /// XMP metadata stream (section 14.3.2; not compressed, as PDF/A practice expects) only when something requires
+        /// it: a PDF/A level (ISO 19005-2 6.6.2.1), PDF/UA-1 (ISO 14289-1 section 5, the <c>pdfuaid</c> identification) or
+        /// XMP properties of the caller; the sRGB output intent (14.11.5; ISO 19005-2 6.2.3) only with a PDF/A level.
+        /// Any other document describes itself by the Info dictionary alone, as ISO 32000-1 allows: a packet that only
+        /// repeats the Info entries adds about 3 kB and nothing a reader needs.
         /// </summary>
         private void AddConformanceEntries(PdfDictionary catalog, XmpPacket.Values info)
         {
             var writer = Writer;
 
-            var metadata = writer.WriteStream(
-                new PdfDictionary().SetName("Type", "Metadata").SetName("Subtype", "XML"),
-                XmpPacket.Build(info));
+            if (NeedsXmp(info))
+            {
+                var metadata = writer.WriteStream(
+                    new PdfDictionary().SetName("Type", "Metadata").SetName("Subtype", "XML"),
+                    XmpPacket.Build(info));
 
-            catalog
-                .Set("Metadata", metadata)
-                .Set("OutputIntents", new PdfArray(OutputIntent.Write(writer)))
-                .Set("Lang", info.Language == null ? null : PdfString.FromText(info.Language));
+                catalog.Set("Metadata", metadata);
+            }
+
+            if (info.Conformance != PdfConformance.None)
+                catalog.Set("OutputIntents", new PdfArray(OutputIntent.Write(writer)));
+
+            catalog.Set("Lang", info.Language == null ? null : PdfString.FromText(info.Language));
         }
+
+        /// <summary>Whether the document gets an XMP metadata stream (see <see cref="AddConformanceEntries"/>).</summary>
+        internal static bool NeedsXmp(XmpPacket.Values info) =>
+            info.Conformance != PdfConformance.None || info.PdfUA1 || info.Properties.Count > 0;
 
         /// <summary>
         /// The page group of a page that uses transparency (constant alpha or a soft mask; ISO 32000-1 section 11.6.6 and

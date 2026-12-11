@@ -327,7 +327,8 @@ namespace LitoPDF.Pdf.Metadata
 
         /// <summary>
         /// Metadata text without the characters XML 1.0 cannot hold (control characters other than tab, line feed and
-        /// carriage return, unpaired surrogates, U+FFFE and U+FFFF). Used for the Info dictionary as well, so both stay equal.
+        /// carriage return, unpaired surrogates, U+FFFE and U+FFFF), or null when nothing but whitespace is left. Used for
+        /// the Info dictionary as well, so both stay equal.
         /// </summary>
         internal static string? CleanText(string? value)
         {
@@ -360,8 +361,9 @@ namespace LitoPDF.Pdf.Metadata
                 i += length - 1;
             }
 
+            // a value of only whitespace says nothing: neither an empty dc:title nor an empty /Title entry is written
             var result = clean?.ToString() ?? value;
-            return result.Length == 0 ? null : result;
+            return string.IsNullOrWhiteSpace(result) ? null : result;
         }
 
         /// <summary>Appends <paramref name="value"/> as XML character data (or an attribute value) and returns the builder.</summary>

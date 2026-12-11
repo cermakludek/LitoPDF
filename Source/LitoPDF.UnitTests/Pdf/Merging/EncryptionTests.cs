@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 using System;
 using System.Linq;
 using AwesomeAssertions;
@@ -127,7 +127,10 @@ namespace LitoPDF.UnitTests.Pdf.Merging
         [Test]
         public void Metadata_stays_readable_when_asked()
         {
-            var pdf = PdfWriterScope.GenerateWithLitoPdf(Sample(Encrypted(new PdfEncryption { UserPassword = "user", EncryptMetadata = false })));
+            // a document without PDF/A gets an XMP packet only for properties of its own
+            var metadata = Encrypted(new PdfEncryption { UserPassword = "user", EncryptMetadata = false });
+            metadata.XmpProperties.Add(new XmpProperty("https://example.com/ns/", "ex", "Kind", "test"));
+            var pdf = PdfWriterScope.GenerateWithLitoPdf(Sample(metadata));
             PdfWriterScope.Keep("encrypted-plain-metadata.password-user", pdf);
 
             Count(pdf, "<x:xmpmeta").Should().Be(1, "the XMP packet is not encrypted");

@@ -77,7 +77,10 @@ namespace LitoPDF.UnitTests.Pdf
         [Test]
         public void Xmp_WithoutConformance_HasNoIdentificationButTheSameMetadata()
         {
-            var pdf = PdfWriterScope.GenerateWithLitoPdf(TextDocument(Metadata()));
+            // without PDF/A only caller properties (or PDF/UA) give a packet
+            var metadata = Metadata();
+            metadata.XmpProperties.Add(new XmpProperty("https://example.com/ns/", "ex", "Kind", "test"));
+            var pdf = PdfWriterScope.GenerateWithLitoPdf(TextDocument(metadata));
             var xmp = Xmp(pdf);
 
             xmp.Descendants(PdfAId + "part").Should().BeEmpty();
@@ -260,12 +263,54 @@ namespace LitoPDF.UnitTests.Pdf
         }
 
         [Test]
-        public void OutputIntentAndXmp_AreWrittenWithoutConformanceToo()
+        public void WithoutConformance_OnlyTheInfoDictionaryIsWritten()
         {
-            var raw = Encoding.Latin1.GetString(PdfWriterScope.GenerateWithLitoPdf(TextDocument(Metadata())));
+            var pdf = PdfWriterScope.GenerateWithLitoPdf(TextDocument(Metadata()));
+            var raw = Encoding.Latin1.GetString(pdf);
 
-            raw.Should().Contain("/OutputIntents [<</Type /OutputIntent /S /GTS_PDFA1");
-            raw.Should().MatchRegex(@"/Metadata \d+ 0 R");
+            raw.Should().NotContain("/OutputIntents");
+            raw.Should().NotMatchRegex(@"/Metadata \d+ 0 R");
+
+            using var document = PdfDocument.Open(pdf);
+            document.Information.Title.Should().Be(Metadata().Title);
+        }
+
+        [Test]
+        public void WithoutConformance_EmptyMetadataTextIsWrittenNowhere()
+        {
+            var metadata = Metadata();
+            metadata.Title = "   ";
+            metadata.Author = "";
+
+            var raw = Encoding.Latin1.GetString(PdfWriterScope.GenerateWithLitoPdf(TextDocument(metadata)));
+
+            raw.Should().NotContain("/Title").And.NotContain("/Author");
+        }
+
+        [Test]
+        public void WithPdfA_EmptyTitleAndAuthorGiveNoDublinCoreEntries()
+        {
+            var metadata = Metadata(PdfConformance.PdfA2b);
+            metadata.Title = " ";
+            metadata.Author = "";
+
+            var xmp = Xmp(PdfWriterScope.GenerateWithLitoPdf(TextDocument(metadata)));
+
+            xmp.Descendants(Dc + "title").Should().BeEmpty();
+            xmp.Descendants(Dc + "creator").Should().BeEmpty();
+        }
+
+        [Test]
+        public void WithoutConformance_CallerXmpPropertiesStillGiveAnXmpPacket_ButNoOutputIntent()
+        {
+            const string ns = "https://example.com/ns/invoice/1.0/";
+            var metadata = Metadata();
+            metadata.XmpProperties.Add(new XmpProperty(ns, "inv", "InvoiceNumber", "FV-2026/0042"));
+
+            var pdf = PdfWriterScope.GenerateWithLitoPdf(TextDocument(metadata));
+
+            Value(Xmp(pdf), (XNamespace)ns + "InvoiceNumber").Should().Be("FV-2026/0042");
+            Encoding.Latin1.GetString(pdf).Should().NotContain("/OutputIntents");
         }
 
         [Test]
