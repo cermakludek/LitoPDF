@@ -215,15 +215,15 @@ namespace LitoPDF.UnitTests.Pdf
 
             var first = widgets[0].Rectangle;
             first.Left.Should().BeApproximately(40, 0.01);
-            first.Bottom.Should().BeApproximately(842 - 40 - 30, 0.01);
-            first.Right.Should().BeApproximately(595.4 - 40, 0.01);
-            first.Top.Should().BeApproximately(842 - 40, 0.01);
+            first.Bottom.Should().BeApproximately(PageSizes.A4.Height - 40 - 30, 0.01);
+            first.Right.Should().BeApproximately(PageSizes.A4.Width - 40, 0.01);
+            first.Top.Should().BeApproximately(PageSizes.A4.Height - 40, 0.01);
 
             var second = widgets[1].Rectangle;
             second.Left.Should().BeApproximately(140, 0.01);
             second.Width.Should().BeApproximately(50, 0.01);
             second.Height.Should().BeApproximately(20, 0.01);
-            second.Top.Should().BeApproximately(842 - 40 - 30, 0.01);
+            second.Top.Should().BeApproximately(PageSizes.A4.Height - 40 - 30, 0.01);
         }
 
         [Test]

@@ -100,13 +100,13 @@ namespace LitoPDF.UnitTests.Pdf
                 node.Destination.Coordinates.Left.Should().BeApproximately(Margin, 0.01, node.Title);
             }
 
-            nodes.Single(x => x.Title == "Chapter 1").Destination.Coordinates.Top.Should().BeApproximately(842 - Margin, 0.01);
-            nodes.Single(x => x.Title == "Chapter 2").Destination.Coordinates.Top.Should().BeApproximately(842 - Margin, 0.01);
+            nodes.Single(x => x.Title == "Chapter 1").Destination.Coordinates.Top.Should().BeApproximately(PageSizes.A4.Height - Margin, 0.01);
+            nodes.Single(x => x.Title == "Chapter 2").Destination.Coordinates.Top.Should().BeApproximately(PageSizes.A4.Height - Margin, 0.01);
 
             // Section 1.1 follows the 20 pt heading; Section 1.2 follows a 100 pt box
             var section11 = nodes.Single(x => x.Title == "Section 1.1").Destination.Coordinates.Top!.Value;
             var section12 = nodes.Single(x => x.Title == "Section 1.2").Destination.Coordinates.Top!.Value;
-            section11.Should().BeLessThan(842 - Margin - 20);
+            section11.Should().BeLessThan(PageSizes.A4.Height - Margin - 20);
             (section11 - section12).Should().BeGreaterThan(100);
         }
 
@@ -280,7 +280,7 @@ namespace LitoPDF.UnitTests.Pdf
         {
             var bytes = PdfWriterScope.GenerateWithLitoPdf(Create(column =>
             {
-                column.Item().Height(842 - 2 * Margin - 10);
+                column.Item().Height(PageSizes.A4.Height - 2 * Margin - 10);
                 column.Item().Heading(1).Text("Moved").FontSize(20);
             }));
 
@@ -288,7 +288,7 @@ namespace LitoPDF.UnitTests.Pdf
             pdf.NumberOfPages.Should().Be(2);
             var node = (DocumentBookmarkNode)Roots(bytes).Single();
             node.PageNumber.Should().Be(2);
-            node.Destination.Coordinates.Top.Should().BeApproximately(842 - Margin, 0.01);
+            node.Destination.Coordinates.Top.Should().BeApproximately(PageSizes.A4.Height - Margin, 0.01);
         }
 
         [Test]

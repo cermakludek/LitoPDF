@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 using System;
 using System.Linq;
 using System.Text;
@@ -77,7 +77,7 @@ namespace LitoPDF.UnitTests.Pdf
 
             pdf.NumberOfPages.Should().Be(3);
             pdf.GetPages().Select(x => (Math.Round(x.Width, 2), Math.Round(x.Height, 2))).Should().Equal(
-                (419.6, 595.4), (419.6, 595.4), (842.0, 595.4));
+                (419.53, 595.28), (419.53, 595.28), (841.89, 595.28));
         }
 
         [Test]
@@ -85,8 +85,8 @@ namespace LitoPDF.UnitTests.Pdf
         {
             var text = RawContent(PdfWriterScope.GenerateWithLitoPdf(ShapesDocument()), 1);
 
-            // red 100 × 30 at the top-left corner of the content area: y = 595.4 - 20 - 30 (A5 of PageSizes)
-            text.Should().Contain("0.957 0.263 0.212 rg\n20 545.4 100 30 re f");
+            // red 100 × 30 at the top-left corner of the content area: y = 595.276 - 20 - 30 (A5 of PageSizes, 148 × 210 mm)
+            text.Should().Contain("0.957 0.263 0.212 rg\n20 545.276 100 30 re f");
             // the border is four filled rectangles in blue
             text.Should().Contain("0.129 0.588 0.953 rg");
         }
@@ -119,8 +119,8 @@ namespace LitoPDF.UnitTests.Pdf
             var link = links.Single(x => (x.Action as UriAction)?.Uri == "https://example.com/a?b=(c)");
             link.Rectangle.Left.Should().BeApproximately(20, 0.001);
             link.Rectangle.Right.Should().BeApproximately(120, 0.001);
-            link.Rectangle.Top.Should().BeApproximately(575.4, 0.001);
-            link.Rectangle.Bottom.Should().BeApproximately(545.4, 0.001);
+            link.Rectangle.Top.Should().BeApproximately(575.2756, 0.001);
+            link.Rectangle.Bottom.Should().BeApproximately(545.2756, 0.001);
 
             // no visible border
             var border = (ArrayToken)link.AnnotationDictionary.Data["Border"];
@@ -151,7 +151,7 @@ namespace LitoPDF.UnitTests.Pdf
             tree.Success.Should().BeTrue("the catalog's Dests name tree holds the section");
             raw.Should().MatchRegex(@"/Names <</Dests \d+ 0 R>>");
             tree.Groups[2].Value.Should().Be("20");
-            tree.Groups[3].Value.Should().Be("575.4");
+            tree.Groups[3].Value.Should().Be("575.2756");
 
             using var pdf = PdfDocument.Open(bytes);
             var secondPage = pdf.GetPage(2);
@@ -166,7 +166,7 @@ namespace LitoPDF.UnitTests.Pdf
             var content = RawContent(PdfWriterScope.GenerateWithLitoPdf(ShapesDocument()), 2);
 
             // 20 × 10 scaled by 2 below the 50 pt section box
-            content.Should().Contain("0 0 0 rg\n20 505.4 40 20 re f");
+            content.Should().Contain("0 0 0 rg\n20 505.276 40 20 re f");
         }
 
         [Test]

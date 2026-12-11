@@ -20,9 +20,9 @@ internal sealed record Expectation(
     string[]? Links = null,
     Action<PdfDocument>? Extra = null)
 {
-    public static readonly (double, double) A4 = (595.4, 842);
-    public static readonly (double, double) A4Landscape = (842, 595.4);
-    public static readonly (double, double) A5 = (419.6, 595.4);
+    public static readonly (double, double) A4 = (595.28, 841.89);
+    public static readonly (double, double) A4Landscape = (841.89, 595.28);
+    public static readonly (double, double) A5 = (419.53, 595.28);
 
     public static IReadOnlyDictionary<string, Expectation> ByName { get; } = new Dictionary<string, Expectation>
     {
