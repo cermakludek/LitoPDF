@@ -258,7 +258,7 @@ namespace LitoPDF.Elements.Text
                 // drawn completely for good (WI-07358): the shaped glyphs and the lines are not needed any more, so a long
                 // document does not keep the layout of every page it has already written. A text drawn again (a page
                 // header, a repeated table header) is shaped again, with the same result.
-                if (Canvas is not FreeCanvas)
+                if (!PageContext.FontManager.HasSubsetCallback)
                     ReleaseLayout();
             }
 
@@ -307,7 +307,9 @@ namespace LitoPDF.Elements.Text
             var currentHeight = 0f;
             var lines = new List<TextLine>();
 
-            while (BreakLine(availableWidth, ref nextItem, ref currentItemIndex) is { } line)
+            var request = NewMeasurementRequest();
+
+            while (BreakLine(availableWidth, request, ref nextItem, ref currentItemIndex) is { } line)
             {
                 if (currentHeight + line.LineHeight > availableHeight + Size.Epsilon)
                     break;
@@ -323,7 +325,7 @@ namespace LitoPDF.Elements.Text
         /// The next line from the item <paramref name="nextItem"/> at the glyph <paramref name="currentItemIndex"/>, both moved
         /// past it; null at the end of the text or when the next item does not fit even into an empty line.
         /// </summary>
-        private TextLine? BreakLine(float availableWidth, ref int nextItem, ref int currentItemIndex)
+        private TextLine? BreakLine(float availableWidth, TextMeasurementRequest measurementRequest, ref int nextItem, ref int currentItemIndex)
         {
             if (nextItem >= Items.Count)
                 return null;
@@ -332,12 +334,9 @@ namespace LitoPDF.Elements.Text
             var currentWidth = 0f;
             var currentLineElements = new List<TextLineElement>();
 
-            // one request for the items of the line: an item reads it while it measures and keeps nothing of it
-            var measurementRequest = new TextMeasurementRequest
-            {
-                Canvas = Canvas,
-                PageContext = PageContext
-            };
+            // the request is shared by all measurements: an item reads it while it measures and keeps nothing of it
+            measurementRequest.Canvas = Canvas;
+            measurementRequest.PageContext = PageContext;
 
             while (true)
             {
@@ -375,6 +374,8 @@ namespace LitoPDF.Elements.Text
             return currentLineElements.Count == 0 ? null : TextLine.From(currentLineElements);
         }
 
+        private TextMeasurementRequest NewMeasurementRequest() => new() { Canvas = Canvas, PageContext = PageContext };
+
         /// <summary>
         /// The lines of a text from one start position at one width, broken lazily: as many as the largest height asked for
         /// so far needs (and the first one that did not fit). <see cref="Fit"/> returns the same lines, in the same order and
@@ -390,6 +391,7 @@ namespace LitoPDF.Elements.Text
             private int _nextItem = nextItem;
             private int _itemIndex = elementIndex;
             private bool _ended;
+            private TextMeasurementRequest? _request;
 
             public ReadOnlySpan<TextLine> Fit(TextBlock block, float availableHeight)
             {
@@ -403,7 +405,9 @@ namespace LitoPDF.Elements.Text
                         if (_ended)
                             break;
 
-                        if (block.BreakLine(Width, ref _nextItem, ref _itemIndex) is not { } next)
+                        _request ??= block.NewMeasurementRequest();
+
+                        if (block.BreakLine(Width, _request, ref _nextItem, ref _itemIndex) is not { } next)
                         {
                             _ended = true;
                             break;

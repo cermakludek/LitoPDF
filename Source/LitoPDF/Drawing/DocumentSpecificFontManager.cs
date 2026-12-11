@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -296,8 +296,14 @@ namespace LitoPDF.Drawing
             }
         }
 
+        // Each of these is asked for every span measured or drawn: look the value up first, so the factory lambda (which
+        // captures this manager) is allocated only when the value is created (WI-07358).
+
         internal FontMetrics ToFontMetrics(TextStyle style)
         {
+            if (FontMetrics.TryGetValue(style, out var known))
+                return known;
+
             return FontMetrics.GetOrAdd(style, key =>
             {
                 var skiaFontMetrics = ToFont(key.NormalPosition()).Metrics;
@@ -341,6 +347,9 @@ namespace LitoPDF.Drawing
 
         internal Font ToShaperFont(TextStyle style)
         {
+            if (ShaperFonts.TryGetValue(style, out var known))
+                return known;
+
             return ShaperFonts.GetOrAdd(style, key =>
             {
                 var typeface = ToFont(key).Typeface;
@@ -369,11 +378,17 @@ namespace LitoPDF.Drawing
 
         internal TextShaper ToTextShaper(TextStyle style)
         {
+            if (TextShapers.TryGetValue(style, out var known))
+                return known;
+
             return TextShapers.GetOrAdd(style, key => new TextShaper(key, this));
         }
 
         public SKFont ToFont(TextStyle style)
         {
+            if (Fonts.TryGetValue(style, out var known))
+                return known;
+
             return Fonts.GetOrAdd(style, key =>
             {
                 var font = CreateFont(key);

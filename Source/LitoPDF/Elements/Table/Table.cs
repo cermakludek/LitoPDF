@@ -105,9 +105,12 @@ namespace LitoPDF.Elements.Table
             if (renderingCommands.Count == 0)
                 return SpacePlan.Wrap();
 
-            var width = 0f;
+            // summed in double, as Enumerable.Sum does, so the width is the same to the last bit
+            var widthSum = 0d;
             foreach (var column in Columns)
-                width += column.Width;
+                widthSum += column.Width;
+
+            var width = (float)widthSum;
 
             var height = float.MinValue;
             foreach (var command in renderingCommands)

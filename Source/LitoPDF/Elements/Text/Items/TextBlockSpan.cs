@@ -48,6 +48,7 @@ namespace LitoPDF.Elements.Text.Items
         /// </summary>
         public void ClearTextShapingResult()
         {
+            TextShapingResult?.Release();
             TextShapingResult = null;
             SpaceCodepoint = null;
             HasCachedMeasurement = false;
@@ -268,7 +269,11 @@ namespace LitoPDF.Elements.Text.Items
                 request.Canvas.DrawRectangle(new Position(0, request.TotalAscent), new Size(request.TextSize.Width, request.TextSize.Height), backgroundColor);
 
             if (glyphRun != null)
+            {
+                // every canvas uses the run only while it draws it
                 request.Canvas.DrawText(glyphRun, new Position(0, glyphOffsetY), Style, request.PageContext.FontManager);
+                glyphRun.Return();
+            }
 
             // draw underline
             if (Style.HasUnderline ?? false)

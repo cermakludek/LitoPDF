@@ -30,6 +30,13 @@ public static class PeakMemory
         var allocated = GC.GetTotalAllocatedBytes(precise: true) - before;
 
         var (peakWorkingSet, peakPrivate) = ReadPeaks();
+
+        if (System.Environment.GetEnvironmentVariable("LITOPDF_PEAK_GC") == "1")
+        {
+            var info = GC.GetGCMemoryInfo(GCKind.Any);
+            Console.Error.WriteLine(FormattableString.Invariant(
+                $"GC: heap {info.HeapSizeBytes / 1048576.0:F1} MB, committed {info.TotalCommittedBytes / 1048576.0:F1} MB, promoted {info.PromotedBytes / 1048576.0:F1} MB, gen0 {GC.CollectionCount(0)}, gen1 {GC.CollectionCount(1)}, gen2 {GC.CollectionCount(2)}, server {System.Runtime.GCSettings.IsServerGC}, concurrent {System.Runtime.GCSettings.LatencyMode}"));
+        }
         var sample = new PeakSample(scenario.Name, peakWorkingSet, peakPrivate, allocated, pdfBytes);
         Console.WriteLine(Marker + JsonSerializer.Serialize(sample, Json.Compact));
         return 0;

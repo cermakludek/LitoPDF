@@ -1,4 +1,5 @@
-﻿using System;
+using System;
+using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -82,7 +83,8 @@ namespace LitoPDF.Drawing
             var lastCluster = length > 0 ? glyphInfos[length - 1].Cluster : 0;
             var letterSpacing = (TextStyle.LetterSpacing ?? 0) * (TextStyle.Size ?? 16);
 
-            var glyphs = new ShapedGlyph[length];
+            // pooled (WI-07358): the result is given back when the text is drawn for good (TextShapingResult.Release)
+            var glyphs = length == 0 ? [] : ArrayPool<ShapedGlyph>.Shared.Rent(length);
 
             for (var i = 0; i < length; i++)
             {
@@ -133,20 +135,20 @@ namespace LitoPDF.Drawing
                 yOffset += glyphPositions[i].YAdvance * scaleY;
             }
 
-            if (glyphs.Length > 0)
+            if (length > 0)
             {
                 // normalise all the glyphs so they start at no further to the left than X=0
                 var minX = glyphs[0].Position.X;
-                for (var i = 1; i < glyphs.Length; i++)
+                for (var i = 1; i < length; i++)
                     minX = Math.Min(minX, glyphs[i].Position.X);
 
-                for (var i = 0; i < glyphs.Length; i++)
+                for (var i = 0; i < length; i++)
                 {
                     glyphs[i].Position.X -= minX;
                 }
             }
 
-            return new TextShapingResult(buffer.Direction, glyphs, scaleX, scaleY, _fontManager, text);
+            return new TextShapingResult(buffer.Direction, glyphs, length, scaleX, scaleY, _fontManager, text, pooled: length > 0);
         }
 
         void PopulateBufferWithText(Buffer buffer, string text)
@@ -207,14 +209,17 @@ namespace LitoPDF.Drawing
         public float ScaleX { get; }
         public float ScaleY { get; }
 
-        public int Length => Glyphs.Length;
+        public int Length { get; }
+
+        // the glyphs and the cluster ends come from array pools; Release gives them back
+        private readonly bool _pooled;
 
         private DocumentSpecificFontManager FontManager { get; }
 
         public ShapedGlyph this[int index] =>
             Direction == Direction.LeftToRight
                 ? Glyphs[index]
-                : Glyphs[Glyphs.Length - 1 - index];
+                : Glyphs[Length - 1 - index];
 
         /// <summary>The text that was shaped; glyph clusters are UTF-16 indexes into it.</summary>
         private string Text { get; }
@@ -223,13 +228,41 @@ namespace LitoPDF.Drawing
         private int[]? _clusterEnds;
 
         public TextShapingResult(Direction direction, ShapedGlyph[] glyphs, float scaleX, float scaleY, DocumentSpecificFontManager fontManager, string text)
+            : this(direction, glyphs, glyphs.Length, scaleX, scaleY, fontManager, text, pooled: false)
+        {
+        }
+
+        internal TextShapingResult(Direction direction, ShapedGlyph[] glyphs, int length, float scaleX, float scaleY, DocumentSpecificFontManager fontManager, string text, bool pooled)
         {
             Direction = direction;
             Glyphs = glyphs;
+            Length = length;
             ScaleX = scaleX;
             ScaleY = scaleY;
             FontManager = fontManager;
             Text = text;
+            _pooled = pooled;
+        }
+
+        private bool _released;
+
+        /// <summary>
+        /// Gives the pooled arrays back (WI-07358). Called by the span that owns the result when its text is drawn for good;
+        /// the result must not be used afterwards.
+        /// </summary>
+        internal void Release()
+        {
+            if (!_pooled || _released)
+                return;
+
+            _released = true;
+            ArrayPool<ShapedGlyph>.Shared.Return(Glyphs);
+
+            if (_clusterEnds != null)
+            {
+                ArrayPool<int>.Shared.Return(_clusterEnds);
+                _clusterEnds = null;
+            }
         }
 
         /// <summary>
@@ -241,25 +274,28 @@ namespace LitoPDF.Drawing
             if (_clusterEnds != null)
                 return _clusterEnds;
 
-            var starts = new uint[Glyphs.Length];
-            for (var i = 0; i < Glyphs.Length; i++)
+            var length = Length;
+            var startsArray = ArrayPool<uint>.Shared.Rent(length);
+            var starts = startsArray.AsSpan(0, length);
+            for (var i = 0; i < length; i++)
                 starts[i] = Glyphs[i].Cluster;
 
-            Array.Sort(starts);
+            starts.Sort();
 
-            var ends = new int[Glyphs.Length];
-            for (var i = 0; i < Glyphs.Length; i++)
+            var ends = _pooled ? ArrayPool<int>.Shared.Rent(length) : new int[length];
+            for (var i = 0; i < length; i++)
             {
                 var cluster = Glyphs[i].Cluster;
 
                 // first start greater than this cluster
-                var index = Array.BinarySearch(starts, cluster + 1);
+                var index = starts.BinarySearch(cluster + 1);
                 if (index < 0)
                     index = ~index;
 
-                ends[i] = index < starts.Length ? (int)starts[index] : Text.Length;
+                ends[i] = index < length ? (int)starts[index] : Text.Length;
             }
 
+            ArrayPool<uint>.Shared.Return(startsArray);
             return _clusterEnds = ends;
         }
 
@@ -278,7 +314,7 @@ namespace LitoPDF.Drawing
                 maxWidth += Glyphs[startIndex].Position.X;
                 var leftAdjust = Glyphs[startIndex].LBearing ?? 0f;
 
-                while (index < Glyphs.Length)
+                while (index < Length)
                 {
                     var glyph = Glyphs[index];
                     var rightAdjust = glyph.RBearing ?? 0f;
@@ -305,7 +341,7 @@ namespace LitoPDF.Drawing
 
                 var startOffset = this[startIndex].Position.X + this[startIndex].Width;
 
-                while (index < Glyphs.Length)
+                while (index < Length)
                 {
                     if (startOffset - this[index].Position.X > maxWidth + Size.Epsilon)
                         break;
@@ -326,7 +362,7 @@ namespace LitoPDF.Drawing
 
         public WidthResult MeasureWidth(int startIndex, int endIndex)
         {
-            if (Glyphs.Length == 0)
+            if (Length == 0)
                 return new WidthResult
                 {
                     Width = 0,
@@ -366,7 +402,7 @@ namespace LitoPDF.Drawing
 
         internal GlyphRun? PositionText(int startIndex, int endIndex, TextStyle textStyle)
         {
-            if (Glyphs.Length == 0)
+            if (Length == 0)
                 return null;
 
             if (startIndex > endIndex)
@@ -379,17 +415,19 @@ namespace LitoPDF.Drawing
                 minX = Math.Min(minX, this[i].Position.X);
 
             var count = endIndex - startIndex + 1;
-            var glyphIds = new ushort[count];
-            var positions = new SKPoint[count];
-            var characterStarts = new int[count];
-            var characterLengths = new int[count];
+            // pooled: TextBlockSpan.Draw gives the arrays back once the canvas has drawn the run
+            var run = GlyphRun.Rent(FontManager.ToFont(textStyle), Text, count);
+            var glyphIds = run.Glyphs;
+            var positions = run.Positions;
+            var characterStarts = run.CharacterStarts;
+            var characterLengths = run.CharacterLengths;
             var clusterEnds = ClusterEnds();
             uint? previousCluster = null;
 
             for (var sourceIndex = startIndex; sourceIndex <= endIndex; sourceIndex++)
             {
                 var runIndex = sourceIndex - startIndex;
-                var bufferIndex = Direction == Direction.LeftToRight ? sourceIndex : Glyphs.Length - 1 - sourceIndex;
+                var bufferIndex = Direction == Direction.LeftToRight ? sourceIndex : Length - 1 - sourceIndex;
 
                 var glyph = Glyphs[bufferIndex];
                 glyphIds[runIndex] = glyph.Codepoint;
@@ -402,12 +440,12 @@ namespace LitoPDF.Drawing
                 previousCluster = glyph.Cluster;
             }
 
-            return new GlyphRun(FontManager.ToFont(textStyle), glyphIds, positions, Text, characterStarts, characterLengths);
+            return run;
         }
 
         IEnumerator<ShapedGlyph> IEnumerable<ShapedGlyph>.GetEnumerator()
         {
-            for (var i = 0; i < Glyphs.Length; i++)
+            for (var i = 0; i < Length; i++)
                 yield return this[i];
         }
 
