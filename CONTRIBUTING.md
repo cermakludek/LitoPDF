@@ -415,16 +415,38 @@ JIT, ICU, Skia, HarfBuzz, and 20 MB of default fonts that are no longer copied, 
 export's own memory: 30–40 MB of managed heap in use (layout data still to draw, gen2 garbage not collected yet) plus
 the GC's and native working memory.
 
-- The **gated peak** (`peakWorkingSetBytes`, compared with the baseline and the goal) is therefore measured with the
-  **reference gen0 budget of 6 MB** (`DOTNET_GCgen0size=0x600000`, what .NET picks on a 12 MB L3 CPU), the same on
-  every machine. It measures what the library holds and allocates in flight, not the runner's CPU.
-- The same scenario also runs with the machine's **default GC** (`peakWorkingSetHostGcBytes`, row "peak, host GC" in the
-  job summary, with the gen0 budget the runtime chose and the cache size). It is informative and never gates.
-- Production: a long-running service (Intercom on the one-vCPU App Service plan) shares one gen0 budget among all its
-  requests, so an export adds about its in-flight memory (the reference peak minus the process's own ~60 MB) to the
-  process, not its whole allocation. A fresh process on a large-L3 host does peak higher; an application that needs a
-  hard bound on that sets `DOTNET_GCgen0size` (or `DOTNET_GCHeapHardLimit`, which also shrinks the budget) itself.
-  The library does not call `GC.Collect`.
+- The **gated peak** (`peakWorkingSetBytes`, compared with the baseline and the goal) is the **library's footprint
+  independent of the host**: measured with the **reference gen0 budget of 6 MB** (`DOTNET_GCgen0size=0x600000`, what
+  .NET picks on a 12 MB L3 CPU), the same on every machine. It measures what the library holds and allocates in flight,
+  not the runner's CPU.
+- The **host-default peak** (`peakWorkingSetHostGcBytes`, row "peak, host GC" in the job summary, with the gen0 budget
+  the runtime chose and the cache size of the runner) is **what an application with default GC settings sees on that
+  machine**. It is informative and never gates.
+- **Production is not the reference.** The one-vCPU App Service plan (P0v3) very likely runs on server CPUs with a large
+  L3 as well, so Intercom with default GC settings sees roughly the host-default peak of a large-L3 runner, not the
+  reference peak. In a long-running service the gen0 budget is shared by all its requests (an export adds its own
+  in-flight memory plus whatever of the budget is not yet used), but a burst of garbage up to the budget is normal.
+- **Bounding it in an application:** set the environment variable `DOTNET_GCgen0size` (hex bytes, e.g. `0x1000000` =
+  16 MB; on App Service an app setting). Measured on .NET 10.0.12 locally: the runtimeconfig keys `System.GC.Gen0Size`
+  and `GCgen0size` are **not** honoured (the budget stayed at the default), only the environment variable is.
+  `DOTNET_GCHeapHardLimit` also shrinks the budget (512 MB limit on the 80 MB-budget Xeon runner: peak 168 MB instead
+  of 216 MB, before the font change). The library itself does not call `GC.Collect`.
+- Trade-off, measured on a GitHub runner (AMD EPYC 9V74, 32 MB L3, default budget 16 MB; one core with `taskset` and
+  `DOTNET_PROCESSOR_COUNT=1`; peak = median of 3 fresh processes, identical to ±0.2 MB; time = median of iterations
+  11–20 of `profile <scenario> 20`, after tiered JIT warm-up; commit c32aa9c with the font change):
+
+  | gen0 budget (`DOTNET_GCgen0size`) | gen0 GCs | grid 5000 peak | grid 5000 time | grid PDF/UA peak | grid PDF/UA time |
+  |---|---:|---:|---:|---:|---:|
+  | 6 MB (`0x600000`, reference) | 20 | 115 MB | 491 ms | 130 MB | 607 ms |
+  | 16 MB (`0x1000000`, = this runner's default) | 7 | 121 MB | 478 ms | 142 MB | 642 ms |
+  | 32 MB (`0x2000000`) | 3 | 137 MB | 597 ms | 156 MB | 646 ms |
+  | 80 MB (`0x5000000`, default of a 260 MB L3 Xeon) | 2 | 160 MB | 483 ms | 181 MB | 678 ms |
+
+  The time does not measurably depend on the budget (the differences are within the runner's noise; gen0 GCs of this
+  workload are cheap because little survives), the peak grows with it. A pinned 80 MB budget on the EPYC gave 160 MB,
+  while the Xeon 8573C's own default (also reported as 80 MB) gave 204–216 MB before the font change (about 185 MB
+  expected after it; not measured, no Xeon runner was assigned to the later runs): the default configuration of a large-L3 host costs more than the gen0 budget alone, so
+  `DOTNET_GCgen0size=0x1000000` (16 MB) is a reasonable bound for an application on such a host.
 
 ```shell
 cd Source

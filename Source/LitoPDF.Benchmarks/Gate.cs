@@ -51,8 +51,9 @@ public static class Gate
         markdown.AppendLine();
         var hostBudget = results.Scenarios.Values.Select(r => r.HostGcGen0BudgetBytes).FirstOrDefault(b => b is not null);
         markdown.AppendLine(CultureInfo.InvariantCulture,
-            $"Peak working set = one generation in a fresh process with the **reference GC gen0 budget of {Format.Megabytes(PeakMemory.ReferenceGen0SizeBytes)}** (`DOTNET_GCgen0size={PeakMemory.ReferenceGen0Size}`), the same on every machine; this is the value compared with the baseline and the goal. " +
-            $"\"peak, host GC\" is the same run with this machine's default GC: gen0 budget {Format.Megabytes(hostBudget)} (the runtime sizes it from the CPU cache, here {Format.Megabytes(results.Environment.LargestCacheBytes)}), so a one-shot process holds up to that much garbage on top; informative only. See CONTRIBUTING.md, Benchmarks.");
+            $"\"peak working set\" = the library's footprint independent of the host: one generation in a fresh process with the **reference GC gen0 budget of {Format.Megabytes(PeakMemory.ReferenceGen0SizeBytes)}** (`DOTNET_GCgen0size={PeakMemory.ReferenceGen0Size}`); compared with the baseline and the goal. " +
+            $"\"peak, host GC\" = what an application with default GC settings sees on this machine: gen0 budget {Format.Megabytes(hostBudget)}, sized by the runtime from the CPU cache (here {Format.Megabytes(results.Environment.LargestCacheBytes)}; 80 MB on a Xeon with a 260 MB L3, as server CPUs of large cloud hosts, likely including production, have); informative, not gated. " +
+            $"An application bounds it with the environment variable `DOTNET_GCgen0size` (the runtimeconfig keys are not honoured by .NET 10). See CONTRIBUTING.md, Benchmarks.");
         markdown.AppendLine();
         markdown.AppendLine("| Scenario | Metric | Current | Baseline | Delta | Goal | QuestPDF target | Status |");
         markdown.AppendLine("|---|---|---:|---:|---:|---:|---:|---|");
