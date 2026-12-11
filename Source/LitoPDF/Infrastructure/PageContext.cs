@@ -20,7 +20,41 @@ namespace LitoPDF.Infrastructure
         internal void SetPageNumber(int number)
         {
             CurrentPage = number;
+            WrappedContent?.Clear();
             SetSectionPage(DocumentLocation);
+        }
+
+        // ShowEntire elements whose content did not fit while the current page was laid out
+        private List<Elements.ShowEntire>? WrappedContent { get; set; }
+
+        internal void ReportWrappedContent(Elements.ShowEntire element)
+        {
+            WrappedContent ??= new List<Elements.ShowEntire>();
+
+            if (!WrappedContent.Contains(element))
+                WrappedContent.Add(element);
+        }
+
+        /// <summary>
+        /// When nothing fits on a page, the content kept together by ShowEntire that did not fit on it is allowed to split
+        /// (it would move to the next page forever). Returns whether there was such content, so the page is worth laying
+        /// out again.
+        /// </summary>
+        internal bool AllowSplittingWrappedContent()
+        {
+            if (WrappedContent == null || WrappedContent.Count == 0)
+                return false;
+
+            var allowed = false;
+
+            foreach (var element in WrappedContent)
+            {
+                allowed |= !element.SplitAllowed;
+                element.SplitAllowed = true;
+            }
+
+            WrappedContent.Clear();
+            return allowed;
         }
 
         public void SetSectionPage(string name)

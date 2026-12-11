@@ -3,20 +3,37 @@ using LitoPDF.Infrastructure;
 
 namespace LitoPDF.Drawing.Proxy
 {
-    internal class CacheProxy : ElementProxy
+    /// <summary>
+    /// Remembers the last measurement of an element for one space, until the element is drawn. The measurement is kept
+    /// for one page only: an element that was not drawn on a page may answer differently on the next one (content kept
+    /// together moves once and is then split, see ShowEntire), and a new layout pass starts without cached measurements.
+    /// </summary>
+    internal class CacheProxy : ElementProxy, IStateResettable
     {
         public Size? AvailableSpace { get; set; }
         public SpacePlan? MeasurementResult { get; set; }
+        private int MeasuredOnPage { get; set; }
 
         public CacheProxy(Element? child)
         {
             Child = child;
         }
-        
+
+        public void ResetState() => Clear();
+
+        internal void Clear()
+        {
+            AvailableSpace = null;
+            MeasurementResult = null;
+        }
+
         internal override SpacePlan Measure(Size availableSpace)
         {
+            var page = PageContext?.CurrentPage ?? 0;
+
             if (MeasurementResult != null &&
                 AvailableSpace != null &&
+                MeasuredOnPage == page &&
                 IsClose(AvailableSpace.Value.Width, availableSpace.Width) &&
                 IsClose(AvailableSpace.Value.Height, availableSpace.Height))
             {
@@ -24,16 +41,15 @@ namespace LitoPDF.Drawing.Proxy
             }
 
             AvailableSpace = availableSpace;
+            MeasuredOnPage = page;
             MeasurementResult = base.Measure(availableSpace);
 
             return MeasurementResult.Value;
         }
 
         internal override void Draw(Size availableSpace)
-        { 
-            AvailableSpace = null;
-            MeasurementResult = null;
-            
+        {
+            Clear();
             base.Draw(availableSpace);
         }
 

@@ -84,6 +84,12 @@ namespace LitoPDF.Fluent
             return element.Element(new SkipOnce());
         }
 
+        /// <summary>
+        /// Keeps the content together: when it does not fit into the space left on the page, it moves to the next page.
+        /// Content taller than a whole page is split after all, where moving would not help: on the page after the one
+        /// where it first did not fit, or at once when it is at the top of an otherwise empty page (it never moves on
+        /// until the page limit).
+        /// </summary>
         public static IContainer ShowEntire(this IContainer element)
         {
             return element.Element(new ShowEntire());

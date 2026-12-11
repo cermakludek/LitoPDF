@@ -321,6 +321,14 @@ namespace LitoPDF.Drawing
 
                 var spacePlan = content.Measure(Size.Max);
 
+                // nothing fits on the page because content kept together (ShowEntire) is taller than the page: split it
+                // rather than fail (the loop ends when no such content is left)
+                while (spacePlan.Type == SpacePlanType.Wrap && pageContext.AllowSplittingWrappedContent())
+                {
+                    ClearCaches(content);
+                    spacePlan = content.Measure(Size.Max);
+                }
+
                 if (spacePlan.Type == SpacePlanType.Wrap)
                 {
                     canvas.EndDocument();
@@ -413,6 +421,12 @@ namespace LitoPDF.Drawing
                 if (x is ICacheable)
                     x.CreateProxy(y => new CacheProxy(y));
             });
+        }
+
+        /// <summary>Forgets every cached measurement, so the page is laid out anew.</summary>
+        private static void ClearCaches(Element content)
+        {
+            content.VisitChildren(x => (x as CacheProxy)?.Clear());
         }
 
         private static DebuggingState ApplyDebugging(Container content)

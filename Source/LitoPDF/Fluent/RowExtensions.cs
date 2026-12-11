@@ -55,6 +55,12 @@ namespace LitoPDF.Fluent
     
     public static class RowExtensions
     {
+        /// <summary>
+        /// Places items side by side. The row is as tall as its tallest item and every item is drawn with that height (a
+        /// background or border of a short item reaches the bottom of the row). A fixed height of the container around the
+        /// row (<c>Height</c>, <c>MinHeight</c>) limits the row but does not stretch its items; to fill that height, let
+        /// an item take it with <c>ExtendVertical()</c>, which makes the whole row as tall as the container.
+        /// </summary>
         public static void Row(this IContainer element, Action<RowDescriptor> handler)
         {
             var descriptor = new RowDescriptor();
