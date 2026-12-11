@@ -9,6 +9,9 @@ namespace LitoPDF.Elements
     internal class ColumnItem : Container
     {
         public bool IsRendered { get; set; }
+
+        /// <summary>Partly drawn on an earlier page: the item continues where the next page begins.</summary>
+        public bool IsStarted { get; set; }
     }
     
     internal class ColumnItemRenderingCommand
@@ -26,7 +29,11 @@ namespace LitoPDF.Elements
 
         public void ResetState()
         {
-            Items.ForEach(x => x.IsRendered = false);
+            foreach (var item in Items)
+            {
+                item.IsRendered = false;
+                item.IsStarted = false;
+            }
         }
         
         internal override IEnumerable<Element?> GetChildren()
@@ -72,6 +79,8 @@ namespace LitoPDF.Elements
             {
                 if (command.Measurement.Type == SpacePlanType.FullRender)
                     command.ColumnItem.IsRendered = true;
+                else
+                    command.ColumnItem.IsStarted = true;
 
                 var targetSize = new Size(availableSpace.Width, command.Size.Height);
 
@@ -119,7 +128,12 @@ namespace LitoPDF.Elements
                 
                 if (measurement.Type == SpacePlanType.PartialRender)
                     break;
-                
+
+                // an item that ended on the previous page and has nothing left to draw here (a page break, content that
+                // filled the previous page exactly) takes no place on this page: no spacing after it at the top of the page
+                if (item.IsStarted && topOffset == 0 && measurement.Height < Size.Epsilon)
+                    continue;
+
                 topOffset += measurement.Height + Spacing;
             }
 

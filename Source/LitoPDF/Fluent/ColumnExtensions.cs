@@ -8,6 +8,10 @@ namespace LitoPDF.Fluent
     {
         internal Column Column { get; } = new();
 
+        /// <summary>
+        /// The space between two items. It separates items on the same page only: an item that ended on the previous
+        /// page with nothing left to draw (a page break) gives no space at the top of the next page.
+        /// </summary>
         public void Spacing(float value, Unit unit = Unit.Point)
         {
             Column.Spacing = value.ToPoints(unit);

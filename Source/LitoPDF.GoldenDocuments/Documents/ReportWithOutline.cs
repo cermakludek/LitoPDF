@@ -27,7 +27,7 @@ public sealed class ReportWithOutline : IDocument
                 new("2.1.1 Mzdové náklady", 2),
                 new("Tabulka 1 – Přehled podle projektů", 3),
             ]),
-            new("2.2 Odchylky od rozpočtu", 4),
+            new("2.2 Odchylky od rozpočtu", 3),
         ]),
         new("3 Rizika a doporučení", 5,
         [
