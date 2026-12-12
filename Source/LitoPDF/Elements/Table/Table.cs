@@ -141,8 +141,13 @@ namespace LitoPDF.Elements.Table
             var structure = Pdf.PdfDocumentCanvas.StructureOf(Canvas);
             var partOpened = structure != null && renderingCommands.Count > 0 && structure.Begin(this, PartType);
 
-            // drawing order: by the cells' z-index (unique in a table), which is usually the planned order already
-            SortByZIndex(renderingCommands);
+            // drawing order: by the cells' z-index (unique in a table), which is usually the planned order already; a
+            // z-index the content of a cell sets (ZIndex) comes first. Rows and cells of a tagged table are sorted by their
+            // position when the structure is written, so the reading order does not follow the paint order.
+            if (PageContext is { UsesZIndex: true })
+                SortByContentZIndex(renderingCommands);
+            else
+                SortByZIndex(renderingCommands);
 
             foreach (var command in renderingCommands)
             {
@@ -218,6 +223,19 @@ namespace LitoPDF.Elements.Table
             structure.Ensure();
 
             return true;
+        }
+
+        private static void SortByContentZIndex(List<TableCellRenderingCommand> commands)
+        {
+            // stable sort by the z-index of the cell's content, then by the cell's own (planning) z-index
+            var keyed = new List<(int Content, int Cell, TableCellRenderingCommand Command)>(commands.Count);
+            foreach (var command in commands)
+                keyed.Add((ZIndexOrder.Of(command.Cell), command.Cell.ZIndex, command));
+
+            keyed.Sort(static (x, y) => x.Content != y.Content ? x.Content.CompareTo(y.Content) : x.Cell.CompareTo(y.Cell));
+
+            for (var i = 0; i < keyed.Count; i++)
+                commands[i] = keyed[i].Command;
         }
 
         private static void SortByZIndex(List<TableCellRenderingCommand> commands)

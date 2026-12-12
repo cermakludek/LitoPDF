@@ -17,6 +17,21 @@ namespace LitoPDF.Infrastructure
         /// <summary>The settings of the generation; the process-wide defaults unless the document gives its own.</summary>
         public ResolvedSettings Settings { get; init; } = ResolvedSettings.Defaults;
 
+        /// <summary>Set before a pass when the document contains a z-index (and by lazy content that brings one).</summary>
+        public bool UsesZIndex { get; set; }
+
+        /// <summary>
+        /// Whether the generation counts the pages in a first pass (the total number of pages or the pages of a section are
+        /// shown). Content composed during layout (<see cref="Elements.LazyElement"/>) can show them only then.
+        /// </summary>
+        internal bool CountsPagesFirst { get; set; }
+
+        /// <summary>The positions captured in the drawing pass (<see cref="Elements.CapturePositionElement"/>), in drawing order.</summary>
+        internal List<ElementPosition> Positions { get; } = new();
+
+        /// <summary>The size of the page being drawn.</summary>
+        internal Size PageSize { get; set; }
+
         internal void SetPageNumber(int number)
         {
             CurrentPage = number;

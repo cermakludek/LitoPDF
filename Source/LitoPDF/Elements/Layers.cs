@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using LitoPDF.Drawing;
@@ -29,6 +29,34 @@ namespace LitoPDF.Elements
 
         internal override void Draw(Size availableSpace)
         {
+            // a z-index changes the paint order of the layers; only the primary layer is content in a tagged PDF, so the
+            // reading order is not affected
+            if (PageContext is { UsesZIndex: true })
+            {
+                var drawn = Children.Where(x => x.Measure(availableSpace).Type != SpacePlanType.Wrap).ToList();
+                var order = ZIndexOrder.Plan(this, drawn, static x => x);
+
+                if (order != null)
+                {
+                    var tags = Pdf.PdfDocumentCanvas.StructureOf(Canvas);
+
+                    foreach (var index in order)
+                    {
+                        var layer = drawn[index];
+
+                        if (tags != null && !layer.IsPrimary)
+                            tags.BeginArtifact(Pdf.Tagging.ArtifactKind.Plain);
+
+                        layer.Draw(availableSpace);
+
+                        if (tags != null && !layer.IsPrimary)
+                            tags.EndArtifact();
+                    }
+
+                    return;
+                }
+            }
+
             // tagged PDF: the layers other than the primary one (page background and foreground, watermarks) are artifacts
             if (Pdf.PdfDocumentCanvas.StructureOf(Canvas) is { } structure)
             {

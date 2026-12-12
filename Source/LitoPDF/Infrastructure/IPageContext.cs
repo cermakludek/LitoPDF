@@ -18,5 +18,8 @@ namespace LitoPDF.Infrastructure
         DocumentLocation? GetLocation(string name);
         DocumentSpecificFontManager FontManager { get; }
         ResolvedSettings Settings { get; }
+
+        /// <summary>Whether the document contains a <see cref="Elements.ZIndexElement"/>; containers reorder their painting only then.</summary>
+        bool UsesZIndex => false;
     }
 }

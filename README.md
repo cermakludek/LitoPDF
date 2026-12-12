@@ -128,6 +128,27 @@ Added by LitoPDF:
     repeated header) beside its remaining rows; `ExtendLastCellsToTableBottom()` extends the last cell of each column
     to the bottom of the body on every page, `ExtendLastCellsToPageBottom()` to the bottom of the space left on the page
     (content after the table then starts on the next page).
+- `MultiColumn(columns => …)` flows content through several columns per page and continues on the next page:
+  `Columns(n)`, `Spacing`, `Divider(thickness, color)` (a line between columns with content), `Balanced()` (the
+  columns of the page where the content ends get about the same height; default: each column filled to the bottom),
+  `Content()`. Tables repeat their header in every column, a page break moves to the next column, right-to-left
+  content starts in the right column, and a tagged PDF reads the content column by column. The handler is called
+  twice (a second copy of the content measures the columns), so it must build the same content both times.
+- `Lazy(content => …)` composes its content only when the layout reaches it and releases it once it is drawn, so a
+  long document split into lazy chunks does not hold the elements of all its pages; the output is byte-identical to
+  the same content composed up front. The handler runs at least once per layout pass (again for a repeated header). A
+  total page count inside lazy content needs the document to count its pages anyway (e.g. "page X of Y" in the
+  footer), otherwise the generation stops with `DocumentLayoutException`.
+- `ZIndex(n)` sets the paint order among the items of a column, a row, layers or a table (higher on top, equal values
+  in their order); the layout does not change and a tagged PDF keeps the logical reading order. Other containers
+  (inlined, decoration) paint in their order.
+- Stateless dynamic components: `IDynamicComponent` (no state; `DynamicContext.ComponentPageIndex` says which page of
+  its content is composed), `Dynamic(context => result)` and `Dynamic((context, container) => …)` for content that
+  depends on the page number or the total; the stateful `IDynamicComponent<TState>` works as before.
+- `CapturePosition(id)` records where content is drawn (page, position and size in points from the top-left corner,
+  page size; one entry per page); `document.GetPositions()` lays the document out without output and returns them,
+  `DocumentSettings.PositionsCaptured` receives them after a generation. Use it for a table of contents (lay out,
+  then generate with the page numbers) or to place fields or stamps afterwards.
 - A document stops with `DocumentLayoutException` above **250 pages** by default
   (`Settings.DocumentLayoutExceptionThreshold`, per document `DocumentSettings.MaxPages`); raise it for longer documents.
 - Content that can never fit (an element larger than the page content area, `EnsureSpace` higher than a page) fails at

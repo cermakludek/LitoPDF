@@ -252,6 +252,113 @@ namespace LitoPDF.Pdf.Tagging
 
         #endregion
 
+        #region Siblings painted out of their logical order
+
+        // open reorder scopes (z-index); objects are reused
+        private readonly List<Reorder> _reorders = [];
+        private int _reorderDepth;
+
+        /// <summary>
+        /// Begins the painting of siblings in an order other than their logical one (a z-index): each sibling is painted
+        /// between <see cref="BeginSlot"/> and <see cref="EndSlot"/> with its logical position, and <see cref="EndReorder"/>
+        /// puts what the siblings added to the innermost structure element back into their logical order, so the reading
+        /// order does not follow the paint order. Content of different siblings never shares a marked-content sequence.
+        /// </summary>
+        public void BeginReorder()
+        {
+            if (_reorderDepth == _reorders.Count)
+                _reorders.Add(new Reorder());
+
+            var reorder = _reorders[_reorderDepth++];
+            reorder.Ranges.Clear();
+            reorder.Active = _artifacts.Count == 0;
+            reorder.Frame = _depth - 1;
+
+            // a structure element continued from an earlier page: its kids so far stay where they are
+            var frame = _frames[reorder.Frame];
+            if (reorder.Active && frame.Node == null && frame.Key != null && _nodesByKey.TryGetValue(frame.Key, out var existing))
+                frame.Node = existing;
+        }
+
+        /// <summary>Begins the painting of the sibling at <paramref name="logicalIndex"/>.</summary>
+        public void BeginSlot(int logicalIndex)
+        {
+            var reorder = _reorders[_reorderDepth - 1];
+            reorder.Slot = logicalIndex;
+            reorder.Start = KidCount(reorder);
+            _openNode = null;
+        }
+
+        public void EndSlot()
+        {
+            var reorder = _reorders[_reorderDepth - 1];
+            reorder.Ranges.Add((reorder.Slot, reorder.Start, KidCount(reorder)));
+            _openNode = null;
+        }
+
+        public void EndReorder()
+        {
+            if (_reorderDepth == 0)
+                throw new InvalidOperationException("There is no reorder scope to end.");
+
+            var reorder = _reorders[--_reorderDepth];
+            var node = _frames[reorder.Frame].Node;
+            var ranges = reorder.Ranges;
+
+            if (!reorder.Active || node == null || ranges.Count < 2)
+                return;
+
+            // the kids the siblings added are consecutive (each sibling is painted as a whole)
+            for (var i = 1; i < ranges.Count; i++)
+            {
+                if (ranges[i].Start != ranges[i - 1].End)
+                    return;
+            }
+
+            var first = ranges[0].Start;
+            var count = ranges[^1].End - first;
+
+            if (count < 2)
+                return;
+
+            var painted = node.Kids.GetRange(first, count);
+
+            // stable insertion sort of the ranges by logical position
+            for (var i = 1; i < ranges.Count; i++)
+            {
+                var current = ranges[i];
+                var j = i - 1;
+
+                while (j >= 0 && ranges[j].Slot > current.Slot)
+                {
+                    ranges[j + 1] = ranges[j];
+                    j--;
+                }
+
+                ranges[j + 1] = current;
+            }
+
+            var index = first;
+            foreach (var (_, start, end) in ranges)
+            {
+                for (var k = start; k < end; k++)
+                    node.Kids[index++] = painted[k - first];
+            }
+        }
+
+        private int KidCount(Reorder reorder) => reorder.Active ? _frames[reorder.Frame].Node?.Kids.Count ?? 0 : 0;
+
+        private sealed class Reorder
+        {
+            public bool Active;
+            public int Frame;
+            public int Slot;
+            public int Start;
+            public readonly List<(int Slot, int Start, int End)> Ranges = [];
+        }
+
+        #endregion
+
         #region Pages and content
 
         public void BeginPage(int pageIndex, PdfReference page)

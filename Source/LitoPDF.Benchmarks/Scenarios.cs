@@ -60,8 +60,21 @@ public static class Scenarios
 
     public const string ParallelName = "acceptance-protocol-parallel-8";
 
+    /// <summary>
+    /// Scenarios measured on demand only (<c>peak &lt;name&gt;</c>, <c>profile &lt;name&gt;</c>), not by <c>run</c> and not
+    /// gated: the 5 000-row grid export in tables of 100 rows, composed up front or lazily (<c>Lazy</c>), for the memory
+    /// that lazy composition saves.
+    /// </summary>
+    public static IReadOnlyList<Scenario> OnDemand { get; } =
+    [
+        new("grid-chunks-5000", "Grid export, 5 000 rows in 50 tables of 100 rows, composed up front", SingleCore,
+            () => new ChunkedGrid(5000, 100, lazy: false).GeneratePdf().LongLength),
+        new("grid-chunks-5000-lazy", "Grid export, 5 000 rows in 50 tables of 100 rows, each composed lazily", SingleCore,
+            () => new ChunkedGrid(5000, 100, lazy: true).GeneratePdf().LongLength),
+    ];
+
     public static Scenario Get(string name) =>
-        All.FirstOrDefault(s => s.Name == name) ?? throw new ArgumentException($"Unknown scenario '{name}'.", nameof(name));
+        All.Concat(OnDemand).FirstOrDefault(s => s.Name == name) ?? throw new ArgumentException($"Unknown scenario '{name}'.", nameof(name));
 
     /// <summary>Affinity mask of the first <paramref name="cores"/> logical processors.</summary>
     public static nint AffinityMask(int cores) => (nint)((1L << cores) - 1);

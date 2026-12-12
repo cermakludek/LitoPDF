@@ -80,6 +80,10 @@ public static class GoldenCatalog
         "factur-x-invoice", "Factur-X / ZUGFeRD tax invoice, profile EN 16931: PDF/A-3 with factur-x.xml and the fx: XMP schema",
         GoldenDocumentKind.Business, () => new EInvoice(EInvoiceFormat.FacturX), PdfA3Only: true);
 
+    public static readonly GoldenDocument StructureFeatures = new(
+        "structure-features", "Newsletter: text in two columns with a divider, a price list in three balanced columns, overlapping cards ordered by z-index, a table in lazy chunks, a stateless dynamic footer note",
+        GoldenDocumentKind.Business, () => new StructureFeatures());
+
     public static IReadOnlyList<GoldenDocument> All { get; } =
     [
         GridExport5000,
@@ -92,6 +96,7 @@ public static class GoldenCatalog
         TravelOrder,
         Multilingual,
         ReportWithOutline,
+        StructureFeatures,
         Images,
         IsdocInvoice,
         FacturXInvoice,

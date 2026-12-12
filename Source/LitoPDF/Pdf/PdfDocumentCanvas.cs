@@ -740,6 +740,15 @@ namespace LitoPDF.Pdf
                 .Set("Border", new PdfArray(0, 0, 0));
         }
 
+        public bool TryGetPageBounds(Size size, out Position topLeft, out Size boundsSize)
+        {
+            // PDF space (Y up) back to the layout's page space (Y down)
+            var (left, bottom, right, top) = _matrix.TransformBounds(0, 0, size.Width, size.Height);
+            topLeft = new Position((float)left, (float)(_pageSize.Height - top));
+            boundsSize = new Size((float)(right - left), (float)(top - bottom));
+            return true;
+        }
+
         public void DrawSection(string sectionName)
         {
             var pageReference = _pageReference ?? throw new InvalidOperationException("There is no page to draw on.");

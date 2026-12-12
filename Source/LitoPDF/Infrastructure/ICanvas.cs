@@ -36,5 +36,17 @@ namespace LitoPDF.Infrastructure
 
         void Rotate(float angle);
         void Scale(float scaleX, float scaleY);
+
+        /// <summary>
+        /// The bounding box of a rectangle of <paramref name="size"/> at the current position, in points from the top-left
+        /// corner of the page (Y down), for <see cref="Elements.CapturePositionElement"/>. False for canvases that do not
+        /// track their position (the layout passes on a <see cref="Drawing.FreeCanvas"/>): positions come from the drawing pass.
+        /// </summary>
+        bool TryGetPageBounds(Size size, out Position topLeft, out Size boundsSize)
+        {
+            topLeft = default;
+            boundsSize = default;
+            return false;
+        }
     }
 }
