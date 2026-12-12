@@ -377,6 +377,10 @@ was measured on commit `880ab14` (2026-12-11, before 2026.12.3) on a GitHub runn
 | acceptance protocol (form with fields) | 9.3 ms | 1.4 MiB | 71 MiB |
 | small document | 3.7 ms | 0.8 MiB | 63 MiB |
 
+Version 2026.12.5 (shaping cache) allocates less: a Linux run in `mcr.microsoft.com/dotnet/sdk:10.0`
+(`scripts/benchmarks-linux.ps1`, CI mode) measured 113 MiB allocated and a 110 MiB peak for the grid export and
+173 MiB allocated for its PDF/UA-1 variant; the other scenarios are unchanged.
+
 Times depend on the machine and are informative. Peak memory is measured in a fresh process with the GC gen0 budget
 pinned to 6 MB (`DOTNET_GCgen0size=0x600000`). With default GC settings .NET sizes the gen0 budget from the CPU cache,
 so on servers with a large L3 cache the peak is higher. Measured on the same runner type, the grid export peaked at
