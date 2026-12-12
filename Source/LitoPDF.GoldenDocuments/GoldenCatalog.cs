@@ -100,6 +100,10 @@ public static class GoldenCatalog
         "project-overview", "Two-page project report: SVG logo and charts, KPI cards with gradient headers and shadows, a clipped rounded table, a translucent overlay note, a rotated DRAFT watermark, two columns, odd/even page headers",
         GoldenDocumentKind.Business, () => new ProjectOverview());
 
+    public static readonly GoldenDocument ParagraphFeatures = new(
+        "paragraph-features", "Paragraph typography: justified Czech and Polish paragraphs with first-line indents and paragraph spacing, a small-caps heading, descriptions clamped to two lines with an ellipsis, ligatures and tabular figures",
+        GoldenDocumentKind.Business, () => new ParagraphFeatures());
+
     public static IReadOnlyList<GoldenDocument> All { get; } =
     [
         GridExport5000,
@@ -125,6 +129,7 @@ public static class GoldenCatalog
         ThousandPages,
         PagingFeatures,
         ProjectOverview,
+        ParagraphFeatures,
     ];
 
     public static GoldenDocument Get(string name) =>

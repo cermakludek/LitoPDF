@@ -127,7 +127,62 @@ internal sealed record Expectation(
              "Komentář projektové manažerky", "Kvalita kmenových dat", "Mgr. Tomáš Kubát, ředitel provozu"],
             PageXOfY: false,
             Extra: ProjectOverviewHasOddAndEvenPagesAndNoImages),
+
+        [GoldenCatalog.ParagraphFeatures.Name] = new(Pages: 1, A4,
+            [ParagraphFeatures.Title, "Výroční zpráva o činnosti za rok 2026",
+             "Společnost v roce 2026 dokončila převod všech provozních agend do jednotného informačního systému.",
+             "takže průměrná doba vyřízení klesla z pěti pracovních dnů na necelé dva.",
+             "są przechowywane w jednym miejscu.", "Audit přístupů.", "2 460 950,50 Kč", ParagraphFeatures.Ligatures,
+             "Tabulkové číslice: 1 111 111,11 Kč · 8 888 888,88 Kč"],
+            Extra: ParagraphFeaturesAreLaidOut),
     };
+
+    /// <summary>
+    /// The first line of the justified Czech paragraph starts at the indent and ends at the right margin; the long
+    /// descriptions end with an ellipsis after two lines and their rest is not drawn; the ligature glyphs extract as letters.
+    /// </summary>
+    private static void ParagraphFeaturesAreLaidOut(PdfDocument pdf)
+    {
+        var page = pdf.GetPage(1);
+        var words = page.GetWords().ToList();
+        var problems = new List<string>();
+
+        var first = words.First(x => x.Text == "Společnost");
+        var last = words.First(x => x.Text == "systému.");
+        if (Math.Abs(first.BoundingBox.Left - (40 + 18)) > 1.5)
+            problems.Add($"the first line starts at x = {first.BoundingBox.Left:F1}, not at the 18 pt indent");
+        if (Math.Abs(last.BoundingBox.Right - (page.Width - 40)) > 1.5)
+            problems.Add($"the justified first line ends at x = {last.BoundingBox.Right:F1}, not at the right margin");
+
+        var ellipses = words.Count(x => x.Text.EndsWith('…'));
+        if (ellipses != 2)
+            problems.Add($"{ellipses} descriptions end with an ellipsis, expected 2");
+        if (words.Any(x => x.Text is "obsluhy" or "účet."))
+            problems.Add("the clamped descriptions draw text after their second line");
+
+        if (!page.Letters.Any(x => x.Value.Length > 1))
+            problems.Add("no ligature glyph (several letters in one glyph) was drawn");
+
+        // the own writer (PDF 1.7) gives the all-small-capitals line its text as /ActualText (one glyph for "K" and "k")
+        var actualTexts = new List<string>();
+        CollectActualTexts(page.GetMarkedContents());
+
+        void CollectActualTexts(IEnumerable<MarkedContentElement> elements)
+        {
+            foreach (var element in elements)
+            {
+                if (element.ActualText is { } text)
+                    actualTexts.Add(text);
+
+                CollectActualTexts(element.Children);
+            }
+        }
+        if (pdf.Version >= 1.7 && !actualTexts.Contains(ParagraphFeatures.AllSmallCaps))
+            problems.Add($"the all-small-capitals line has no /ActualText with its text (found: {string.Join(" | ", actualTexts)})");
+
+        if (problems.Count > 0)
+            throw new InvalidOperationException(string.Join("; ", problems));
+    }
     /// <summary>
     /// Odd pages have the odd header, even pages the even one; the note of the last page is only there; record card 6
     /// moved whole to page 2; the cell of the first job spans a page break (its notes continue on page 4).
