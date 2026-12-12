@@ -8,6 +8,10 @@ FossPDF, itself a fork of QuestPDF at its last MIT-licensed release (2022.12). N
 - Target framework: `net10.0`. Tested in CI on Windows and Linux.
 - Default font: Lato 2.015 (Latin, Greek, Cyrillic), embedded. Other scripts need a registered font; a missing glyph
   throws by default.
+- Text: full Unicode line breaking (UAX #14) and bidirectional algorithm (UAX #9) for Hebrew and Arabic with Latin,
+  automatic fallback to registered fonts, opt-in hyphenation (Polish and Slovak patterns built in, own patterns),
+  justification, first-line indent, line clamping with an ellipsis, OpenType features (ligatures, small capitals, figure
+  styles); copied and searched text stays as written (ligatures, right-to-left runs, hyphens at line ends).
 - PDF 1.7, deterministic output, fonts embedded as subsets, streaming to non-seekable streams, cancellation.
 - PDF/A-2b, 2u, 2a, 3b, 3u, 3a; tagged PDF and PDF/UA-1; document outline.
 - SVG images drawn as vector graphics (`Svg(...)`, a documented subset: paths, shapes, gradients, clip paths,

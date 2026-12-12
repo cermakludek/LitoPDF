@@ -6,7 +6,7 @@ LitoPDF is an MIT-licensed .NET library that generates PDF documents from C# cod
 decoding and the non-PDF outputs. It started as a fork of [FossPDF](https://github.com/FossPDF/FossPDF.Net), itself a fork of QuestPDF at its last
 MIT-licensed release (2022.12), and is developed independently; see [History and license](#history-and-license).
 
-This README describes version **2026.12.4**.
+This README describes version **2026.12.5**.
 
 ## Packages and requirements
 
@@ -219,15 +219,19 @@ A box without these features produces the same output as in earlier versions.
   (Lato has `liga`, `dlig`, `tnum`, `pnum`, `onum`, `lnum`, `case`, `frac`, `sups`, but no small capitals). Extraction
   stays lossless: a ligature glyph maps to all its letters in the ToUnicode CMap, and a run whose glyph stands for other
   characters elsewhere in the document (`AllSmallCaps()` draws "a" and "A" with one glyph) carries its text as
-  `/ActualText`.
+  `/ActualText`. Features work in every run of a text, also in the pieces drawn with a fallback font and in
+  right-to-left runs.
 - **Paragraphs** (`Text(text => …)`): `AlignJustify()` spreads every line but the last of a paragraph over the full
-  width by widening the spaces between words (in the line's visual order, so right-to-left content too; spans of
-  different styles form one line); the last line, a line before a line break and a line without a space keep the start
-  alignment, unless `AlignJustify(letterSpacingForSingleWords: true)` spreads such a line by letter spacing. The spaces
-  stay space glyphs, only moved, so copied text has one space between words. `FirstLineIndent(value)` indents the first
-  line of every paragraph (at the right edge for right-to-left content), `ParagraphSpacing(value)` adds space between
-  paragraphs (parts separated by `\n`), `ClampLines(n, ellipsis = "…")` shows at most `n` lines of the whole text and
-  ends the last one with the ellipsis (in the style of that line's last span; "..." when the font has no U+2026).
+  width by widening the spaces between words (in the line's visual order: in a bidirectional line after the runs are
+  reordered, so right-to-left and mixed Hebrew, Arabic and Latin lines too; spans of different styles form one line;
+  hyphenated lines are justified like the others); the last line, a line before a line break and a line without a
+  space keep the start alignment, unless `AlignJustify(letterSpacingForSingleWords: true)` spreads such a line by
+  letter spacing. The spaces stay space glyphs, only moved, so copied text has one space between words.
+  `FirstLineIndent(value)` indents the first line of every paragraph (at the right edge of a right-to-left paragraph),
+  `ParagraphSpacing(value)` adds space between paragraphs (parts separated by `\n`), `ClampLines(n, ellipsis = "…")`
+  shows at most `n` lines of the whole text and ends the last one with the ellipsis at the logical end of the line (the
+  left end of a right-to-left line), in the style of that line's last span; "..." when its font has no U+2026, and the
+  first registered font with the ellipsis when its font has neither (a Hebrew or Arabic font).
 - **Line height:** `LineHeight(factor)` (default 1.2) multiplies the font's own line height, its ascent plus descent
   (not the font size as in CSS): a line is as high as its largest `factor × (ascent + descent)`, and the extra space
   is split equally above and below the text (half-leading), so the baselines of a block are
@@ -240,12 +244,16 @@ A box without these features produces the same output as in earlier versions.
   no break inside `ABC-123`, dates, minus signs, `100%` or `osoba(y)`, after an opening bracket or before a closing one,
   next to quotation marks (outside East Asian text); ideographs (CJK) and Hangul syllables break between characters.
   Thai, Lao, Khmer and Myanmar (class SA) are resolved by the rule's default (as letters): they break only at spaces,
-  there is no dictionary segmentation. The text of each span is one unit of the algorithm; the boundary between two spans is an opportunity.
+  there is no dictionary segmentation. The text of each span is one unit of the algorithm (a span split by the font
+  fallback or the bidi algorithm breaks as one text: "15/12/2026" in two fonts stays whole); the boundary between two
+  spans is an opportunity.
   A word wider than the line is split between two characters, never inside a cluster. `WrapAnywhere()` breaks
   anywhere. Details: CONTRIBUTING.md, [Text layout](CONTRIBUTING.md#text-layout-line-breaking-and-alignment).
 - **Hyphenation** (opt-in): `Hyphenate("sk")` on a text style or span breaks words at hyphenation points (Liang's
-  algorithm, TeX patterns) and shows a hyphen there; the hyphen is not text (copied text reads the word whole, unless
-  the document also draws a real hyphen-minus with the same glyph). Built in: Polish and Slovak (hyph-utf8 patterns, MIT).
+  algorithm, TeX patterns) and shows a hyphen there, left-to-right text only; the hyphen is not text: a line that ends
+  with it (or with the hyphen of a soft hyphen) carries its text without the hyphen as `/ActualText`, so copied text
+  reads the word whole also where the document draws a real hyphen-minus with the same glyph. Built in: Polish and
+  Slovak (hyph-utf8 patterns, MIT).
   No Czech patterns are shipped (the hyph-utf8 Czech patterns are GPL 2): register any patterns with
   `Hyphenation.RegisterPatterns(language, patterns, exceptions, leftMin, rightMin)`.
 - **Bidirectional text:** the Unicode Bidirectional Algorithm (UAX #9, Unicode 18.0.0; the official conformance files
@@ -259,7 +267,9 @@ A box without these features produces the same output as in earlier versions.
   and script. Lines are broken first and then reordered (rules L1, L2; spaces at the end of a line hang).
 - **Copy and search of right-to-left text:** the content stream keeps the logical order (runs in reading order, the
   glyphs of a right-to-left run in the order of their characters), and every right-to-left run carries `/ActualText`
-  with its characters in logical order, so extracted text reads as it was written.
+  with its characters in logical order, so extracted text reads as it was written. A mirrored bracket keeps the
+  ToUnicode text of its glyph. A run has at most one `/ActualText`, whatever asks for it (right to left, a glyph shared
+  by other characters, a hyphen at the line end); they are never nested.
 - **Fast path:** a text without right-to-left characters (bidi classes R, AL, AN) and without bidi controls is laid out
   exactly as before (byte-identical output). This includes Latin text in a right-to-left block: its spans keep their
   order and punctuation stays with its span (the earlier run-level layout); add an RLM (U+200F) to get the full
@@ -391,7 +401,8 @@ Xeon with 260 MB L3). An application can bound it with the environment variable 
   side; no gradient per border side and no radial border gradient; corner radii are circular in the public API. A shadow's
   blur is a raster (the colour is vector).
 - Line breaking has no dictionary segmentation of Thai, Lao, Khmer and Myanmar (they break at spaces only);
-  hyphenation ships Polish and Slovak patterns only.
+  hyphenation ships Polish and Slovak patterns only (no Czech patterns: register your own) and hyphenates
+  left-to-right runs only.
 - Justification widens only the spaces between words (letter spacing for one-word lines on request), no glyph
   stretching. OpenType features a font lacks are not synthesised (no fake small capitals or figure styles).
 - Bidirectional text: a text block is one paragraph (a paragraph separator U+2029 inside it starts a new bidi
