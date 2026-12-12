@@ -313,18 +313,22 @@ namespace LitoPDF.Fluent
 
         internal void Compose(IContainer container)
         {
+            // one settings object for all blocks of the text, none for a text without paragraph settings
+            var paragraph = Justify || FirstLineIndentValue != 0 || Clamp != null
+                ? new TextParagraphSettings
+                {
+                    Justify = Justify,
+                    JustifyWithLetterSpacing = JustifyWithLetterSpacing,
+                    FirstLineIndent = FirstLineIndentValue,
+                    Clamp = Clamp
+                }
+                : null;
+
             foreach (var textBlock in TextBlocks)
             {
                 textBlock.Alignment ??= Alignment;
-                textBlock.Justify = Justify;
-                textBlock.JustifyWithLetterSpacing = JustifyWithLetterSpacing;
-                textBlock.FirstLineIndent = FirstLineIndentValue;
-
-                if (Clamp != null)
-                {
-                    textBlock.Clamp = Clamp;
-                    Clamp.Blocks.Add(textBlock);
-                }
+                textBlock.Paragraph = paragraph;
+                Clamp?.Blocks.Add(textBlock);
             }
 
             if (DefaultStyle != null)

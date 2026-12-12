@@ -17,24 +17,13 @@ namespace LitoPDF.Elements.Text
         public HorizontalAlignment? Alignment { get; set; }
         public List<ITextBlockItem> Items { get; set; } = new List<ITextBlockItem>();
 
-        /// <summary>
-        /// Justified text: every line but the last one of the paragraph spreads its words over the full width (extra space
-        /// after each space U+0020 between words, in the line's visual order). The last line and a line that ends the text
-        /// (a forced line break starts the next paragraph) keep the start alignment.
-        /// </summary>
-        public bool Justify { get; set; }
+        /// <summary>The paragraph settings of the text this block belongs to (shared by its blocks), or null.</summary>
+        public TextParagraphSettings? Paragraph { get; set; }
 
-        /// <summary>
-        /// With <see cref="Justify"/>: a line without a space between words (one long word) is justified by letter spacing
-        /// between its glyph clusters instead of staying at the start.
-        /// </summary>
-        public bool JustifyWithLetterSpacing { get; set; }
-
-        /// <summary>The first line of the paragraph starts this far in (points; at the right edge for right-to-left content).</summary>
-        public float FirstLineIndent { get; set; }
-
-        /// <summary>The line limit of the text this block belongs to (<c>ClampLines</c>), or null.</summary>
-        public TextClamp? Clamp { get; set; }
+        private bool Justify => Paragraph?.Justify ?? false;
+        private bool JustifyWithLetterSpacing => Paragraph?.JustifyWithLetterSpacing ?? false;
+        private float FirstLineIndent => Paragraph?.FirstLineIndent ?? 0;
+        private TextClamp? Clamp => Paragraph?.Clamp;
 
         public string Text => string.Join(" ", Items.OfType<TextBlockSpan>().Select(x => x.Text));
 
@@ -57,17 +46,34 @@ namespace LitoPDF.Elements.Text
         private LineCache? StartLines { get; set; }
         private LineCache? ContinuedLines { get; set; }
 
-        // reused by every Draw of this block: a draw reads them and keeps nothing of them
-        private List<TextLineElement>? _lineItems;
-        private TextDrawingRequest? _drawingRequest;
-        private float[]? _itemWidths;
-        private GlyphSpacing[]? _itemSpacing;
+        /// <summary>
+        /// The working objects of one Draw: the items of a line, the drawing request and the widths and spacing of a
+        /// justified line. One set per thread, taken by a Draw and given back when it ends (an element embedded in the text
+        /// draws its own text blocks meanwhile and takes a new set), holding no reference between draws: per block they would
+        /// stay alive with the element tree of the whole document.
+        /// </summary>
+        private sealed class DrawScratch
+        {
+            public readonly List<TextLineElement> LineItems = new();
+            public TextDrawingRequest? Request;
+            public float[] ItemWidths = new float[4];
+            public GlyphSpacing[] ItemSpacing = new GlyphSpacing[4];
 
-        // the ellipsis spans of a clamped text (one per style it ended a line with)
-        private List<TextBlockSpan>? _ellipsisSpans;
+            /// <summary>The last item with visible content of the justified line (letter spacing goes between items up to it).</summary>
+            public int LastContentItem;
 
-        /// <summary>The ellipsis spans this block has drawn with, for the glyphs of a font subset.</summary>
-        internal IReadOnlyList<TextBlockSpan>? EllipsisSpans => _ellipsisSpans;
+            public void EnsureCapacity(int count)
+            {
+                if (ItemWidths.Length >= count)
+                    return;
+
+                ItemWidths = new float[Math.Max(count, ItemWidths.Length * 2)];
+                ItemSpacing = new GlyphSpacing[ItemWidths.Length];
+            }
+        }
+
+        [ThreadStatic]
+        private static DrawScratch? _drawScratch;
 
         /// <summary>The lines that fit into the space, from the current position in the text.</summary>
         private ReadOnlySpan<TextLine> GetLines(float availableWidth, float availableHeight)
@@ -118,9 +124,10 @@ namespace LitoPDF.Elements.Text
                     span.ClearTextShapingResult();
             }
 
-            if (_ellipsisSpans != null)
+            // the ellipsis spans are shared by the blocks of the text: one drawn again later shapes its ellipsis again
+            if (Clamp is { EllipsisSpans: { } ellipsisSpans })
             {
-                foreach (var span in _ellipsisSpans)
+                foreach (var span in ellipsisSpans)
                     span.ClearTextShapingResult();
             }
         }
@@ -246,8 +253,12 @@ namespace LitoPDF.Elements.Text
             var structure = Pdf.PdfDocumentCanvas.StructureOf(Canvas);
             var opened = structure != null && structure.Begin(this, Pdf.Tagging.StructureType.P);
 
-            // one request for every item: the items read it while they draw and keep nothing of it
-            var textDrawingRequest = _drawingRequest ??= new TextDrawingRequest
+            // the working objects of this draw (see DrawScratch); one request for every item: the items read it while
+            // they draw and keep nothing of it
+            var scratch = _drawScratch ?? new DrawScratch();
+            _drawScratch = null;
+
+            var textDrawingRequest = scratch.Request ??= new TextDrawingRequest
             {
                 Canvas = Canvas,
                 PageContext = PageContext
@@ -256,7 +267,7 @@ namespace LitoPDF.Elements.Text
             textDrawingRequest.Canvas = Canvas;
             textDrawingRequest.PageContext = PageContext;
 
-            var lineItems = _lineItems ??= new List<TextLineElement>();
+            var lineItems = scratch.LineItems;
             var topOffset = 0f;
             foreach (var line in lines)
             {
@@ -271,7 +282,7 @@ namespace LitoPDF.Elements.Text
                 var lineSpace = availableSpace.Width - indent;
 
                 // per item: the width it is drawn with and the extra space a justified line puts into it
-                var justified = Justify && lineItems.Count > 0 && !line.Clamped && !EndsText(line) && Distribute(lineItems, lineSpace);
+                var justified = Justify && lineItems.Count > 0 && !line.Clamped && !EndsText(line) && Distribute(lineItems, lineSpace, scratch);
                 var leftOffset = ContentDirection == ContentDirection.LeftToRight ? indent : 0f;
 
                 // alignment applies to the whole line, not to each span separately; a justified line starts at the start
@@ -280,7 +291,7 @@ namespace LitoPDF.Elements.Text
                 // right to left: the items of a left-to-right run keep their reading order inside the run
                 var distancesFromRight = ContentDirection == ContentDirection.RightToLeft
                     ? justified
-                        ? RightToLeftLineLayout.GetDistancesFromRightEdge(lineItems, _itemWidths.AsSpan(0, lineItems.Count))
+                        ? RightToLeftLineLayout.GetDistancesFromRightEdge(lineItems, scratch.ItemWidths.AsSpan(0, lineItems.Count))
                         : RightToLeftLineLayout.GetDistancesFromRightEdge(lineItems)
                     : null;
                 var itemIndex = 0;
@@ -288,15 +299,15 @@ namespace LitoPDF.Elements.Text
                 foreach (var item in lineItems)
                 {
                     var itemOffset = lineOffset;
-                    var drawnWidth = justified ? DrawnWidth(itemIndex) : item.Measurement.Width;
-                    var advance = justified ? _itemWidths![itemIndex] : item.Measurement.Width;
+                    var drawnWidth = justified ? DrawnWidth(scratch, itemIndex) : item.Measurement.Width;
+                    var advance = justified ? scratch.ItemWidths[itemIndex] : item.Measurement.Width;
 
                     textDrawingRequest.StartIndex = item.Measurement.StartIndex;
                     textDrawingRequest.EndIndex = item.Measurement.EndIndex;
                     textDrawingRequest.Hyphenated = item.Measurement.Hyphenated;
                     textDrawingRequest.TextSize = new Size(drawnWidth, line.LineHeight);
                     textDrawingRequest.TotalAscent = line.Ascent;
-                    textDrawingRequest.Spacing = justified ? _itemSpacing![itemIndex] : default;
+                    textDrawingRequest.Spacing = justified ? scratch.ItemSpacing[itemIndex] : default;
 
                     var canvasOffset = ContentDirection == ContentDirection.LeftToRight
                         ? new Position(leftOffset + itemOffset, topOffset - line.Ascent)
@@ -313,7 +324,12 @@ namespace LitoPDF.Elements.Text
                 topOffset += line.LineHeight;
             }
 
+            // give the working objects back without references to this document
             textDrawingRequest.Spacing = default;
+            textDrawingRequest.Canvas = null!;
+            textDrawingRequest.PageContext = null!;
+            lineItems.Clear();
+            _drawScratch = scratch;
 
             if (opened)
                 structure!.End();
@@ -402,30 +418,23 @@ namespace LitoPDF.Elements.Text
         }
 
         // the width an item is drawn with: its advance in the line without the letter spacing after it
-        private float DrawnWidth(int index) => _itemWidths![index] - _itemSpacing![index].LetterSpacing * (index < _lastContentItem ? 1 : 0);
-
-        // the last item with visible content of the justified line (letter spacing goes between items up to it)
-        private int _lastContentItem;
+        private static float DrawnWidth(DrawScratch scratch, int index) =>
+            scratch.ItemWidths[index] - scratch.ItemSpacing[index].LetterSpacing * (index < scratch.LastContentItem ? 1 : 0);
 
         /// <summary>
         /// Spreads the free space of a line over its spaces between words (or, with <see cref="JustifyWithLetterSpacing"/>
-        /// and no such space, over the gaps between its glyph clusters) and fills <see cref="_itemWidths"/> (each item's
-        /// advance in the line) and <see cref="_itemSpacing"/>. False when there is nothing to spread (no free space, no
+        /// and no such space, over the gaps between its glyph clusters) and fills the scratch's item widths (each item's
+        /// advance in the line) and item spacing. False when there is nothing to spread (no free space, no
         /// opportunity): the line is then aligned as usual. Spaces that lead or trail the line are not widened, and
         /// trailing ones do not count against the width.
         /// </summary>
-        private bool Distribute(List<TextLineElement> lineItems, float lineSpace)
+        private bool Distribute(List<TextLineElement> lineItems, float lineSpace, DrawScratch scratch)
         {
             var count = lineItems.Count;
+            scratch.EnsureCapacity(count);
 
-            if (_itemWidths == null || _itemWidths.Length < count)
-            {
-                _itemWidths = new float[Math.Max(count, 4)];
-                _itemSpacing = new GlyphSpacing[_itemWidths.Length];
-            }
-
-            var widths = _itemWidths;
-            var spacing = _itemSpacing!;
+            var widths = scratch.ItemWidths;
+            var spacing = scratch.ItemSpacing;
 
             // spaces of each item: how many, how many lead and trail it; the first and the last item with other content
             var firstContent = -1;
@@ -511,7 +520,7 @@ namespace LitoPDF.Elements.Text
                     spacing[i] = expandable > 0 ? spacing[i] with { WordSpacing = extra } : default;
                 }
 
-                _lastContentItem = lastContent;
+                scratch.LastContentItem = lastContent;
                 return true;
             }
 
@@ -557,7 +566,7 @@ namespace LitoPDF.Elements.Text
                 spacing[i] = inContent ? new GlyphSpacing(0, measurement.StartIndex, measurement.EndIndex, letterExtra) : default;
             }
 
-            _lastContentItem = lastContent;
+            scratch.LastContentItem = lastContent;
             return true;
         }
 
@@ -672,16 +681,16 @@ namespace LitoPDF.Elements.Text
                     text = "...";
             }
 
-            _ellipsisSpans ??= new List<TextBlockSpan>(1);
+            var spans = Clamp.EllipsisSpans;
 
-            foreach (var existing in _ellipsisSpans)
+            foreach (var existing in spans)
             {
                 if (existing.Text == text && existing.Style == style)
                     return existing;
             }
 
             var span = new TextBlockSpan { Text = text, Style = style };
-            _ellipsisSpans.Add(span);
+            spans.Add(span);
             return span;
         }
 

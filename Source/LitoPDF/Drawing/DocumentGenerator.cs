@@ -320,9 +320,9 @@ namespace LitoPDF.Drawing
             }
 
             // the ellipsis that ends a clamped text is not an item of the text
-            if (textBlock.EllipsisSpans is { } ellipsisSpans)
+            if (textBlock.Paragraph?.Clamp is { } clamp)
             {
-                foreach (var span in ellipsisSpans)
+                foreach (var span in clamp.EllipsisSpans)
                 {
                     if (span.GetGlyphCodepoints(fontManager) is { } glyphs)
                         AddGlyphs(span.Style, glyphs);

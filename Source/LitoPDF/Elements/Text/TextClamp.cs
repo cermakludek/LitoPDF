@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using LitoPDF.Elements.Text.Items;
 
 namespace LitoPDF.Elements.Text
 {
@@ -27,6 +28,9 @@ namespace LitoPDF.Elements.Text
 
         /// <summary>The blocks of the text, in reading order.</summary>
         public List<TextBlock> Blocks { get; } = [];
+
+        /// <summary>The ellipsis spans of the text, one per style a last line ended with; also for the glyphs of a font subset.</summary>
+        public List<TextBlockSpan> EllipsisSpans { get; } = [];
 
         // lines of a block from its start at a width (a block is laid out at one width per pass, the column's)
         private readonly Dictionary<(TextBlock Block, float Width), int> _lineCounts = new();

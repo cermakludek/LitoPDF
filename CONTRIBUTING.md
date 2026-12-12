@@ -433,7 +433,7 @@ Line breaking (code: `Drawing/LineBreaking.cs`, `Elements/Text/Items/TextBlockSp
   line by up to 0.35 pt. `TextShaper.FontShapingScale` is kept for compatibility (fallback for a font without units per em).
 - **Right-to-left content** (`ContentFromRightToLeft`) aligns inside the line: left, centre and right put the line at
   the left edge, the middle and the right edge (before 2026.12.3 left and centre moved it past the right edge).
-- **Justification** (`TextDescriptor.AlignJustify`, `TextBlock.Justify`, `TextBlock.Distribute`): line breaking is
+- **Justification** (`TextDescriptor.AlignJustify`, `TextParagraphSettings`, `TextBlock.Distribute`): line breaking is
   unchanged; when a line is drawn, its free space (the available width minus the first-line indent minus the line's
   width without its trailing spaces) is divided equally among the spaces U+0020 between the first and the last visible
   content of the line. Every item of the line gets a `GlyphSpacing` in its `TextDrawingRequest`, and
@@ -447,7 +447,10 @@ Line breaking (code: `Drawing/LineBreaking.cs`, `Elements/Text/Items/TextBlockSp
   with `TJ` adjustments; the CID fonts have no single-byte space for `Tw`), so extraction reads one space per gap
   (`ParagraphLayoutTests.Justify_ExtractedTextKeepsOneSpaceBetweenWords`, also with PdfPig's `ContentOrderTextExtractor`).
   Tagged output is unchanged (one `P` per block, the same marked content). Text without `AlignJustify` takes none of
-  these paths (byte-identical output).
+  these paths (byte-identical output). The paragraph settings of a text are one `TextParagraphSettings` shared by its
+  blocks (null without settings), and the working objects of a draw (line items, request, justification widths) are one
+  thread-static set taken and given back by each `Draw`: anything stored per `TextBlock` stays alive with the element tree
+  for the whole document (a first version kept them per block and raised the grid export's peak by 22 MB).
 - **First-line indent** (`FirstLineIndent`): `BreakLine` starts the first line of a block (item 0, glyph 0) with the
   indent as used width, `TextLine.Indent` carries it to `Measure` (width) and `Draw` (offset from the start edge, the
   right edge for right-to-left content). Every `\n` paragraph is a block of its own, so each is indented.
@@ -459,7 +462,7 @@ Line breaking (code: `Drawing/LineBreaking.cs`, `Elements/Text/Items/TextBlockSp
   allowance; when text follows the last allowed line (more items, or a later block), that line is broken again in the
   width left beside the ellipsis (`TruncatedLine`) and gets the ellipsis as an extra `TextBlockSpan` in the style of the
   line's last span (`TextLine.Clamped`); drawing it ends the block, and blocks without allowance measure as empty. The
-  ellipsis spans are reported to a font subset callback (`TextBlock.EllipsisSpans`).
+  ellipsis spans (`TextClamp.EllipsisSpans`, shared by the blocks of the text) are reported to a font subset callback.
 - **Line height** (`LineHeight`, unchanged, now documented): `TextLine.From` makes a line as high as the largest
   `LineHeight × (|ascent| + |descent|)` of its items (the font's own metrics from Skia, not the font size) and moves the
   baseline down by the ascent plus half the extra space (half-leading, as CSS does with the font size instead).
