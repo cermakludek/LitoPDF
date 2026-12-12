@@ -259,6 +259,17 @@ image, 150–300 DPI, PNG Paeth predictor, painted by a luminosity soft mask und
 which PDF/A forbids). Tests: `LitoPDF.UnitTests/Pdf/BoxAppearanceTests.cs`, `BoxAppearanceRasterTests.cs`; golden document
 `box-appearance`.
 
+**SVG** (`docs/adr/0005-svg.md`): `container.Svg(...)` and `SvgImage` draw a documented SVG subset through the vector
+drawing contract with an own parser (`Source/LitoPDF/Drawing/Svg`; no SVG library in the shipped package: the Svg.Skia
+family depends on the MS-PL Svg.Custom and on HarfBuzzSharp 14). The XML reader processes no DTD and resolves nothing,
+references stay inside the document, and the compiled drawing is limited in nodes, path segments, depth and size; keep
+it that way when adding features (never load a file or URL named by an SVG). SVG text goes through the text engine with
+the document's fonts (registered families only, else the surrounding default text style). Tests:
+`LitoPDF.UnitTests/SvgGraphics` — `SvgReferenceRasterTests` compares LitoPDF's raster with Svg.Skia's (a test-only
+reference renderer) per feature, `SvgPdfTests` the own writer's output, `SvgParsingTests` the parsers and the model,
+`SvgSecurityTests` hostile input; golden document `svg-graphics`. A feature added to the parser gets a sheet in
+`SvgReferenceRasterTests` when Svg.Skia supports it.
+
 ### Form fields
 
 Interactive form fields (AcroForm, ISO 32000-1 section 12.7) are elements of the fluent API

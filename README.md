@@ -221,9 +221,20 @@ A box without these features produces the same output as in earlier versions.
 - `Image(...)` from bytes, a file, a stream or a shared `Image` instance. JPEG is embedded unchanged; other formats
   (decoded by SkiaSharp, e.g. PNG, WebP) are written as Flate-compressed RGB or grey with a soft mask for alpha.
   Identical images are embedded once per document; an image instance is encoded once per process.
+- **SVG as vector graphics:** `Svg(markup)`, `Svg(stream)` or `Svg(svgImage)` with a shared `SvgImage`
+  (`SvgImage.FromText`, `FromFile`, `FromStream`; parsed once, immutable, thread-safe), sized like images (`FitWidth`,
+  `FitHeight`, `FitArea`, `Resize` with the root's `preserveAspectRatio`; intrinsic size from width/height or viewBox,
+  1 px = 0.75 pt). Paths, shapes, gradients and clips stay vectors in the PDF; SVG text is drawn with the document's
+  fonts and stays searchable text. Supported: path data with every command, basic shapes, groups and transforms, nested
+  `svg`, viewBox and preserveAspectRatio, `use`/`symbol`/`defs`, fill and stroke with every stroke property, fill rules,
+  opacity, linear and radial gradients (units, transform, spread, href), `clipPath`, presentation attributes, `style`
+  attributes and `<style>` rules with type, class and id selectors, `currentColor`, `text`/`tspan` (first x/y/dx/dy,
+  font family, size, weight, style, text-anchor, baselines), raster images as `data:` URIs. Ignored: masks, filters,
+  patterns, markers, `foreignObject`, animation, scripts and every external reference (nothing is loaded from files or
+  the network; no DTD processing). An SVG is a figure in tagged PDF (alternative text or `Decorative()`) and keeps
+  PDF/A-2/3. Details and limits: [ADR 0005](docs/adr/0005-svg.md).
 - The `Canvas` element (free drawing with SkiaSharp) becomes a **raster image** in the PDF, at
-  `DocumentMetadata.RasterDpi` (default 72). There is no SVG image element; SVG drawn into a `Canvas` with a library
-  such as Svg.Skia (see `Source/LitoPDF.Examples/SvgImageExample.cs`) is rasterised too.
+  `DocumentMetadata.RasterDpi` (default 72).
 
 ### Output
 
@@ -321,7 +332,10 @@ Xeon with 260 MB L3). An application can bound it with the environment variable 
   ([ADR 0003](docs/adr/0003-digital-signatures.md)).
 - Tagged PDF: no per-element language, no table row headers or `Headers`/`ID` associations, no `ActualText` for glyphs
   without characters, no `Caption`/`Sect`/`TOC` structure.
-- No SVG image element; the `Canvas` element is rasterised in PDF output.
+- The `Canvas` element is rasterised in PDF output.
+- SVG: a documented subset ([ADR 0005](docs/adr/0005-svg.md)); no masks, filters, patterns, markers, text on paths or
+  per-glyph text positions; `opacity` on a group applies to each shape (overlapping children show through each other);
+  SVG text uses one font per run (no fallback fonts).
 - Box appearance: no inset shadows, no shadows of text, no blend modes; dashed and dotted borders need one width on every
   side; no gradient per border side and no radial border gradient; corner radii are circular in the public API. A shadow's
   blur is a raster (the colour is vector).

@@ -107,6 +107,11 @@ internal sealed record Expectation(
              "Čárkovaně", "Přesah −4", "Text pod překryvem zůstává čitelný", "Skupina 50 %", "Překryv 85 %"],
             Extra: OpacityIsATransparencyGroup),
 
+        [GoldenCatalog.SvgGraphics.Name] = new(Pages: 1, A4,
+            ["SVG grafika", "Modrý Kámen", "SOFTWARE A SLUŽBY ŘEHOŘ", SvgGraphics.ChartTitle, "Červenec", "Marže (relativně)",
+             "Ikony nakreslené jako SVG (barva přes currentColor)"],
+            Extra: SvgIsVectorGraphics),
+
         [GoldenCatalog.ThousandPages.Name] = new(Pages: ThousandPages.PageCount, A5,
             ["Sborník záznamů – zkušební dokument", "Oddíl 1"]),
 
@@ -216,6 +221,12 @@ internal sealed record Expectation(
         {
             throw new InvalidOperationException("The page should paint its opacity groups as form XObjects.");
         }
+    }
+
+    private static void SvgIsVectorGraphics(PdfDocument pdf)
+    {
+        if (pdf.GetPage(1).GetImages().Any())
+            throw new InvalidOperationException("The SVG images must be drawn as vector graphics, not as images.");
     }
 
     private static void RightToLeftRowIsMirrored(PdfDocument pdf)

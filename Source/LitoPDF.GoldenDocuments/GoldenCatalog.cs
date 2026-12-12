@@ -60,6 +60,10 @@ public static class GoldenCatalog
         "box-appearance", "Box appearance: rounded cards with gradient headers and shadows, border alignment, side colours, dashes, opacity groups",
         GoldenDocumentKind.EdgeCase, () => new BoxAppearance());
 
+    public static readonly GoldenDocument SvgGraphics = new(
+        "svg-graphics", "SVG as vector graphics: logo with text, line icons, a chart with CSS and labels, gradients, clip paths, use and symbol",
+        GoldenDocumentKind.EdgeCase, () => new SvgGraphics());
+
     public static readonly GoldenDocument LongWordNarrowColumn = new(
         "long-word-narrow-column", "Words, identifiers and URLs longer than their narrow table column or row item",
         GoldenDocumentKind.EdgeCase, () => new LongWordNarrowColumn());
@@ -113,6 +117,7 @@ public static class GoldenCatalog
         EmptyTable,
         VectorPrimitives,
         BoxAppearance,
+        SvgGraphics,
         ThousandPages,
         PagingFeatures,
     ];
