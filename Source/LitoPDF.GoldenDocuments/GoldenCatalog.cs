@@ -96,6 +96,10 @@ public static class GoldenCatalog
         "structure-features", "Newsletter: text in two columns with a divider, a price list in three balanced columns, overlapping cards ordered by z-index, a table in lazy chunks, a stateless dynamic footer note",
         GoldenDocumentKind.Business, () => new StructureFeatures());
 
+    public static readonly GoldenDocument ProjectOverview = new(
+        "project-overview", "Two-page project report: SVG logo and charts, KPI cards with gradient headers and shadows, a clipped rounded table, a translucent overlay note, a rotated DRAFT watermark, two columns, odd/even page headers",
+        GoldenDocumentKind.Business, () => new ProjectOverview());
+
     public static IReadOnlyList<GoldenDocument> All { get; } =
     [
         GridExport5000,
@@ -120,6 +124,7 @@ public static class GoldenCatalog
         SvgGraphics,
         ThousandPages,
         PagingFeatures,
+        ProjectOverview,
     ];
 
     public static GoldenDocument Get(string name) =>

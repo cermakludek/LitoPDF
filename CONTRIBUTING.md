@@ -493,6 +493,14 @@ context).
   layout passes on `FreeCanvas` report nothing, so each fragment is recorded once, in the drawing pass, with the page
   size of `PageContext.PageSize`. `DocumentSettings.PositionsCaptured` gets them after the drawing pass.
 
+Box appearance inside these elements is covered by `BoxAppearanceStructureTests` (group opacity, clipping, shadows and
+rounded corners in `MultiColumn` with `Lazy` content, under `ZIndex`, page conditions and `PreventPageBreak`: same layout,
+every layer painted once, paint order by z-index, logical reading order when tagged). The golden document
+`project-overview` is the acceptance document of SVG, box appearance, paging and structure together (a two-page report:
+SVG logo and charts, KPI cards, a clipped rounded table, a translucent note, a rotated watermark, two columns, odd and
+even page headers); it must not use the `Canvas` element (`ProjectOverviewTests` checks the composed element tree with
+`GoldenInspection`) and draws no image.
+
 ## Generation: passes, memory, settings and concurrency
 
 Performance and scalability (code: Drawing/DocumentGenerator.cs, Drawing/DocumentSettings.cs, Elements/Text/TextBlock.cs):

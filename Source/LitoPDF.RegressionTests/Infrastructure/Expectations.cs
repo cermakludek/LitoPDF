@@ -120,8 +120,14 @@ internal sealed record Expectation(
              "Měřicí bod 64: vůle 0,03 mm, teplota ložiska 41 °C – v toleranci.", "Generální oprava linky L2",
              "Konec knihy záznamů – další záznamy pokračují v novém svazku."],
             Extra: PagingFeaturesArePlaced),
-    };
 
+        [GoldenCatalog.ProjectOverview.Name] = new(Pages: 2, A4,
+            [ProjectOverview.Title, ProjectOverview.BarChartTitle, ProjectOverview.LineChartTitle, ProjectOverview.OverlayNote,
+             "ALFARIS", "Odhad prosince", "mil. Kč", "Struktura nákladů", "Integrace s ekonomickým systémem", "Probíhá",
+             "Komentář projektové manažerky", "Kvalita kmenových dat", "Mgr. Tomáš Kubát, ředitel provozu"],
+            PageXOfY: false,
+            Extra: ProjectOverviewHasOddAndEvenPagesAndNoImages),
+    };
     /// <summary>
     /// Odd pages have the odd header, even pages the even one; the note of the last page is only there; record card 6
     /// moved whole to page 2; the cell of the first job spans a page break (its notes continue on page 4).
@@ -229,6 +235,29 @@ internal sealed record Expectation(
             throw new InvalidOperationException("The SVG images must be drawn as vector graphics, not as images.");
     }
 
+    /// <summary>
+    /// The odd page has the full header with the logo and its page number on the right, the even page the compact header and
+    /// its page number on the left; the overlay note and the watermark are transparency groups; no page draws an image
+    /// (the logo and the charts are SVG vector graphics, the document has no <c>Canvas</c> element).
+    /// </summary>
+    private static void ProjectOverviewHasOddAndEvenPagesAndNoImages(PdfDocument pdf)
+    {
+        var first = string.Join(" ", pdf.GetPage(1).GetWords().Select(x => x.Text));
+        var second = string.Join(" ", pdf.GetPage(2).GetWords().Select(x => x.Text));
+
+        if (!first.Contains("Přehled projektu · 4. čtvrtletí 2026", StringComparison.Ordinal) || first.Contains("· přehled projektu,", StringComparison.Ordinal))
+            throw new InvalidOperationException("Page 1 (odd) should have the full header only.");
+        if (!second.Contains("· přehled projektu, 4. čtvrtletí 2026", StringComparison.Ordinal) || second.Contains("Přehled projektu · 4.", StringComparison.Ordinal))
+            throw new InvalidOperationException("Page 2 (even) should have the compact header only.");
+        if (!first.Contains("Strana 1 z 2", StringComparison.Ordinal) || !second.Contains("Strana 2 z 2", StringComparison.Ordinal))
+            throw new InvalidOperationException("Both pages should have their page numbers.");
+
+        foreach (var page in pdf.GetPages())
+        {
+            if (page.GetImages().Any())
+                throw new InvalidOperationException($"Page {page.Number} should draw no image: the logo and the charts are vector graphics.");
+        }
+    }
     private static void RightToLeftRowIsMirrored(PdfDocument pdf)
     {
         var words = pdf.GetPage(1).GetWords().ToList();
