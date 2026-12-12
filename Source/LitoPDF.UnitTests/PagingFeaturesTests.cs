@@ -22,7 +22,7 @@ namespace LitoPDF.UnitTests
     public class PagingFeaturesTests
     {
         // Page 300 × 200, margin 10: a content area of 280 × 180 pt. Text 10 pt: a line is 14.4 pt high.
-        private static RenderedPdf Render(Action<IContainer> content, Action<PageDescriptor>? page = null)
+        private static RenderedPdf Render(Action<IContainer> content, Action<PageDescriptor> page = null)
         {
             return RenderedPdf.Render(document => document.Page(descriptor =>
             {
