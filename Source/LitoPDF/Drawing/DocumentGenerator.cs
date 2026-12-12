@@ -263,6 +263,28 @@ namespace LitoPDF.Drawing
                     CollectGlyphsForSubsetting(hostedTextBlock, typefaceToGlyphs, typefaceToShaperFont, typefaceToFamily, fontManager);
             }
 
+            if (element is SvgDrawing { Image: { } svg } svgDrawing)
+            {
+                // SVG text is shaped when it is drawn: shape it here with the full fonts to learn its glyphs
+                foreach (var text in svg.Compiled.Texts)
+                {
+                    foreach (var run in text.Runs)
+                    {
+                        var style = Svg.SvgText.StyleOf(run, fontManager, svgDrawing.TextStyle);
+                        var result = fontManager.ToTextShaper(style).Shape(run.Text);
+                        var glyphs = new HashSet<uint>();
+
+                        for (var i = 0; i < result.Length; i++)
+                            glyphs.Add(result[i].Codepoint);
+
+                        result.Release();
+                        AddGlyphs(style, glyphs);
+                    }
+                }
+
+                return;
+            }
+
             if (element is not TextBlock textBlock)
                 return;
 
@@ -277,22 +299,25 @@ namespace LitoPDF.Drawing
                 var glyphs = span.GetGlyphCodepoints(fontManager);
 
                 if (glyphs != null)
-                {
-                    var typeface = fontManager.ToFont(span.Style).Typeface;
-                    typefaceToShaperFont[typeface] = fontManager.ToShaperFont(span.Style);
-                    typefaceToFamily.TryAdd(typeface, span.Style.FontFamily ?? typeface.FamilyName);
-
-                    if (!typefaceToGlyphs.TryGetValue(typeface, out var glyphSet))
-                    {
-                        glyphSet = new HashSet<uint>();
-                        typefaceToGlyphs[typeface] = glyphSet;
-                    }
-
-                    glyphSet.UnionWith(glyphs);
-                }
+                    AddGlyphs(span.Style, glyphs);
 
                 // only after copying the glyphs: this also empties the span's glyph set
                 span.ClearTextShapingResult();
+            }
+
+            void AddGlyphs(TextStyle style, IEnumerable<uint> glyphs)
+            {
+                var typeface = fontManager.ToFont(style).Typeface;
+                typefaceToShaperFont[typeface] = fontManager.ToShaperFont(style);
+                typefaceToFamily.TryAdd(typeface, style.FontFamily ?? typeface.FamilyName);
+
+                if (!typefaceToGlyphs.TryGetValue(typeface, out var glyphSet))
+                {
+                    glyphSet = new HashSet<uint>();
+                    typefaceToGlyphs[typeface] = glyphSet;
+                }
+
+                glyphSet.UnionWith(glyphs);
             }
         }
 
@@ -470,6 +495,13 @@ namespace LitoPDF.Drawing
         {
             if (content == null)
                 return;
+
+            // SVG text falls back to the font family of the surrounding text style
+            if (content is SvgDrawing svgDrawing)
+            {
+                svgDrawing.TextStyle = documentDefaultTextStyle.ApplyGlobalStyle();
+                return;
+            }
 
             if (content is TextBlock textBlock)
             {

@@ -21,6 +21,8 @@ section *Clean-room rule*.
 | sRGB ICC profile `sRGB-v2-magic.icc` (Compact ICC Profiles by Clinton Ingram, github.com/saucecontrol/Compact-ICC-Profiles), unmodified | destination profile of the sRGB output intent of every PDF (PDF/A), embedded in `LitoPDF.dll` (`Source/LitoPDF/Resources/ColorProfiles`) | CC0 1.0 Universal, public domain dedication (`Source/LitoPDF/Resources/ColorProfiles/CC0-1.0.txt`) |
 
 Test and sample projects (not shipped) also use NUnit (MIT), AwesomeAssertions (MIT),
-BenchmarkDotNet (MIT), Microcharts (MIT), Svg.Skia (MIT), the Libre Barcode 39 font (OFL 1.1) and the
+BenchmarkDotNet (MIT), Microcharts (MIT), Svg.Skia with Svg.Model, Svg.SceneGraph, Svg.Animation and ShimSkiaSharp
+(MIT) and their Svg.Custom (MS-PL) and ExCSS (MIT) dependencies (the examples and the reference renderer of the SVG
+tests; not part of the shipped packages, which parse SVG with their own code), the Libre Barcode 39 font (OFL 1.1) and the
 Source Sans 3 font by Adobe (OFL 1.1, `Source/LitoPDF.UnitTests/Resources/Fonts/SourceSans3-OFL.md`; the CFF font of the
 font embedding tests, unmodified).

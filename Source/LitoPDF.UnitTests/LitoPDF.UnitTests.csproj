@@ -8,6 +8,8 @@
         <PackageReference Include="AwesomeAssertions" />
         <PackageReference Include="NUnit" />
         <PackageReference Include="PdfPig" />
+        <!-- independent SVG renderer (MIT; its Svg.Custom dependency is MS-PL): the reference of the SVG raster comparison -->
+        <PackageReference Include="Svg.Skia" />
         <PackageReference Include="NUnit3TestAdapter" />
         <PackageReference Include="NUnit.Analyzers" PrivateAssets="all" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" />
