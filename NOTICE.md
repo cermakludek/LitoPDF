@@ -20,9 +20,17 @@ section *Clean-room rule*.
 | HarfBuzz, native part of HarfBuzzSharp | text shaping, font subsetting | MIT ("Old MIT") |
 | sRGB ICC profile `sRGB-v2-magic.icc` (Compact ICC Profiles by Clinton Ingram, github.com/saucecontrol/Compact-ICC-Profiles), unmodified | destination profile of the sRGB output intent of every PDF (PDF/A), embedded in `LitoPDF.dll` (`Source/LitoPDF/Resources/ColorProfiles`) | CC0 1.0 Universal, public domain dedication (`Source/LitoPDF/Resources/ColorProfiles/CC0-1.0.txt`) |
 
-Test and sample projects (not shipped) also use NUnit (MIT), AwesomeAssertions (MIT),
-BenchmarkDotNet (MIT), Microcharts (MIT), Svg.Skia with Svg.Model, Svg.SceneGraph, Svg.Animation and ShimSkiaSharp
-(MIT) and their Svg.Custom (MS-PL) and ExCSS (MIT) dependencies (the examples and the reference renderer of the SVG
-tests; not part of the shipped packages, which parse SVG with their own code), the Libre Barcode 39 font (OFL 1.1) and the
-Source Sans 3 font by Adobe (OFL 1.1, `Source/LitoPDF.UnitTests/Resources/Fonts/SourceSans3-OFL.md`; the CFF font of the
-font embedding tests, unmodified).
+The shipped packages (`LitoPDF`, `LitoPDF.FontSubset`, `LitoPDF.FontSubset.Glue`) depend on nothing else. They parse
+and draw SVG with their own code and have no dependency on any SVG library.
+
+## Test, sample and benchmark projects only (not shipped)
+
+These are used by projects of this repository that are never packed or published:
+
+- NUnit (MIT), AwesomeAssertions (MIT), PdfPig (Apache-2.0), BenchmarkDotNet (MIT) and Microcharts (MIT).
+- **Unit tests only:** Svg.Skia with Svg.Model, Svg.SceneGraph, Svg.Animation and ShimSkiaSharp (MIT) and their
+  dependencies **Svg.Custom (MS-PL)** and **ExCSS (MIT)**. `LitoPDF.UnitTests` uses them as an independent reference
+  renderer: the raster of an SVG drawn by LitoPDF is compared with Svg.Skia's raster of the same SVG. No shipped
+  assembly references them, and they are not a dependency of any package.
+- The Libre Barcode 39 font (OFL 1.1) and the Source Sans 3 font by Adobe (OFL 1.1,
+  `Source/LitoPDF.UnitTests/Resources/Fonts/SourceSans3-OFL.md`; the CFF font of the font embedding tests, unmodified).

@@ -10,7 +10,6 @@
         <PackageReference Include="NUnit" />
         <PackageReference Include="NUnit3TestAdapter" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" />
-        <PackageReference Include="Svg.Skia" />
         <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
         <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
     </ItemGroup>
