@@ -555,7 +555,13 @@ Code: `Drawing/Bidi` (`UnicodeBidi` the algorithm, `BidiData` the lookups, `Bidi
   logical order; `BidiLayout.TrimLineEnd` then drops spaces at the end of the line (L1: they hang), a justified line
   spreads its free space (see Justification), and `BidiLayout.ArrangeLine` orders the pieces by their levels (L2, one
   level per piece) with their widths in the line. The first-line indent is at the start edge of the paragraph
-  direction. The pieces are still drawn in logical order.
+  direction. The pieces are still drawn in logical order. The spaces where the line breaks
+  (`BidiLayout.CollectHangingSpaces`: those removed by L1 and those skipped where the line breaks inside a span) are
+  drawn after the line's items at its visual end (left of a right-to-left line, right of a left-to-right one), where they
+  take no room and draw no background or lines: text extraction without line detection, and copy in viewers, then reads
+  a space between the last word of a line and the first word of the next one
+  (`TextEngineInteractionTests.MultiLineBidiText_ExtractsWithASeparatorBetweenLines`). Text on the fast path is
+  unchanged (its line-end spaces are not drawn, extractors detect the new line by position).
 - **PDF output:** a right-to-left glyph run lists its glyphs in the logical order of their characters (each placed
   further left) and is wrapped in `/Span <</ActualText <FEFF…>>> BDC … EMC` with its characters in logical order
   (`ContentStreamBuilder.BeginActualText`, nested inside the marked content of a tagged paragraph). A glyph that HarfBuzz

@@ -13,6 +13,7 @@ using LitoPDF.UnitTests.TestEngine;
 using NUnit.Framework;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace LitoPDF.UnitTests
 {
@@ -281,6 +282,68 @@ namespace LitoPDF.UnitTests
             ShouldReachBothEdges(lines[0]);
             lines[1].Glyphs.MaxBy(x => x.X)!.Characters.Should().Be("…");
         }
+
+        #endregion
+
+        #region Extraction across lines of bidi text
+
+        private const string ArabicParagraph =
+            "تم استلام الطلب رقم ١١٨ من شركة Alfaris s.r.o. بتاريخ 15/12/2026، والمبلغ 3400 CZK، وسيتم شحن البضاعة خلال أسبوع واحد بعد تأكيد الدفع من قسم المحاسبة.";
+
+        [TestCase(HebrewParagraph, true, false)]
+        [TestCase(HebrewParagraph, true, true)]
+        [TestCase(ArabicParagraph, true, false)]
+        [TestCase(RightToLeftWithLatin, true, true)]
+        [TestCase(MixedParagraph, false, false)]
+        [TestCase(MixedParagraph, false, true)]
+        public void MultiLineBidiText_ExtractsWithASeparatorBetweenLines(string text, bool rightToLeft, bool justify)
+        {
+            var pdf = Pdf(t =>
+            {
+                if (justify)
+                    t.AlignJustify();
+
+                t.Span(text);
+            }, rightToLeft, m => m.Accessibility = PdfAccessibility.PdfUA1);
+
+            Lines(t => t.Span(text), rightToLeft).Length.Should().BeGreaterThan(1, "the text has several lines");
+
+            // an extractor that honours ActualText and reads in content order, without any line detection
+            Words(BidiPdf.LogicalText(pdf)).Should().Equal(Words(text), "no word of a line is merged with the first word of the next");
+
+            using var document = PdfDocument.Open(pdf);
+            var page = document.GetPage(1);
+
+            // PdfPig's content-order extractor (glyph text through ToUnicode, in content-stream order, no ActualText): the
+            // same words; Arabic only by count, because Noto Sans Arabic draws the dots of some letters as glyphs of their
+            // own (the base glyph of "ش" is that of "س"), which only the run's ActualText restores
+            var contentOrder = Words(ContentOrderTextExtractor.GetText(page));
+
+            if (text == ArabicParagraph)
+                contentOrder.Should().HaveCount(Words(text).Length);
+            else
+                contentOrder.Should().Equal(Words(text));
+
+            // PdfPig's word extraction: no word spans two lines
+            foreach (var word in page.GetWords())
+                word.Letters.Select(x => Math.Round(x.StartBaseLine.Y)).Distinct().Should().HaveCount(1, word.Text);
+        }
+
+        [Test]
+        public void HangingSpaces_TakeNoRoom()
+        {
+            // the drawn line-end spaces are beyond the visual end of the line: the visible glyphs stay where they were
+            var lines = Lines(t => t.Span(HebrewParagraph), rightToLeft: true);
+
+            foreach (var line in lines[..^1])
+            {
+                var visible = line.Glyphs.Where(x => x.Characters != " ").ToList();
+                visible.Max(x => x.Right).Should().BeApproximately(Right, 1.5f);
+                line.Glyphs.Where(x => x.Characters == " ").Min(x => x.X).Should().BeLessThan(visible.Min(x => x.X), "the hanging space is at the left end");
+            }
+        }
+
+        private static string[] Words(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
         #endregion
 

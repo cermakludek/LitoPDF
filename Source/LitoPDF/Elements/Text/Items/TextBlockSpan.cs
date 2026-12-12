@@ -82,6 +82,26 @@ namespace LitoPDF.Elements.Text.Items
         /// </summary>
         internal byte[]? ContextBreaks { get; set; }
 
+        /// <summary>
+        /// Whether the glyphs at the logical indexes <paramref name="startIndex"/> to <paramref name="endIndex"/> are all
+        /// spaces U+0020, with their <paramref name="width"/>; false for an empty range or a span not shaped yet.
+        /// </summary>
+        internal bool AreSpaces(int startIndex, int endIndex, out float width)
+        {
+            width = 0;
+
+            if (TextShapingResult is not { } text || startIndex < 0 || startIndex > endIndex || endIndex >= text.Length)
+                return false;
+
+            for (var i = startIndex; i <= endIndex; i++)
+            {
+                if (!text.IsSpace(i))
+                    return false;
+            }
+
+            width = text.MeasureWidth(startIndex, endIndex).Width;
+            return true;
+        }
         /// <summary>A span of the same kind (link, section link) and style with another text, for splitting a span.</summary>
         internal TextBlockSpan CopyWithText(string text)
         {
@@ -404,7 +424,10 @@ namespace LitoPDF.Elements.Text.Items
 
             var glyphRun = TextShapingResult.PositionText(request.StartIndex, request.EndIndex, Style, request.Hyphenated, request.Spacing);
 
-            if (Style.BackgroundColor is { } backgroundColor && backgroundColor != Colors.Transparent)
+            // a part drawn without width (the hanging spaces of a bidi line) has no background and no lines
+            var hasWidth = request.TextSize.Width > 0;
+
+            if (hasWidth && Style.BackgroundColor is { } backgroundColor && backgroundColor != Colors.Transparent)
                 request.Canvas.DrawRectangle(new Position(0, request.TotalAscent), new Size(request.TextSize.Width, request.TextSize.Height), backgroundColor);
 
             if (glyphRun != null)
@@ -415,14 +438,14 @@ namespace LitoPDF.Elements.Text.Items
             }
 
             // draw underline
-            if (Style.HasUnderline ?? false)
+            if (hasWidth && (Style.HasUnderline ?? false))
             {
                 var underlineOffset = Style.FontPosition == FontPosition.Superscript ? 0 : glyphOffsetY;
                 DrawLine(fontMetrics.UnderlinePosition + underlineOffset, fontMetrics.UnderlineThickness);
             }
 
             // draw stroke
-            if (Style.HasStrikethrough ?? false)
+            if (hasWidth && (Style.HasStrikethrough ?? false))
             {
                 var strikeoutThickness = fontMetrics.StrikeoutThickness;
                 strikeoutThickness *= Style.FontPosition == FontPosition.Normal ? 1f : 0.625f;

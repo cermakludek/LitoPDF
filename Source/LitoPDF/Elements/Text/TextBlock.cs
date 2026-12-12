@@ -77,6 +77,7 @@ namespace LitoPDF.Elements.Text
         private sealed class DrawScratch
         {
             public readonly List<TextLineElement> LineItems = new();
+            public readonly List<BidiLayout.HangingSpaces> Hanging = new();
             public TextDrawingRequest? Request;
             public float[] ItemWidths = new float[4];
             public GlyphSpacing[] ItemSpacing = new GlyphSpacing[4];
@@ -385,7 +386,8 @@ namespace LitoPDF.Elements.Text
 
                 // right to left: the items of a left-to-right run keep their reading order inside the run
                 var distancesFromRight = bidiPositions == null && Direction == ContentDirection.RightToLeft
-                    ? RightToLeftLineLayout.GetDistancesFromRightEdge(lineItems, itemWidths)                    : null;
+                    ? RightToLeftLineLayout.GetDistancesFromRightEdge(lineItems, itemWidths)
+                    : null;
                 var itemIndex = 0;
 
                 foreach (var item in lineItems)
@@ -415,6 +417,15 @@ namespace LitoPDF.Elements.Text
                     Canvas.Translate(canvasOffset.Reverse());
 
                     leftOffset += advance;
+                }
+
+                // bidi text: the spaces where the line breaks hang at its visual end (L1) and take no room, but they are
+                // drawn (invisible glyphs, after the line's other items in the content stream), so text extraction and copy
+                // separate the last word of the line from the first word of the next one, as in left-to-right text
+                if (bidiPositions != null)
+                {
+                    var lineLeft = (Direction == ContentDirection.RightToLeft ? availableSpace.Width - indent - bidiLineWidth : indent) + lineOffset;
+                    DrawHangingSpaces(line, lineLeft, lineLeft + bidiLineWidth, topOffset, textDrawingRequest, scratch.Hanging);
                 }
 
                 topOffset += line.LineHeight;
@@ -490,6 +501,41 @@ namespace LitoPDF.Elements.Text
 
             static float InkBearing(TextLineElement element) =>
                 element.Item is TextBlockSpan { Style.RemoveExtents: true } ? element.Measurement.FirstGlyphBearing : 0;
+        }
+
+        /// <summary>
+        /// Draws the hanging spaces of a bidi line (<see cref="BidiLayout.CollectHangingSpaces"/>) beyond its visual end: left
+        /// of <paramref name="lineLeft"/> in a right-to-left paragraph, right of <paramref name="lineRight"/> otherwise.
+        /// </summary>
+        private void DrawHangingSpaces(TextLine line, float lineLeft, float lineRight, float topOffset, TextDrawingRequest request, List<BidiLayout.HangingSpaces> hanging)
+        {
+            hanging.Clear();
+            BidiLayout.CollectHangingSpaces(line, hanging);
+
+            var x = Direction == ContentDirection.RightToLeft ? lineLeft : lineRight;
+
+            foreach (var spaces in hanging)
+            {
+                if (Direction == ContentDirection.RightToLeft)
+                    x -= spaces.Width;
+
+                request.StartIndex = spaces.StartIndex;
+                request.EndIndex = spaces.EndIndex;
+                request.Hyphenated = false;
+                request.TextSize = new Size(0, line.LineHeight);
+                request.TotalAscent = line.Ascent;
+                request.Spacing = default;
+
+                var offset = new Position(x, topOffset - line.Ascent);
+                Canvas.Translate(offset);
+                spaces.Span.Draw(request);
+                Canvas.Translate(offset.Reverse());
+
+                if (Direction != ContentDirection.RightToLeft)
+                    x += spaces.Width;
+            }
+
+            hanging.Clear();
         }
 
         /// <summary>

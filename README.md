@@ -269,7 +269,9 @@ A box without these features produces the same output as in earlier versions.
   glyphs of a right-to-left run in the order of their characters), and every right-to-left run carries `/ActualText`
   with its characters in logical order, so extracted text reads as it was written. A mirrored bracket keeps the
   ToUnicode text of its glyph. A run has at most one `/ActualText`, whatever asks for it (right to left, a glyph shared
-  by other characters, a hyphen at the line end); they are never nested.
+  by other characters, a hyphen at the line end); they are never nested. The space where a line of bidirectional text
+  breaks is drawn (invisible, beyond the end of the line), so extracted and copied text keeps the words of two lines
+  apart even in extractors that read the content stream without detecting lines.
 - **Fast path:** a text without right-to-left characters (bidi classes R, AL, AN) and without bidi controls is laid out
   exactly as before (byte-identical output). This includes Latin text in a right-to-left block: its spans keep their
   order and punctuation stays with its span (the earlier run-level layout); add an RLM (U+200F) to get the full

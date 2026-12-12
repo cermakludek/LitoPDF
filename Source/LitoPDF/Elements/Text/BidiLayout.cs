@@ -345,6 +345,51 @@ namespace LitoPDF.Elements.Text
             }
         }
 
+        /// <summary>The spaces of one span at the end of a line (logical indexes of its glyphs) and their width.</summary>
+        public readonly record struct HangingSpaces(TextBlockSpan Span, int StartIndex, int EndIndex, float Width);
+
+        /// <summary>
+        /// The spaces where a line ends, in logical order: those inside the last items' drawn ranges (removed by
+        /// <see cref="TrimLineEnd"/>) and those skipped where the line breaks inside a span. Rule L1 puts them at the visual
+        /// end of the line, where they take no room; they are drawn there so that text extraction reads a space between the
+        /// last word of the line and the first word of the next one. None after a hyphen, a page number or the ellipsis of
+        /// a clamped text.
+        /// </summary>
+        public static void CollectHangingSpaces(TextLine line, List<HangingSpaces> hanging)
+        {
+            if (line.Clamped)
+                return;
+
+            var elements = line.Elements;
+
+            for (var i = elements.Count - 1; i >= 0; i--)
+            {
+                var element = elements[i];
+                var measurement = element.Measurement;
+
+                if (element.Item is not TextBlockSpan span || element.Item is TextBlockPageNumber || measurement.Hyphenated)
+                    break;
+
+                // the spaces skipped where the line breaks inside the span (the next line starts after them)
+                if (i == elements.Count - 1 && !measurement.IsLast &&
+                    span.AreSpaces(measurement.EndIndex + 1, measurement.NextIndex - 1, out var skippedWidth))
+                {
+                    hanging.Insert(0, new HangingSpaces(span, measurement.EndIndex + 1, measurement.NextIndex - 1, skippedWidth));
+                }
+
+                // the spaces at the end of the drawn range
+                var last = measurement.EndIndex;
+
+                while (last >= measurement.StartIndex && span.AreSpaces(last, last, out _))
+                    last--;
+
+                if (last < measurement.EndIndex && span.AreSpaces(last + 1, measurement.EndIndex, out var width))
+                    hanging.Insert(0, new HangingSpaces(span, last + 1, measurement.EndIndex, width));
+
+                if (last >= measurement.StartIndex)
+                    break;
+            }
+        }
         /// <summary>
         /// Rule L2 for one line (after <see cref="TrimLineEnd"/>): the items in visual order by their levels, each as wide as
         /// <paramref name="widths"/> gives (a justified line widens its items; empty: the measured widths). Returns the
