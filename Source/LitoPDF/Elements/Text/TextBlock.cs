@@ -25,6 +25,20 @@ namespace LitoPDF.Elements.Text
 
         private bool FontFallbackApplied { get; set; } = false;
 
+        /// <summary>
+        /// The paragraph direction comes from the first strong character of the text (UAX #9 rules P2, P3); a text without
+        /// one takes <see cref="ContentDirection"/>. Otherwise the content direction is the paragraph direction.
+        /// </summary>
+        internal bool AutoParagraphDirection { get; set; }
+
+        // the text resolved by the Unicode bidirectional algorithm; null on the fast path (no right-to-left text)
+        private bool BidiApplied { get; set; }
+        private BidiLayout? Bidi { get; set; }
+        private ContentDirection? ResolvedDirection { get; set; }
+
+        /// <summary>The direction of the paragraph: the content direction, or the one resolved from the text.</summary>
+        private ContentDirection Direction => ResolvedDirection ?? ContentDirection;
+
         // Line breaking per width and position in the text. Measure and Draw ask for the lines several times per
         // page, with different heights (a table measures a cell against the space left below the rows above it), and every
         // layout pass asks again. The lines do not depend on the height, which only decides how many of them fit, so a
@@ -79,6 +93,7 @@ namespace LitoPDF.Elements.Text
         public void ResetState()
         {
             ApplyFontFallback();
+            ApplyBidi();
             InitializeQueue();
             CurrentElementIndex = 0;
 
@@ -114,6 +129,26 @@ namespace LitoPDF.Elements.Text
                     Items = Items.ApplyFontFallback(PageContext).ToList();
                 FontFallbackApplied = true;
             }
+
+            void ApplyBidi()
+            {
+                if (BidiApplied)
+                    return;
+
+                BidiApplied = true;
+
+                // the fast path: text without right-to-left characters and bidi controls is laid out as before
+                if (BidiLayout.IsNeeded(Items))
+                {
+                    Bidi = BidiLayout.Resolve(Items, ContentDirection, AutoParagraphDirection, out var items);
+                    Items = items;
+                    ResolvedDirection = Bidi.ParagraphLevel == 1 ? ContentDirection.RightToLeft : ContentDirection.LeftToRight;
+                }
+                else if (AutoParagraphDirection)
+                {
+                    ResolvedDirection = BidiLayout.FirstStrongDirectionWithoutBidi(Items);
+                }
+            }
         }
 
         void SetDefaultAlignment()
@@ -121,7 +156,7 @@ namespace LitoPDF.Elements.Text
             if (Alignment.HasValue)
                 return;
 
-            Alignment = ContentDirection == ContentDirection.LeftToRight
+            Alignment = Direction == ContentDirection.LeftToRight
                 ? HorizontalAlignment.Left
                 : HorizontalAlignment.Right;
         }
@@ -205,11 +240,16 @@ namespace LitoPDF.Elements.Text
                         lineItems.Add(element);
                 }
 
+                // bidi text (UAX #9): trailing spaces hang (L1) and the items take their visual places (L2); they are still
+                // drawn in logical order, so the content stream keeps the reading order
+                var bidiLineWidth = 0f;
+                var bidiPositions = Bidi?.ArrangeLine(lineItems, PageContext.FontManager, out bidiLineWidth);
+
                 // alignment applies to the whole line, not to each span separately
                 var lineOffset = GetLineAlignmentOffset(lineItems);
 
                 // right to left: the items of a left-to-right run keep their reading order inside the run
-                var distancesFromRight = ContentDirection == ContentDirection.RightToLeft
+                var distancesFromRight = bidiPositions == null && Direction == ContentDirection.RightToLeft
                     ? RightToLeftLineLayout.GetDistancesFromRightEdge(lineItems)
                     : null;
                 var itemIndex = 0;
@@ -223,7 +263,11 @@ namespace LitoPDF.Elements.Text
                     textDrawingRequest.TextSize = new Size(item.Measurement.Width, line.LineHeight);
                     textDrawingRequest.TotalAscent = line.Ascent;
 
-                    var canvasOffset = ContentDirection == ContentDirection.LeftToRight
+                    // a bidi line is placed from its left end: at the left edge, or for a right-to-left paragraph where a
+                    // line placed from the right edge begins
+                    var canvasOffset = bidiPositions != null
+                        ? new Position((Direction == ContentDirection.RightToLeft ? availableSpace.Width - bidiLineWidth : 0) + bidiPositions[itemIndex] + itemOffset, topOffset - line.Ascent)
+                        : Direction == ContentDirection.LeftToRight
                         ? new Position(leftOffset + itemOffset, topOffset - line.Ascent)
                         : new Position(availableSpace.Width - distancesFromRight![itemIndex] - item.Measurement.Width + itemOffset, topOffset - line.Ascent);
                     itemIndex++;
@@ -287,9 +331,9 @@ namespace LitoPDF.Elements.Text
                 // moves the line from there
                 var offset = Alignment switch
                 {
-                    HorizontalAlignment.Left => ContentDirection == ContentDirection.LeftToRight ? 0 : -emptySpace,
-                    HorizontalAlignment.Right => ContentDirection == ContentDirection.LeftToRight ? emptySpace : 0,
-                    HorizontalAlignment.Center => ContentDirection == ContentDirection.LeftToRight ? emptySpace / 2 : -emptySpace / 2,
+                    HorizontalAlignment.Left => Direction == ContentDirection.LeftToRight ? 0 : -emptySpace,
+                    HorizontalAlignment.Right => Direction == ContentDirection.LeftToRight ? emptySpace : 0,
+                    HorizontalAlignment.Center => Direction == ContentDirection.LeftToRight ? emptySpace / 2 : -emptySpace / 2,
                     _ => 0
                 };
 

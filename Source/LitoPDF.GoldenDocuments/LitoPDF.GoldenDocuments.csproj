@@ -18,4 +18,9 @@
         <ProjectReference Include="..\LitoPDF\LitoPDF.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+        <!-- test fonts for Arabic and Hebrew (Noto, SIL OFL 1.1, Resources/Fonts/*-OFL.txt), never shipped: see TestFonts.cs -->
+        <EmbeddedResource Include="Resources\Fonts\*.ttf" />
+    </ItemGroup>
+
 </Project>

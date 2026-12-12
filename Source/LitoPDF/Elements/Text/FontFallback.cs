@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using LitoPDF.Drawing;
 using LitoPDF.Drawing.Exceptions;
@@ -25,97 +26,225 @@ namespace LitoPDF.Elements.Text
             public required SKTypeface Typeface { get; set; }
         }
 
-        private static SKFontManager FontManager => SKFontManager.Default;
+        private static readonly HarfBuzzSharp.UnicodeFunctions Unicode = HarfBuzzSharp.UnicodeFunctions.Default;
 
-        public static IEnumerable<TextRun> SplitWithFontFallback(this string text, TextStyle textStyle,
-            DocumentSpecificFontManager fontManager, bool checkGlyphs)
+        /// <summary>
+        /// The fonts a text may use, in order: the font of its style, its <c>TextStyle.Fallback</c> chain and, with the
+        /// automatic fallback, every other registered family (<see cref="DocumentSpecificFontManager.FallbackFamilies"/>),
+        /// added only when a character is missing in the ones before.
+        /// </summary>
+        private sealed class FallbackOptions
         {
-            var fallbackOptions = GetFallbackOptions(textStyle, fontManager).ToArray();
+            private readonly List<FallbackOption> _options = new();
+            private readonly DocumentSpecificFontManager _fontManager;
+            private readonly TextStyle _style;
+            private readonly List<string>? _automatic;
+            private int _nextAutomatic;
 
-            var spanStartIndex = 0;
-            var spanFallbackOption = fallbackOptions[0];
-
-            for (var i = 0; i < text.Length; i += char.IsSurrogatePair(text, i) ? 2 : 1)
+            public FallbackOptions(TextStyle style, DocumentSpecificFontManager fontManager, bool automatic)
             {
-                var codepoint = char.ConvertToUtf32(text, i);
+                _fontManager = fontManager;
+                _style = style;
 
-                // a character that never draws a glyph stays in the current run, whatever font it is in
-                if (IsInvisible(codepoint))
-                    continue;
+                for (var chain = style; chain != null; chain = chain.Fallback)
+                    Add(chain);
 
-                var newFallbackOption = MatchFallbackOption(fallbackOptions, codepoint, fontManager, checkGlyphs);
-
-                if (newFallbackOption == spanFallbackOption)
-                    continue;
-
-                yield return new TextRun
-                {
-                    Content = text.Substring(spanStartIndex, i - spanStartIndex),
-                    Style = spanFallbackOption.Style
-                };
-
-                spanStartIndex = i;
-                spanFallbackOption = newFallbackOption;
+                if (automatic)
+                    _automatic = fontManager.FallbackFamilies().ToList();
             }
 
-            if (spanStartIndex > text.Length)
-                yield break;
+            public FallbackOption Primary => _options[0];
 
-            yield return new TextRun
+            private void Add(TextStyle style)
             {
-                Content = text.Substring(spanStartIndex, text.Length - spanStartIndex),
-                Style = spanFallbackOption.Style
-            };
-
-            static IEnumerable<FallbackOption> GetFallbackOptions(TextStyle? textStyle,
-                DocumentSpecificFontManager fontManager)
-            {
-                while (textStyle != null)
-                {
-                    var font = fontManager.ToFont(textStyle);
-
-                    yield return new FallbackOption
-                    {
-                        Style = textStyle,
-                        Font = font,
-                        Typeface = font.Typeface
-                    };
-
-                    textStyle = textStyle.Fallback;
-                }
+                var font = _fontManager.ToFont(style);
+                _options.Add(new FallbackOption { Style = style, Font = font, Typeface = font.Typeface });
             }
 
-            static FallbackOption MatchFallbackOption(ICollection<FallbackOption> fallbackOptions, int codepoint, DocumentSpecificFontManager fontManager, bool checkGlyphs)
+            /// <summary>The option at <paramref name="index"/>, taking the next automatic family when needed; null after the last.</summary>
+            public FallbackOption? At(int index)
             {
-                foreach (var fallbackOption in fallbackOptions)
+                while (index >= _options.Count)
                 {
-                    if (fontManager.ContainsGlyph(fallbackOption.Font, codepoint))
-                        return fallbackOption;
+                    if (_automatic == null || _nextAutomatic >= _automatic.Count)
+                        return null;
+
+                    var family = _automatic[_nextAutomatic++];
+
+                    // a family of the style chain is tried there already
+                    if (_options.Any(x => x.Style.FontFamily == family))
+                        continue;
+
+                    // the same size, weight and decoration, in the registered family; no further fallback of its own
+                    Add(_style with { FontFamily = family, Fallback = null });
                 }
 
-                if (checkGlyphs)
-                    throw CreateNotMatchingFontException(codepoint);
-
-                return fallbackOptions.First();
+                return _options[index];
             }
 
-            static Exception CreateNotMatchingFontException(int codepoint)
+            public bool Covers(FallbackOption option, string text, int start, int length)
             {
-                var character = char.ConvertFromUtf32(codepoint);
-                var unicode = $"U-{codepoint:X4}";
+                for (var i = start; i < start + length; i += char.IsSurrogatePair(text, i) ? 2 : 1)
+                {
+                    var codepoint = char.ConvertToUtf32(text, i);
 
-                var proposedFonts = FindFontsContainingGlyph(codepoint).ToArray();
-                var proposedFontsFormatted = proposedFonts.Any() ? string.Join(", ", proposedFonts) : "no fonts available";
+                    if (!IsInvisible(codepoint) && !_fontManager.ContainsGlyph(option.Font, codepoint))
+                        return false;
+                }
 
-                return new DocumentDrawingException(
-                    $"Could not find an appropriate font fallback for glyph: {unicode} '{character}'. " +
-                    $"Font families available on current environment that contain this glyph: {proposedFontsFormatted}. " +
-                    $"Possible solutions: " +
-                    $"1) Use one of the listed fonts as the primary font in your document. " +
-                    $"2) Configure the fallback TextStyle using the 'TextStyle.Fallback' method with one of the listed fonts. " +
-                    $"You can disable this check for a document with 'DocumentSettings.CheckIfAllTextGlyphsAreAvailable' or for all documents with the 'Settings.CheckIfAllTextGlyphsAreAvailable' option set to 'false'. " +
-                    $"However, the character is then drawn as a placeholder box without any warning.");
+                return true;
             }
+
+            /// <summary>The first option that has every visible character of the cluster, or null.</summary>
+            public FallbackOption? Match(string text, int start, int length)
+            {
+                for (var index = 0; At(index) is { } option; index++)
+                {
+                    if (Covers(option, text, start, length))
+                        return option;
+                }
+
+                return null;
+            }
+
+            /// <summary>The first option that has the code point, or null.</summary>
+            public FallbackOption? Match(int codepoint)
+            {
+                for (var index = 0; At(index) is { } option; index++)
+                {
+                    if (_fontManager.ContainsGlyph(option.Font, codepoint))
+                        return option;
+                }
+
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Splits a text into runs of one font each. The font is chosen per grapheme cluster (UAX #29, so a letter keeps
+        /// its combining marks): the first font of the style, its fallback chain and (automatic fallback) the registered
+        /// families that has every visible character of the cluster. A cluster of the scripts Common or Inherited (spaces,
+        /// digits, punctuation) stays in the current fallback font when that font has it and the next cluster of a real
+        /// script uses the same font, so a phrase of, say, Arabic words is shaped as one run.
+        /// </summary>
+        /// <exception cref="DocumentDrawingException">A character no font has, when <paramref name="checkGlyphs"/> is set.</exception>
+        public static List<TextRun> SplitWithFontFallback(this string text, TextStyle textStyle,
+            DocumentSpecificFontManager fontManager, bool checkGlyphs, bool automatic)
+        {
+            var options = new FallbackOptions(textStyle, fontManager, automatic);
+            var runs = new List<TextRun>();
+
+            FallbackOption? current = null;
+            var runStart = 0;
+            var index = 0;
+
+            while (index < text.Length)
+            {
+                var length = StringInfo.GetNextTextElementLength(text.AsSpan(index));
+
+                // a cluster that never draws a glyph stays in the current run, whatever font it is in
+                if (IsInvisibleCluster(text, index, length))
+                {
+                    index += length;
+                    continue;
+                }
+
+                var option = current != null && current != options.Primary && IsCommonOrInherited(text, index)
+                             && options.Covers(current, text, index, length) && NextScriptOption(options, text, index + length) == current
+                    ? current
+                    : options.Match(text, index, length) ?? Missing(options, text, index, length, checkGlyphs);
+
+                if (current == null)
+                {
+                    current = option;
+                }
+                else if (option != current)
+                {
+                    runs.Add(new TextRun { Content = text.Substring(runStart, index - runStart), Style = current.Style });
+                    runStart = index;
+                    current = option;
+                }
+
+                index += length;
+            }
+
+            runs.Add(new TextRun { Content = text.Substring(runStart), Style = (current ?? options.Primary).Style });
+            return runs;
+        }
+
+        /// <summary>The font of the next cluster of a script other than Common and Inherited, or null at the end of the text.</summary>
+        private static FallbackOption? NextScriptOption(FallbackOptions options, string text, int index)
+        {
+            while (index < text.Length)
+            {
+                var length = StringInfo.GetNextTextElementLength(text.AsSpan(index));
+
+                if (!IsInvisibleCluster(text, index, length) && !IsCommonOrInherited(text, index))
+                    return options.Match(text, index, length);
+
+                index += length;
+            }
+
+            return null;
+        }
+
+        private static bool IsCommonOrInherited(string text, int index)
+        {
+            var script = Unicode.GetScript(char.ConvertToUtf32(text, index));
+            return script == HarfBuzzSharp.Script.Common || script == HarfBuzzSharp.Script.Inherited || script == HarfBuzzSharp.Script.Unknown;
+        }
+
+        private static bool IsInvisibleCluster(string text, int start, int length)
+        {
+            for (var i = start; i < start + length; i += char.IsSurrogatePair(text, i) ? 2 : 1)
+            {
+                if (!IsInvisible(char.ConvertToUtf32(text, i)))
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// A cluster no font has completely: an error with <paramref name="checkGlyphs"/> (naming the first character no
+        /// font has), else the first font that has its first character, else the primary font (a placeholder box).
+        /// </summary>
+        private static FallbackOption Missing(FallbackOptions options, string text, int start, int length, bool checkGlyphs)
+        {
+            if (checkGlyphs)
+            {
+                for (var i = start; i < start + length; i += char.IsSurrogatePair(text, i) ? 2 : 1)
+                {
+                    var codepoint = char.ConvertToUtf32(text, i);
+
+                    if (!IsInvisible(codepoint) && options.Match(codepoint) == null)
+                        throw CreateNotMatchingFontException(codepoint);
+                }
+
+                // every character is in some font, but no font has them all: the font of the first character
+            }
+
+            return options.Match(char.ConvertToUtf32(text, start)) ?? options.Primary;
+        }
+
+        private static Exception CreateNotMatchingFontException(int codepoint)
+        {
+            var character = char.ConvertFromUtf32(codepoint);
+            var unicode = $"U-{codepoint:X4}";
+
+            var proposedFonts = FindFontsContainingGlyph(codepoint).ToArray();
+            var proposedFontsFormatted = proposedFonts.Any() ? string.Join(", ", proposedFonts) : "no fonts available";
+
+            return new DocumentDrawingException(
+                $"Could not find an appropriate font fallback for glyph: {unicode} '{character}'. " +
+                $"Neither the font of the text, its fallback fonts nor any registered font contains it. " +
+                $"Font families available on current environment that contain this glyph: {proposedFontsFormatted}. " +
+                $"Possible solutions: " +
+                $"1) Register a font that contains it (DocumentSettings.Fonts or FontManager.RegisterFont): with the automatic font fallback (Settings.AutomaticFontFallback, on by default) it is then used for this character. " +
+                $"2) Use one of the listed fonts as the primary font in your document. " +
+                $"3) Configure the fallback TextStyle using the 'TextStyle.Fallback' method with one of the listed fonts. " +
+                $"You can disable this check for a document with 'DocumentSettings.CheckIfAllTextGlyphsAreAvailable' or for all documents with the 'Settings.CheckIfAllTextGlyphsAreAvailable' option set to 'false'. " +
+                $"However, the character is then drawn as a placeholder box without any warning.");
 
             static IEnumerable<string> FindFontsContainingGlyph(int codepoint)
             {
@@ -162,6 +291,7 @@ namespace LitoPDF.Elements.Text
         public static bool NeedsFontFallback(this List<ITextBlockItem> textBlockItems, IPageContext pageContext)
         {
             var checkGlyphs = pageContext.Settings.CheckIfAllTextGlyphsAreAvailable;
+            var automatic = pageContext.Settings.AutomaticFontFallback;
 
             foreach (var textBlockItem in textBlockItems)
             {
@@ -171,7 +301,7 @@ namespace LitoPDF.Elements.Text
                 if (textBlockItem is not TextBlockSpan textBlockSpan)
                     return true; // ApplyFontFallback reports the unsupported item
 
-                if (!checkGlyphs && textBlockSpan.Style.Fallback == null)
+                if (!checkGlyphs && !automatic && textBlockSpan.Style.Fallback == null)
                     continue;
 
                 if (!pageContext.FontManager.ContainsAllGlyphs(pageContext.FontManager.ToFont(textBlockSpan.Style), textBlockSpan.Text))
@@ -185,6 +315,7 @@ namespace LitoPDF.Elements.Text
             IPageContext pageContext)
         {
             var checkGlyphs = pageContext.Settings.CheckIfAllTextGlyphsAreAvailable;
+            var automatic = pageContext.Settings.AutomaticFontFallback;
 
             foreach (var textBlockItem in textBlockItems)
             {
@@ -194,7 +325,7 @@ namespace LitoPDF.Elements.Text
                 }
                 else if (textBlockItem is TextBlockSpan textBlockSpan)
                 {
-                    if (!checkGlyphs && textBlockSpan.Style.Fallback == null)
+                    if (!checkGlyphs && !automatic && textBlockSpan.Style.Fallback == null)
                     {
                         yield return textBlockSpan;
                         continue;
@@ -207,18 +338,11 @@ namespace LitoPDF.Elements.Text
                         continue;
                     }
 
-                    var textRuns = textBlockSpan.Text.SplitWithFontFallback(textBlockSpan.Style, pageContext.FontManager, checkGlyphs);
+                    var textRuns = textBlockSpan.Text.SplitWithFontFallback(textBlockSpan.Style, pageContext.FontManager, checkGlyphs, automatic);
 
                     foreach (var textRun in textRuns)
                     {
-                        var newElement = textBlockSpan switch
-                        {
-                            TextBlockHyperlink hyperlink => new TextBlockHyperlink { Url = hyperlink.Url },
-                            TextBlockSectionLink sectionLink => new TextBlockSectionLink { SectionName = sectionLink.SectionName },
-                            TextBlockSpan => new TextBlockSpan()
-                        };
-
-                        newElement.Text = textRun.Content;
+                        var newElement = textBlockSpan.CopyWithText(textRun.Content);
                         newElement.Style = textRun.Style;
 
                         yield return newElement;

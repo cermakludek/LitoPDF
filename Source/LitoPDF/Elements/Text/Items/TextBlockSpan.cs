@@ -55,9 +55,49 @@ namespace LitoPDF.Elements.Text.Items
             UsedGlyphs = null;
         }
 
+        /// <summary>
+        /// The direction the span is shaped in when its text block is laid out by the Unicode bidirectional algorithm
+        /// (the parity of its embedding level, see <see cref="BidiLayout"/>); null otherwise (the text style decides).
+        /// </summary>
+        internal TextDirection? BidiDirection { get; set; }
+
+        /// <summary>A span of the same kind (link, section link) and style with another text, for splitting a span.</summary>
+        internal TextBlockSpan CopyWithText(string text)
+        {
+            TextBlockSpan copy = this switch
+            {
+                TextBlockHyperlink hyperlink => new TextBlockHyperlink { Url = hyperlink.Url },
+                TextBlockSectionLink sectionLink => new TextBlockSectionLink { SectionName = sectionLink.SectionName },
+                _ => new TextBlockSpan()
+            };
+
+            copy.Text = text;
+            copy.Style = Style;
+            copy.BidiDirection = BidiDirection;
+            return copy;
+        }
+
+        /// <summary>
+        /// The last glyph of [<paramref name="startIndex"/>, <paramref name="endIndex"/>] that is not a space U+0020, with the
+        /// width up to it; -1 when there are only spaces. Spaces at the end of a line are not drawn (UAX #9 rule L1 gives
+        /// them the paragraph level, at the visual end of the line).
+        /// </summary>
+        internal int LastNonSpace(int startIndex, int endIndex, DocumentSpecificFontManager fontManager, out float width)
+        {
+            TextShapingResult ??= Shape(fontManager.ToTextShaper(Style), fontManager);
+
+            var last = Math.Min(endIndex, TextShapingResult.Length - 1);
+
+            while (last >= startIndex && TextShapingResult.IsSpace(last))
+                last--;
+
+            width = last >= startIndex ? TextShapingResult.MeasureWidth(startIndex, last).Width : 0;
+            return last >= startIndex ? last : -1;
+        }
+
         private TextShapingResult Shape(TextShaper textShaper, DocumentSpecificFontManager fontManager)
         {
-            var result = textShaper.Shape(Text);
+            var result = textShaper.Shape(Text, BidiDirection);
 
             if (fontManager.HasSubsetCallback)
             {

@@ -103,13 +103,42 @@ namespace LitoPDF.Drawing
                     (_, existing) => _ownStyleSets.ContainsKey(existing) ? existing : CreateOwnStyleSet(existing.Extend()));
 
                 if (subsetOf == null)
+                {
                     fontStyleSet.Add(typeface);
+
+                    if (!_documentFamilyOrder.Contains(typefaceName))
+                        _documentFamilyOrder.Add(typefaceName);
+                }
                 else
+                {
                     fontStyleSet.Add(typeface, new SKFontStyle(subsetOf.FontWeight, subsetOf.FontWidth, subsetOf.FontSlant));
+                }
 
                 // a subset file holds exactly one font
                 if (subsetOf != null)
                     break;
+            }
+        }
+
+        /// <summary>The families registered globally when this manager was made, in the order of their registration.</summary>
+        internal IReadOnlyList<string> GlobalFamilyOrder { get; init; } = [];
+
+        // the families registered for this document only (DocumentSettings.Fonts), in their order
+        private readonly List<string> _documentFamilyOrder = new();
+
+        /// <summary>
+        /// The families the automatic font fallback tries, in this order: the fonts of this document, then the global
+        /// registrations (Lato first). Never fonts of the operating system.
+        /// </summary>
+        internal IEnumerable<string> FallbackFamilies()
+        {
+            foreach (var family in _documentFamilyOrder)
+                yield return family;
+
+            foreach (var family in GlobalFamilyOrder)
+            {
+                if (!_documentFamilyOrder.Contains(family))
+                    yield return family;
             }
         }
 

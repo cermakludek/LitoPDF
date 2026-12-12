@@ -49,7 +49,13 @@ namespace LitoPDF.Drawing
         /// <summary>The glyph this shaper's font draws a space with.</summary>
         internal ushort SpaceGlyph => _spaceGlyph ??= SkFont.Typeface.GetGlyphs(" ")[0];
 
-        public TextShapingResult Shape(string text)
+        public TextShapingResult Shape(string text) => Shape(text, null);
+
+        /// <summary>
+        /// Shapes a text; <paramref name="direction"/> (left to right or right to left) overrides the direction of the text
+        /// style and the one HarfBuzz guesses from the script: the direction of a run resolved by the bidi algorithm.
+        /// </summary>
+        internal TextShapingResult Shape(string text, TextDirection? direction)
         {
             // each of these is a dictionary lookup keyed by the whole TextStyle record: resolve them once per call
             var shaperFont = ShaperFont;
@@ -66,6 +72,9 @@ namespace LitoPDF.Drawing
 
             if (TextStyle.Direction == TextDirection.RightToLeft)
                 buffer.Direction = Direction.RightToLeft;
+
+            if (direction is TextDirection.LeftToRight or TextDirection.RightToLeft)
+                buffer.Direction = direction == TextDirection.LeftToRight ? Direction.LeftToRight : Direction.RightToLeft;
 
             shaperFont.Shape(buffer, ShapingFeatures);
 
@@ -492,6 +501,7 @@ namespace LitoPDF.Drawing
 
             // pooled: TextBlockSpan.Draw gives the arrays back once the canvas has drawn the run
             var run = GlyphRun.Rent(FontManager.ToFont(textStyle), Text, count);
+            run.IsRightToLeft = Direction == Direction.RightToLeft;
             var glyphIds = run.Glyphs;
             var positions = run.Positions;
             var characterStarts = run.CharacterStarts;
@@ -539,9 +549,15 @@ namespace LitoPDF.Drawing
 
         private bool? _hasInvisibleBreaks;
 
-        private bool HasInvisibleBreaks => _hasInvisibleBreaks ??= Text.AsSpan().IndexOfAny(LineBreaking.SoftHyphenCharacter, '\u200B') >= 0;
+        private bool HasInvisibleBreaks => _hasInvisibleBreaks ??= Text.AsSpan().IndexOfAny(NotDrawn) >= 0;
 
-        private bool IsInvisibleBreak(int characterIndex) => Text[characterIndex] is LineBreaking.SoftHyphenCharacter or '\u200B';
+        private bool IsInvisibleBreak(int characterIndex) => NotDrawn.Contains(Text[characterIndex]);
+
+        // characters whose glyph is not drawn: the soft hyphen, U+200B, and the bidi formatting characters (LRM, RLM, ALM,
+        // the embeddings, overrides and isolates), which HarfBuzz turns into a space glyph without advance that text
+        // extraction would read as a space
+        private static readonly SearchValues<char> NotDrawn = SearchValues.Create(
+            "\u00AD\u200B\u200E\u200F\u061C\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069");
 
         IEnumerator<ShapedGlyph> IEnumerable<ShapedGlyph>.GetEnumerator()
         {

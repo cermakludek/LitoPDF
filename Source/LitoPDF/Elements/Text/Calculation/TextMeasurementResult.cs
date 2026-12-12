@@ -24,5 +24,14 @@ namespace LitoPDF.Elements.Text.Calculation
         public bool Hyphenated { get; set; }
 
         public bool IsLast => EndIndex == TotalIndex;
+
+        /// <summary>A copy that ends at another glyph with another width (a line drawn without its trailing spaces).</summary>
+        public TextMeasurementResult WithEnd(int endIndex, float width)
+        {
+            var copy = (TextMeasurementResult)MemberwiseClone();
+            copy.EndIndex = endIndex;
+            copy.Width = width;
+            return copy;
+        }
     }
 }

@@ -543,6 +543,19 @@ namespace LitoPDF.Pdf.Content
             });
         }
 
+        /// <summary>
+        /// Begins a marked-content sequence with a replacement text (ISO 32000-1 section 14.9.4):
+        /// <c>/Span &lt;&lt;/ActualText (…)&gt;&gt; BDC</c>; text extraction reads <paramref name="text"/> instead of the
+        /// glyphs inside. Without an MCID, so it nests inside the marked content of a structure element. Only between text objects.
+        /// </summary>
+        public void BeginActualText(string text)
+        {
+            EnsureOutsideText();
+            _buffer.Append("/Span <</ActualText ");
+            Objects.PdfString.FromText(text).WriteTo(_buffer);
+            _buffer.Append(">> BDC\n");
+        }
+
         public void EndMarkedContent()
         {
             EnsureOutsideText();

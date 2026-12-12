@@ -624,6 +624,14 @@ namespace LitoPDF.Pdf
             var scaleX = (double)skFont.ScaleX;
             var skew = (double)skFont.SkewX;
 
+            // a right-to-left run: its characters in logical order go to ActualText, so copied and searched text reads as
+            // stored in every extractor (by position or by content order, also when a mirrored glyph, e.g. ')' drawn for
+            // '(', has the ToUnicode text of another use)
+            var actualText = glyphRun.IsRightToLeft ? glyphRun.LogicalText() : null;
+
+            if (actualText != null)
+                _content.BeginActualText(actualText);
+
             _content.BeginText();
             _content.SetFont(font.NameBytes, size);
             _content.SetHorizontalScaling(scaleX * 100);
@@ -665,6 +673,9 @@ namespace LitoPDF.Pdf
             }
 
             _content.EndText();
+
+            if (actualText != null)
+                _content.EndMarkedContent();
         }
 
         /// <summary>Stroke width of Skia's fake bold for a text size (SkScalerContext: 1/24 at 9 and below, 1/32 at 36 and above).</summary>

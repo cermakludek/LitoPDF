@@ -41,6 +41,10 @@
       <Content Include="Resources\Unicode\*">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- the Arabic and Hebrew test fonts of the golden documents (Noto, OFL 1.1), linked, not copied into this project -->
+      <Content Include="..\LitoPDF.GoldenDocuments\Resources\Fonts\*.ttf" Link="Resources\Fonts\%(Filename)%(Extension)">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <EmbeddedResource Include="Resources\FontEmbeddedResource.ttf">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </EmbeddedResource>
