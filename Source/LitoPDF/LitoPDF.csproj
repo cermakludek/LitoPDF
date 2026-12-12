@@ -27,6 +27,8 @@
         <InternalsVisibleTo Include="LitoPDF.ReportSample" />
         <InternalsVisibleTo Include="LitoPDF.UnitTests" />
         <InternalsVisibleTo Include="LitoPDF.Examples" />
+        <!-- the golden document vector-primitives draws through the internal vector drawing contract -->
+        <InternalsVisibleTo Include="LitoPDF.GoldenDocuments" />
     </ItemGroup>
 
     <ItemGroup>

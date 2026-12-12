@@ -91,6 +91,11 @@ internal sealed record Expectation(
         [GoldenCatalog.EmptyTable.Name] = new(Pages: 1, A4Landscape,
             ["Žádné záznamy neodpovídají filtru.", "Celkem: 0 záznamů, 0,00 h", "Datum Pracovník Projekt Úkol Popis Hodiny Stav"]),
 
+        [GoldenCatalog.VectorPrimitives.Name] = new(Pages: 2, A4,
+            ["Vektorová grafika", "Cesty: přímky, křivky, oblouky a pravidla výplně", "Průhlednost tvarů a obrázku",
+             "Opakované a zrcadlené přechody"],
+            Extra: GradientsAreVectorGraphics),
+
         [GoldenCatalog.ThousandPages.Name] = new(Pages: ThousandPages.PageCount, A5,
             ["Sborník záznamů – zkušební dokument", "Oddíl 1"]),
     };
@@ -120,6 +125,13 @@ internal sealed record Expectation(
     };
 
     /// <summary>In a right-to-left row the first item ("1. pevná") is on the right of the last one ("3. pevná").</summary>
+    /// <summary>The gradients of page 2 are vector graphics (shading patterns), not images.</summary>
+    private static void GradientsAreVectorGraphics(PdfDocument pdf)
+    {
+        if (pdf.GetPage(2).GetImages().Any())
+            throw new InvalidOperationException("The gradients of page 2 must be shadings, not images.");
+    }
+
     private static void RightToLeftRowIsMirrored(PdfDocument pdf)
     {
         var words = pdf.GetPage(1).GetWords().ToList();

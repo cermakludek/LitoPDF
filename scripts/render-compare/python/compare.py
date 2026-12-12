@@ -55,6 +55,14 @@ KNOWN_DIFFERENCES = {
     # up to 1 px against the vector drawing (blob 12 at 150 DPI, 0 at 144 DPI); poppler and pdf.js place it exactly.
     # The chart is alone on page 2 of the images document, so the images and text of page 1 keep the full tolerance.
     ("pdfium", "images", "parity", 2): {"max_blob": 24, "reason": "PDFium snaps images to whole pixels (Canvas element)"},
+    # Page 2 of vector-primitives holds what the Skia-writer reference cannot draw like Skia's raster: SKPDF writes repeated
+    # and reflected gradients as PostScript calculator functions (type 4) of its own, which pdf.js draws as other colours
+    # and every renderer samples differently at the hard period edges; poppler also ignores the paint alpha of SKPDF's
+    # gradient under opacity. The own writer's page matches Skia's raster in all three renderers (the raster check keeps
+    # its full tolerance there); only the parity reference is off. Page 1 keeps the full parity tolerance.
+    ("poppler", "vector-primitives", "parity", 2): {"max_blob": 144, "max_share": 0.10, "reason": "SKPDF periodic gradients (type 4) and gradient alpha"},
+    ("pdfium", "vector-primitives", "parity", 2): {"max_blob": 144, "max_share": 0.10, "reason": "SKPDF periodic gradients (type 4) and gradient alpha"},
+    ("pdfjs", "vector-primitives", "parity", 2): {"max_blob": 144, "max_share": 0.10, "reason": "SKPDF periodic gradients (type 4) and gradient alpha"},
 }
 
 

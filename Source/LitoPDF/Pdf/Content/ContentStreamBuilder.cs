@@ -32,7 +32,19 @@ namespace LitoPDF.Pdf.Content
         private double _horizontalScaling;
         private int _renderMode;
         private double _lineWidth;
+        private int _lineCap;
+        private int _lineJoin;
+        private double _miterLimit;
+        private double[]? _dash;
+        private double _dashPhase;
         private bool _inText;
+
+        // the tracked state saved by q and restored by Q (section 8.4.2: the text state parameters belong to the graphics state)
+        private readonly System.Collections.Generic.Stack<TrackedState> _saved = new();
+
+        private readonly record struct TrackedState(uint FillColor, uint StrokeColor, byte[]? GraphicsState, byte[]? Font,
+            double FontSize, double HorizontalScaling, int RenderMode, double LineWidth, int LineCap, int LineJoin,
+            double MiterLimit, double[]? Dash, double DashPhase);
         private bool _inGlyphArray;
         private bool _inHexString;
 
@@ -59,6 +71,12 @@ namespace LitoPDF.Pdf.Content
             _horizontalScaling = 100;
             _renderMode = 0;
             _lineWidth = 1;
+            _lineCap = 0;
+            _lineJoin = 0;
+            _miterLimit = 10;
+            _dash = null;
+            _dashPhase = 0;
+            _saved.Clear();
             _inText = false;
             _inGlyphArray = false;
             _inHexString = false;
@@ -112,6 +130,125 @@ namespace LitoPDF.Pdf.Content
 
             _lineWidth = width;
             _buffer.AppendReal(width, CoordinateDecimals).Append(" w\n");
+        }
+
+        /// <summary>Line cap style (<c>J</c>, table 54): 0 butt, 1 round, 2 projecting square.</summary>
+        public void SetLineCap(int cap)
+        {
+            if (cap == _lineCap)
+                return;
+
+            _lineCap = cap;
+            _buffer.AppendInteger(cap).Append(" J\n");
+        }
+
+        /// <summary>Line join style (<c>j</c>, table 55): 0 miter, 1 round, 2 bevel.</summary>
+        public void SetLineJoin(int join)
+        {
+            if (join == _lineJoin)
+                return;
+
+            _lineJoin = join;
+            _buffer.AppendInteger(join).Append(" j\n");
+        }
+
+        /// <summary>Miter limit (<c>M</c>, section 8.4.3.5); the initial value is 10.</summary>
+        public void SetMiterLimit(double limit)
+        {
+            if (limit == _miterLimit)
+                return;
+
+            _miterLimit = limit;
+            _buffer.AppendReal(limit, 4).Append(" M\n");
+        }
+
+        /// <summary>Dash pattern (<c>d</c>, section 8.4.3.6) in page units; null or empty is a solid line (<c>[] 0 d</c>).</summary>
+        public void SetDash(double[]? lengths, double phase)
+        {
+            if (lengths is { Length: 0 })
+                lengths = null;
+
+            if (lengths == null)
+                phase = 0;
+
+            if (phase == _dashPhase && (lengths == null ? _dash == null : _dash != null && lengths.AsSpan().SequenceEqual(_dash)))
+                return;
+
+            _dash = lengths;
+            _dashPhase = phase;
+            _buffer.Append((byte)'[');
+
+            if (lengths != null)
+            {
+                for (var i = 0; i < lengths.Length; i++)
+                {
+                    if (i > 0)
+                        _buffer.Space();
+                    _buffer.AppendReal(lengths[i], CoordinateDecimals);
+                }
+            }
+
+            _buffer.Append("] ").AppendReal(phase, CoordinateDecimals).Append(" d\n");
+        }
+
+        /// <summary>
+        /// Saves the graphics state (<c>q</c>) together with the state this builder tracks, so that after <see cref="RestoreState"/>
+        /// (<c>Q</c>) a colour, line width or graphics state dictionary is again written only when it differs from the restored one.
+        /// </summary>
+        public void SaveState()
+        {
+            EnsureOutsideText();
+            _saved.Push(new TrackedState(_fillColor, _strokeColor, _graphicsState, _font, _fontSize, _horizontalScaling,
+                _renderMode, _lineWidth, _lineCap, _lineJoin, _miterLimit, _dash, _dashPhase));
+            _buffer.Append("q\n");
+        }
+
+        /// <summary>Restores the graphics state of the matching <see cref="SaveState"/> (<c>Q</c>).</summary>
+        public void RestoreState()
+        {
+            EnsureOutsideText();
+
+            if (_saved.Count == 0)
+                throw new InvalidOperationException("Q without a matching q.");
+
+            var state = _saved.Pop();
+            _fillColor = state.FillColor;
+            _strokeColor = state.StrokeColor;
+            _graphicsState = state.GraphicsState;
+            _font = state.Font;
+            _fontSize = state.FontSize;
+            _horizontalScaling = state.HorizontalScaling;
+            _renderMode = state.RenderMode;
+            _lineWidth = state.LineWidth;
+            _lineCap = state.LineCap;
+            _lineJoin = state.LineJoin;
+            _miterLimit = state.MiterLimit;
+            _dash = state.Dash;
+            _dashPhase = state.DashPhase;
+            _buffer.Append("Q\n");
+        }
+
+        /// <summary>The number of open <see cref="SaveState"/> calls.</summary>
+        public int SavedStates => _saved.Count;
+
+        /// <summary>Concatenates a matrix to the current transformation (<c>cm</c>); only inside a saved state.</summary>
+        public void ConcatMatrix(PdfMatrix matrix)
+        {
+            AppendMatrix(matrix).Append(" cm\n");
+        }
+
+        /// <summary>Selects a shading pattern as the non-stroking colour (<c>/Pattern cs /Name scn</c>, section 8.7.3.3).</summary>
+        public void SetFillPattern(byte[] resourceName)
+        {
+            _fillColor = NoColor;
+            _buffer.Append("/Pattern cs /").Append(resourceName).Append(" scn\n");
+        }
+
+        /// <summary>Selects a shading pattern as the stroking colour (<c>/Pattern CS /Name SCN</c>).</summary>
+        public void SetStrokePattern(byte[] resourceName)
+        {
+            _strokeColor = NoColor;
+            _buffer.Append("/Pattern CS /").Append(resourceName).Append(" SCN\n");
         }
 
         #endregion
@@ -170,6 +307,52 @@ namespace LitoPDF.Pdf.Content
         private PdfByteBuffer AppendPoint((double X, double Y) point) => _buffer
             .AppendReal(point.X, CoordinateDecimals).Space()
             .AppendReal(point.Y, CoordinateDecimals);
+
+        /// <summary>
+        /// Writes the segments of a path (section 8.5.2: <c>m</c>, <c>l</c>, <c>c</c>, <c>h</c>), every point mapped through
+        /// <paramref name="matrix"/>; a painting operator must follow.
+        /// </summary>
+        public void AppendPath(Drawing.Vector.VectorPath path, PdfMatrix matrix)
+        {
+            var points = path.Points;
+            var index = 0;
+
+            foreach (var verb in path.Verbs)
+            {
+                switch (verb)
+                {
+                    case Drawing.Vector.PathVerb.Move:
+                        AppendPoint(Map(index++)).Append(" m\n");
+                        break;
+                    case Drawing.Vector.PathVerb.Line:
+                        AppendPoint(Map(index++)).Append(" l\n");
+                        break;
+                    case Drawing.Vector.PathVerb.Cubic:
+                        AppendPoint(Map(index)).Space();
+                        AppendPoint(Map(index + 1)).Space();
+                        AppendPoint(Map(index + 2)).Append(" c\n");
+                        index += 3;
+                        break;
+                    case Drawing.Vector.PathVerb.Close:
+                        _buffer.Append("h\n");
+                        break;
+                }
+            }
+
+            (double X, double Y) Map(int i) => matrix.Transform(points[i].X, points[i].Y);
+        }
+
+        /// <summary>Fills the current path (<c>f</c>, or <c>f*</c> by the even-odd rule).</summary>
+        public void FillPath(bool evenOdd) => _buffer.Append(evenOdd ? "f*\n" : "f\n");
+
+        /// <summary>Strokes the current path (<c>S</c>).</summary>
+        public void StrokePath() => _buffer.Append("S\n");
+
+        /// <summary>Intersects the clip with the current path and ends it without painting (<c>W n</c> or <c>W* n</c>).</summary>
+        public void ClipPath(bool evenOdd) => _buffer.Append(evenOdd ? "W* n\n" : "W n\n");
+
+        /// <summary>Paints a shading over the current clip (<c>/Name sh</c>, section 8.7.4.2).</summary>
+        public void PaintShading(byte[] resourceName) => _buffer.Append((byte)'/').Append(resourceName).Append(" sh\n");
 
         /// <summary>Paints an image XObject through the given image matrix (unit square → page): <c>q … cm /Name Do Q</c>.</summary>
         public void DrawXObject(byte[] resourceName, PdfMatrix matrix)

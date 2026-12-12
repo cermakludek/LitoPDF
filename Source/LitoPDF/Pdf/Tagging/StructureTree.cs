@@ -311,6 +311,13 @@ namespace LitoPDF.Pdf.Tagging
             _openArtifact = kind;
         }
 
+        /// <summary>
+        /// Ends the open marked-content sequence, if any, so that a graphics state operator that follows (<c>q</c>, <c>Q</c>)
+        /// stands between sequences: marked content and saved graphics states then nest properly. The next content opens a
+        /// new sequence.
+        /// </summary>
+        public void EndSequence(ContentStreamBuilder content) => Close(content);
+
         private void Close(ContentStreamBuilder content)
         {
             if (_open == Sequence.None)

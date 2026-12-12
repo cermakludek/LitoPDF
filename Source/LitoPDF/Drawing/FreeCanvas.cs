@@ -91,6 +91,34 @@ namespace LitoPDF.Drawing
 
         }
 
+        public void Save()
+        {
+        }
+
+        public void Restore()
+        {
+        }
+
+        public void Transform(SKMatrix matrix)
+        {
+        }
+
+        public void MultiplyOpacity(float opacity)
+        {
+        }
+
+        public void ClipPath(Vector.VectorPath path, Vector.FillRule rule)
+        {
+        }
+
+        public void FillPath(Vector.VectorPath path, Vector.VectorPaint paint, Vector.FillRule rule)
+        {
+        }
+
+        public void StrokePath(Vector.VectorPath path, Vector.VectorPaint paint, Vector.StrokeStyle stroke)
+        {
+        }
+
         #endregion
     }
 }

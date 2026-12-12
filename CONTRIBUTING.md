@@ -236,6 +236,17 @@ debugging (`Fastest` and `SmallestSize` trade size for speed; the default is `Op
 Features beyond what Skia can write go to `ICanvas` as calls the Skia canvases ignore, e.g. the document outline
 (`Bookmark`, `Heading`, `DrawBookmark`, `Pdf/PdfOutline.cs`; tests in `LitoPDF.UnitTests/Pdf/OutlineTests.cs`).
 
+**Vector drawing** (`docs/adr/0004-vector-drawing.md`): `ICanvas.Save`, `Restore`, `Transform`, `MultiplyOpacity`,
+`ClipPath`, `FillPath` and `StrokePath` with the internal types of `Drawing/Vector` (`VectorPath` of lines and cubic
+curves, quadratic curves and arcs converted; rounded rectangles; `SolidPaint`, `LinearGradientPaint`,
+`RadialGradientPaint` with stops, spread and transform; `StrokeStyle`) are implemented by every canvas with the same
+geometry. The own writer writes paths in page coordinates, gradients as shading patterns (types 2 and 3, functions of
+types 2 and 3, repeat and reflect as stitched periods) and translucent stops as a luminosity soft mask; opacity is the
+constant alpha of the graphics state. The internal element `VectorDrawing` (`container.VectorDrawing(...)`) draws
+through it (a `Figure` when tagged); public elements build on it. Documents that do not use it keep their bytes.
+Tests: `LitoPDF.UnitTests/Pdf/VectorDrawingTests.cs`, `VectorPathTests.cs`, `VectorDrawingRasterTests.cs`; golden
+document `vector-primitives`.
+
 ### Form fields
 
 Interactive form fields (AcroForm, ISO 32000-1 section 12.7) are elements of the fluent API
@@ -352,9 +363,13 @@ pwsh scripts/render-compare.ps1 -PdfDir <dir>                    # existing PDFs
   the visible ones (transparency, largest text, image) also the raster check; a mutation that passes fails the run (the
   tolerance has become too loose).
 - **Known differences** (`KNOWN_DIFFERENCES` in `compare.py`) relax one check on one page of one document in one
-  renderer, each with the investigated reason. The only one: PDFium snaps an image to whole device pixels, so the
+  renderer, each with the investigated reason. PDFium snaps an image to whole device pixels, so the
   `Canvas` element (an image in the own writer, vector paths in the Skia writer) can move by 1 px against the parity
-  reference; the chart is therefore alone on page 2 of `images`.
+  reference; the chart is therefore alone on page 2 of `images`. Page 2 of `vector-primitives` (repeated and reflected
+  gradients, a gradient under opacity) has no parity check worth the name in any renderer: the Skia writer encodes
+  periodic gradients as PostScript calculator functions that pdf.js draws in other colours and every renderer samples
+  differently at the period edges, and poppler ignores the paint alpha of the Skia writer's gradient under opacity. The
+  raster check, against Skia's own raster, gates that page with the full tolerance.
 - Reports go to `artifacts/render-compare` (in CI the artifact `render-compare`): `results.md` (document × renderer
   matrix with the worst share and blob of both checks, failures, self-test table; also the job summary), `junit.xml`,
   `compare/<renderer>/` with the expected, actual and diff PNG of every failed page (diff: reference in light grey,

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using LitoPDF.Drawing.Vector;
 using LitoPDF.Infrastructure;
 using SkiaSharp;
 using SkiaSharp.HarfBuzz;
@@ -8,6 +10,12 @@ namespace LitoPDF.Drawing
     internal abstract class SkiaCanvasBase : ICanvas, IRenderingCanvas
     {
         internal SKCanvas? Canvas { get; set; }
+
+        // the opacity of the vector drawing contract (MultiplyOpacity): Skia has no global alpha in its canvas state, so it
+        // is kept here, saved and restored together with the canvas, and multiplied into every paint; balanced Save and
+        // Restore calls leave it at 1 at the end of every page
+        private float _opacity = 1;
+        private readonly Stack<float> _opacityStack = new();
 
         // The drawing operations are valid only between BeginPage and EndPage.
         protected SKCanvas PageCanvas => Canvas ?? throw new InvalidOperationException("There is no page to draw on.");
@@ -29,6 +37,15 @@ namespace LitoPDF.Drawing
                 return;
 
             var paint = color.ColorToPaint();
+
+            if (_opacity < 1)
+            {
+                using var faded = paint.Clone();
+                faded.Color = WithOpacity(paint.Color);
+                PageCanvas.DrawRect(vector.X, vector.Y, size.Width, size.Height, faded);
+                return;
+            }
+
             PageCanvas.DrawRect(vector.X, vector.Y, size.Width, size.Height, paint);
         }
 
@@ -39,7 +56,7 @@ namespace LitoPDF.Drawing
 
             using var paint = new SKPaint
             {
-                Color = SKColor.Parse(color),
+                Color = WithOpacity(SKColor.Parse(color)),
                 IsAntialias = true,
                 Style = SKPaintStyle.Stroke,
                 StrokeWidth = lineWidth,
@@ -53,12 +70,29 @@ namespace LitoPDF.Drawing
         public void DrawText(GlyphRun glyphRun, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
         {
             using var textBlob = glyphRun.ToSkTextBlob();
-            PageCanvas.DrawText(textBlob, position.X, position.Y, fontManager.ToPaint(style));
+            var paint = fontManager.ToPaint(style);
+
+            if (_opacity < 1)
+            {
+                using var faded = paint.Clone();
+                faded.Color = WithOpacity(paint.Color);
+                PageCanvas.DrawText(textBlob, position.X, position.Y, faded);
+                return;
+            }
+
+            PageCanvas.DrawText(textBlob, position.X, position.Y, paint);
         }
 
         public void DrawImage(SKImage image, Position vector, Size size)
         {
-            PageCanvas.DrawImage(image, new SKRect(vector.X, vector.Y, size.Width, size.Height), SKSamplingOptions.Default);
+            if (_opacity < 1)
+            {
+                using var paint = new SKPaint { Color = WithOpacity(SKColors.Black) };
+                PageCanvas.DrawImage(image, SKRect.Create(vector.X, vector.Y, size.Width, size.Height), SKSamplingOptions.Default, paint);
+                return;
+            }
+
+            PageCanvas.DrawImage(image, SKRect.Create(vector.X, vector.Y, size.Width, size.Height), SKSamplingOptions.Default);
         }
 
         public void DrawHyperlink(string url, Size size)
@@ -100,5 +134,159 @@ namespace LitoPDF.Drawing
         {
             PageCanvas.Scale(scaleX, scaleY);
         }
+
+        #region Vector drawing
+
+        public void Save()
+        {
+            PageCanvas.Save();
+            _opacityStack.Push(_opacity);
+        }
+
+        public void Restore()
+        {
+            if (_opacityStack.Count == 0)
+                throw new InvalidOperationException("Restore without a matching Save.");
+
+            PageCanvas.Restore();
+            _opacity = _opacityStack.Pop();
+        }
+
+        public void Transform(SKMatrix matrix)
+        {
+            PageCanvas.Concat(in matrix);
+        }
+
+        public void MultiplyOpacity(float opacity)
+        {
+            _opacity *= float.IsNaN(opacity) ? 0 : Math.Clamp(opacity, 0, 1);
+        }
+
+        public void ClipPath(VectorPath path, FillRule rule)
+        {
+            using var skPath = path.ToSkPath(FillType(rule));
+            PageCanvas.ClipPath(skPath, SKClipOperation.Intersect, antialias: true);
+        }
+
+        public void FillPath(VectorPath path, VectorPaint paint, FillRule rule)
+        {
+            if (path.IsEmpty)
+                return;
+
+            using var shader = paint is GradientPaint gradient ? CreateShader(gradient) : null;
+            using var skPaint = ToSkPaint(paint, shader);
+            if (skPaint == null)
+                return;
+
+            skPaint.Style = SKPaintStyle.Fill;
+            using var skPath = path.ToSkPath(FillType(rule));
+            PageCanvas.DrawPath(skPath, skPaint);
+        }
+
+        public void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke)
+        {
+            if (path.IsEmpty || !(stroke.Width > 0))
+                return;
+
+            using var shader = paint is GradientPaint gradient ? CreateShader(gradient) : null;
+            using var skPaint = ToSkPaint(paint, shader);
+            if (skPaint == null)
+                return;
+
+            skPaint.Style = SKPaintStyle.Stroke;
+            skPaint.StrokeWidth = stroke.Width;
+            skPaint.StrokeCap = stroke.Cap switch
+            {
+                LineCap.Round => SKStrokeCap.Round,
+                LineCap.Square => SKStrokeCap.Square,
+                _ => SKStrokeCap.Butt
+            };
+            skPaint.StrokeJoin = stroke.Join switch
+            {
+                LineJoin.Round => SKStrokeJoin.Round,
+                LineJoin.Bevel => SKStrokeJoin.Bevel,
+                _ => SKStrokeJoin.Miter
+            };
+            skPaint.StrokeMiter = Math.Max(1, stroke.MiterLimit);
+
+            using var dash = stroke.HasDash ? SKPathEffect.CreateDash(DashIntervals(stroke.Dash!), stroke.DashOffset) : null;
+            skPaint.PathEffect = dash;
+
+            using var skPath = path.ToSkPath();
+            PageCanvas.DrawPath(skPath, skPaint);
+        }
+
+        /// <summary>Skia needs an even number of intervals; an odd list repeats once, as SVG and PDF read it.</summary>
+        private static float[] DashIntervals(IReadOnlyList<float> dash)
+        {
+            var count = dash.Count % 2 == 0 ? dash.Count : dash.Count * 2;
+            var intervals = new float[count];
+            for (var i = 0; i < count; i++)
+                intervals[i] = dash[i % dash.Count];
+            return intervals;
+        }
+
+        private static SKPathFillType FillType(FillRule rule) => rule == FillRule.EvenOdd ? SKPathFillType.EvenOdd : SKPathFillType.Winding;
+
+        /// <summary>The Skia paint of a vector paint with the current opacity (a gradient's shader given), or null when it paints nothing.</summary>
+        private SKPaint? ToSkPaint(VectorPaint paint, SKShader? shader)
+        {
+            switch (paint)
+            {
+                case SolidPaint solid:
+                {
+                    var color = WithOpacity(solid.Color);
+                    return color.Alpha == 0 ? null : new SKPaint { Color = color, IsAntialias = true };
+                }
+
+                case GradientPaint:
+                    // with a shader, the paint's alpha multiplies the shader's output (its colour is not used)
+                    return shader == null || _opacity <= 0
+                        ? null
+                        : new SKPaint { Shader = shader, Color = WithOpacity(SKColors.Black), IsAntialias = true };
+
+                default:
+                    throw new NotSupportedException($"Unknown paint {paint.GetType().Name}.");
+            }
+        }
+
+        /// <summary>The shader of a gradient (the stops normalised as the PDF writer does), or null without stops.</summary>
+        internal static SKShader? CreateShader(GradientPaint gradient)
+        {
+            var stops = gradient.NormalizedStops();
+            if (stops.Length == 0)
+                return null;
+
+            var colors = new SKColor[stops.Length];
+            var positions = new float[stops.Length];
+            for (var i = 0; i < stops.Length; i++)
+            {
+                colors[i] = stops[i].Color;
+                positions[i] = stops[i].Offset;
+            }
+
+            var tileMode = gradient.Spread switch
+            {
+                GradientSpread.Repeat => SKShaderTileMode.Repeat,
+                GradientSpread.Reflect => SKShaderTileMode.Mirror,
+                GradientSpread.None => SKShaderTileMode.Decal,
+                _ => SKShaderTileMode.Clamp
+            };
+
+            var localMatrix = gradient.Transform ?? SKMatrix.Identity;
+
+            return gradient switch
+            {
+                LinearGradientPaint linear => SKShader.CreateLinearGradient(linear.Start, linear.End, colors, positions, tileMode, localMatrix),
+                RadialGradientPaint radial => SKShader.CreateTwoPointConicalGradient(radial.StartCenter, radial.StartRadius,
+                    radial.EndCenter, radial.EndRadius, colors, positions, tileMode, localMatrix),
+                _ => throw new NotSupportedException($"Unknown gradient {gradient.GetType().Name}.")
+            };
+        }
+
+        private SKColor WithOpacity(SKColor color) =>
+            _opacity >= 1 ? color : color.WithAlpha((byte)Math.Round(color.Alpha * _opacity));
+
+        #endregion
     }
 }
