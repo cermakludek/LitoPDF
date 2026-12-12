@@ -38,5 +38,7 @@ namespace LitoPDF.UnitTests.TestEngine
         public void ClipPath(VectorPath path, FillRule rule) => throw new NotImplementedException();
         public void FillPath(VectorPath path, VectorPaint paint, FillRule rule) => throw new NotImplementedException();
         public void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke) => throw new NotImplementedException();
+        public void SaveLayer(float opacity) => throw new NotImplementedException();
+        public void FillBlurredPath(VectorPath path, SKColor color, float sigma) => throw new NotImplementedException();
     }
 }

@@ -364,6 +364,24 @@ namespace LitoPDF.Drawing.Vector
         public bool IsZero => TopLeft.IsZero && TopRight.IsZero && BottomRight.IsZero && BottomLeft.IsZero;
 
         /// <summary>
+        /// The radii of an edge moved outwards by the given distance per side (inwards when negative), as CSS Backgrounds and
+        /// Borders level 3 derives the inner border edge (corner shaping) and the spread of a box shadow: a rounded corner grows by the distances of
+        /// its two sides (horizontally by the left or right one, vertically by the top or bottom one), at least 0; a square
+        /// corner stays square.
+        /// </summary>
+        public CornerRadii Grow(float top, float right, float bottom, float left)
+        {
+            static CornerRadius Corner(CornerRadius r, float horizontal, float vertical) =>
+                r.IsZero ? default : new CornerRadius(Math.Max(0, r.X + horizontal), Math.Max(0, r.Y + vertical));
+
+            return new CornerRadii(
+                Corner(TopLeft, left, top),
+                Corner(TopRight, right, top),
+                Corner(BottomRight, right, bottom),
+                Corner(BottomLeft, left, bottom));
+        }
+
+        /// <summary>
         /// The radii reduced to fit a box (CSS Backgrounds and Borders level 3 section 5.5 "Overlapping Curves"): negative radii
         /// become zero, a corner with one zero radius is square, and when the radii along a side sum to more than its length,
         /// all radii are scaled by the smallest such ratio.

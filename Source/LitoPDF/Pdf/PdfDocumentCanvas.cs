@@ -41,7 +41,14 @@ namespace LitoPDF.Pdf
         private PdfFileWriter? _writer;
         private PdfReference? _pagesReference;
         private readonly List<PdfReference> _pages = [];
-        private readonly ContentStreamBuilder _content = new();
+
+        // the page's content stream, and the stream drawn into now: the page's, or the form XObject of the innermost layer
+        // (SaveLayer, docs/adr/0006-box-appearance.md)
+        private readonly ContentStreamBuilder _pageContent = new();
+        private ContentStreamBuilder _content;
+        private Layer? _layer;
+        private int _formCount;
+        private readonly List<NamedResource> _pageForms = [];
 
         // resources of the whole document, in order of first use (resource names follow that order)
         private readonly Dictionary<SKTypeface, FontResource> _fontsByTypeface = new(ReferenceEqualityComparer.Instance);
@@ -86,6 +93,7 @@ namespace LitoPDF.Pdf
         {
             _target = target;
             _metadata = metadata;
+            _content = _pageContent;
 
             // PDF/UA-1 (ISO 14289-1 section 7.1): the title identifies the document and is shown instead of the file name
             if (metadata.Accessibility == PdfAccessibility.PdfUA1 && string.IsNullOrWhiteSpace(metadata.Title))
@@ -162,6 +170,9 @@ namespace LitoPDF.Pdf
             _userSaves = 0;
             _pagePatterns.Clear();
             _pageSoftMasks.Clear();
+            _pageForms.Clear();
+            _layer = null;
+            _content = _pageContent;
 
             _content.Reset();
             _pageFonts.Clear();
@@ -240,40 +251,47 @@ namespace LitoPDF.Pdf
             _pageWidgets.Clear();
         }
 
-        private PdfDictionary BuildPageResources()
+        private PdfDictionary BuildPageResources() =>
+            BuildResources(_pageFonts, _pageImages, _pageForms, _pageAlphaStates, _pageSoftMasks, _pagePatterns);
+
+        /// <summary>The resource dictionary of a content stream (the page's or a layer's form XObject), in order of first use.</summary>
+        private static PdfDictionary BuildResources(List<FontResource> pageFonts, List<ImageResource> pageImages, List<NamedResource> pageForms,
+            List<AlphaState> pageAlphaStates, List<NamedResource> pageSoftMasks, List<NamedResource> pagePatterns)
         {
             var resources = new PdfDictionary();
 
-            if (_pageFonts.Count > 0)
+            if (pageFonts.Count > 0)
             {
                 var fonts = new PdfDictionary();
-                foreach (var font in _pageFonts)
+                foreach (var font in pageFonts)
                     fonts.Set(font.Name, font.Reference);
                 resources.Set("Font", fonts);
             }
 
-            if (_pageImages.Count > 0)
+            if (pageImages.Count > 0 || pageForms.Count > 0)
             {
                 var images = new PdfDictionary();
-                foreach (var image in _pageImages)
+                foreach (var image in pageImages)
                     images.Set(image.Name, image.Reference);
+                foreach (var form in pageForms)
+                    images.Set(form.Name, form.Reference);
                 resources.Set("XObject", images);
             }
 
-            if (_pageAlphaStates.Count > 0 || _pageSoftMasks.Count > 0)
+            if (pageAlphaStates.Count > 0 || pageSoftMasks.Count > 0)
             {
                 var states = new PdfDictionary();
-                foreach (var state in _pageAlphaStates)
+                foreach (var state in pageAlphaStates)
                     states.Set(state.Name, state.Reference);
-                foreach (var state in _pageSoftMasks)
+                foreach (var state in pageSoftMasks)
                     states.Set(state.Name, state.Reference);
                 resources.Set("ExtGState", states);
             }
 
-            if (_pagePatterns.Count > 0)
+            if (pagePatterns.Count > 0)
             {
                 var patterns = new PdfDictionary();
-                foreach (var pattern in _pagePatterns)
+                foreach (var pattern in pagePatterns)
                     patterns.Set(pattern.Name, pattern.Reference);
                 resources.Set("Pattern", patterns);
             }
@@ -678,7 +696,11 @@ namespace LitoPDF.Pdf
 
             var resource = GetImage(image, rememberInstance);
 
-            if (resource.LastPage != _pageIndex)
+            if (_layer != null)
+            {
+                _layer.Resources.Use(resource);
+            }
+            else if (resource.LastPage != _pageIndex)
             {
                 resource.LastPage = _pageIndex;
                 _pageImages.Add(resource);
@@ -740,14 +762,84 @@ namespace LitoPDF.Pdf
                 throw new InvalidOperationException("ICanvas.Restore without a matching Save.");
 
             _structure?.EndSequence(_content);
-            PopState();
+
+            if (_savedStates[^1].Layer is { } layer)
+                EndLayer(layer);
+            else
+                PopState();
+
             _userSaves--;
         }
 
         private void PushState()
         {
-            _savedStates.Add(new SavedState(_matrix, _alpha, _opacity));
+            _savedStates.Add(new SavedState(_matrix, _alpha, _opacity, null));
             _content.SaveState();
+        }
+
+        /// <summary>
+        /// Starts a layer (docs/adr/0006-box-appearance.md): the following content goes into the content stream of a form
+        /// XObject that is an isolated transparency group (ISO 32000-1 sections 8.10 and 11.6.6), painted by the matching
+        /// <see cref="Restore"/> with the layer's opacity as the constant alpha. The form keeps the page's coordinates (identity
+        /// matrix, bounding box = the page), so everything inside is written exactly as on the page; alpha, soft mask and blend
+        /// mode start at their initial values in a group, so inside it the opacity is 1 again. In a tagged document the form's
+        /// marked content keeps its structure (<see cref="StructureTree.BeginStream"/>).
+        /// </summary>
+        public void SaveLayer(float opacity)
+        {
+            _structure?.EndSequence(_content);
+
+            var alpha = (byte)Math.Round(255 * (float.IsNaN(opacity) ? 0 : Math.Clamp(opacity, 0, 1)) * _opacity);
+            var layer = new Layer(_layer, _content, Writer.Reserve(), alpha);
+
+            _savedStates.Add(new SavedState(_matrix, _alpha, _opacity, layer));
+            _userSaves++;
+
+            layer.Content.ResetForForm();
+            _content = layer.Content;
+            _layer = layer;
+            _alpha = 255;
+            _opacity = 1;
+
+            _structure?.BeginStream(layer.Reference);
+        }
+
+        /// <summary>Writes the form XObject of a layer and paints it in the stream it was started from: <c>q /Gn gs /Fmn Do Q</c>.</summary>
+        private void EndLayer(Layer layer)
+        {
+            var state = _savedStates[^1];
+            _savedStates.RemoveAt(_savedStates.Count - 1);
+
+            var structParents = _structure?.EndStream(layer.Content);
+            var resources = layer.Resources;
+
+            Writer.WriteCompressedStream(layer.Reference, new PdfDictionary()
+                .SetName("Type", "XObject")
+                .SetName("Subtype", "Form")
+                .Set("BBox", PdfArray.Reals(0, 0, _pageSize.Width, _pageSize.Height))
+                .Set("Group", new PdfDictionary()
+                    .SetName("Type", "Group")
+                    .SetName("S", "Transparency")
+                    .Set("I", PdfBoolean.True)
+                    .SetName("CS", "DeviceRGB"))
+                .Set("Resources", BuildResources(resources.Fonts, resources.Images, resources.Forms, resources.AlphaStates,
+                    resources.SoftMasks, resources.Patterns))
+                .Set("StructParents", structParents is { } key ? new PdfInteger(key) : null), layer.Content.Data);
+
+            _content = layer.OuterContent;
+            _layer = layer.Outer;
+            (_matrix, _alpha, _opacity) = (state.Matrix, state.Alpha, state.Opacity);
+
+            var form = new NamedResource(layer.Reference, "Fm" + (++_formCount).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            (_layer?.Resources.Forms ?? _pageForms).Add(form);
+
+            // the group is composited by the transparency rules even at full opacity: the page gets its group (PDF/A)
+            _pageHasTransparency = true;
+
+            PushState();
+            SetAlpha(layer.Alpha);
+            _content.PaintXObject(form.NameBytes);
+            PopState();
         }
 
         private void PopState()
@@ -993,6 +1085,65 @@ namespace LitoPDF.Pdf
             PopState();
         }
 
+        /// <summary>
+        /// A soft shadow (docs/adr/0006-box-appearance.md): the blurred coverage of the path is rasterised by Skia in page space
+        /// (<see cref="BlurMask"/>) and written as a DeviceGray image; a luminosity soft mask paints that image, and a rectangle
+        /// over the image's area is filled with the colour through it, inside <c>q … Q</c>. The colour stays a vector colour; only
+        /// the blur's falloff is a raster, which has no sharp edges to lose. The image is never interpolated (PDF/A forbids
+        /// <c>/Interpolate</c>), so it is fine enough for the smooth ramp to show no steps.
+        /// </summary>
+        public void FillBlurredPath(VectorPath path, SKColor color, float sigma)
+        {
+            if (path.IsEmpty)
+                return;
+
+            if (!(sigma > BlurredFill.MinimumSigma))
+            {
+                FillPath(path, new SolidPaint(color), FillRule.NonZero);
+                return;
+            }
+
+            var alpha = EffectiveAlpha(color.Alpha);
+            if (alpha == 0)
+                return;
+
+            if (BlurMask.Rasterize(path, _matrix, sigma) is not { } mask)
+                return;
+
+            // compressed, the rows go through the PNG Paeth predictor first (the smooth ramp then takes about half the bytes)
+            var writer = Writer;
+            var predicted = writer.Compression != PdfCompression.None;
+            var image = writer.WriteCompressedStream(new PdfDictionary()
+                .SetName("Type", "XObject")
+                .SetName("Subtype", "Image")
+                .Set("Width", new PdfInteger(mask.Width))
+                .Set("Height", new PdfInteger(mask.Height))
+                .SetName("ColorSpace", "DeviceGray")
+                .Set("BitsPerComponent", new PdfInteger(8))
+                .Set("DecodeParms", predicted
+                    ? new PdfDictionary()
+                        .Set("Predictor", new PdfInteger(15))
+                        .Set("Colors", new PdfInteger(1))
+                        .Set("BitsPerComponent", new PdfInteger(8))
+                        .Set("Columns", new PdfInteger(mask.Width))
+                    : null), predicted ? mask.WithPngPredictor() : mask.Alpha);
+
+            var content = new PdfByteBuffer(128);
+            content.Append("q ");
+            AppendMatrix(content, new PdfMatrix(mask.Right - mask.Left, 0, 0, mask.Top - mask.Bottom, mask.Left, mask.Bottom));
+            content.Append(" cm /Im1 Do Q\n");
+
+            var state = AddSoftMask(content.Span, new PdfDictionary().Set("XObject", new PdfDictionary().Set("Im1", image)), alpha,
+                (mask.Left, mask.Bottom, mask.Right, mask.Top));
+
+            _structure?.MarkContent(_content, ContentKind.Shape);
+            PushState();
+            _content.SetGraphicsState(state);
+            _content.SetFillColor(Rgb(color));
+            _content.FillRectangle(mask.Left, mask.Bottom, mask.Right, mask.Top);
+            PopState();
+        }
+
         private static bool IsDegenerate(GradientPaint gradient) => gradient switch
         {
             LinearGradientPaint linear => linear.Start == linear.End,
@@ -1003,7 +1154,7 @@ namespace LitoPDF.Pdf
         private byte[] AddPagePattern(PdfReference reference)
         {
             var resource = new NamedResource(reference, "P" + (++_patternCount).ToString(System.Globalization.CultureInfo.InvariantCulture));
-            _pagePatterns.Add(resource);
+            (_layer?.Resources.Patterns ?? _pagePatterns).Add(resource);
             return resource.NameBytes;
         }
 
@@ -1016,11 +1167,22 @@ namespace LitoPDF.Pdf
         private byte[] AddSoftMask(PdfDictionary alphaShading, PdfMatrix gradientToPage, byte alpha,
             (double Left, double Bottom, double Right, double Top) area)
         {
-            var writer = Writer;
             var content = new PdfByteBuffer(128);
             content.Append("q ");
             AppendMatrix(content, gradientToPage);
             content.Append(" cm /Sh1 sh Q\n");
+
+            return AddSoftMask(content.Span, new PdfDictionary().Set("Shading", new PdfDictionary().Set("Sh1", alphaShading)), alpha, area);
+        }
+
+        /// <summary>
+        /// A graphics state with a luminosity soft mask whose group (DeviceGray, over <paramref name="area"/> in page space)
+        /// paints <paramref name="maskContent"/> with <paramref name="maskResources"/>, and the constant alpha.
+        /// </summary>
+        private byte[] AddSoftMask(ReadOnlySpan<byte> maskContent, PdfDictionary maskResources, byte alpha,
+            (double Left, double Bottom, double Right, double Top) area)
+        {
+            var writer = Writer;
 
             var group = writer.WriteCompressedStream(new PdfDictionary()
                 .SetName("Type", "XObject")
@@ -1030,8 +1192,7 @@ namespace LitoPDF.Pdf
                     .SetName("Type", "Group")
                     .SetName("S", "Transparency")
                     .SetName("CS", "DeviceGray"))
-                .Set("Resources", new PdfDictionary()
-                    .Set("Shading", new PdfDictionary().Set("Sh1", alphaShading))), content.Span);
+                .Set("Resources", maskResources), maskContent);
 
             var value = new PdfReal(alpha / 255.0, 4);
             var state = writer.WriteObject(new PdfDictionary()
@@ -1044,7 +1205,7 @@ namespace LitoPDF.Pdf
                 .Set("CA", value));
 
             var resource = new NamedResource(state, "M" + (++_softMaskCount).ToString(System.Globalization.CultureInfo.InvariantCulture));
-            _pageSoftMasks.Add(resource);
+            (_layer?.Resources.SoftMasks ?? _pageSoftMasks).Add(resource);
             _pageHasTransparency = true;
             return resource.NameBytes;
         }
@@ -1062,7 +1223,50 @@ namespace LitoPDF.Pdf
             .AppendReal(m.E, ContentStreamBuilder.CoordinateDecimals).Space()
             .AppendReal(m.F, ContentStreamBuilder.CoordinateDecimals);
 
-        private readonly record struct SavedState(PdfMatrix Matrix, byte Alpha, float Opacity);
+        /// <summary>A state saved by <see cref="Save"/>, <see cref="SaveLayer"/> (with its <paramref name="Layer"/>) or the canvas itself.</summary>
+        private readonly record struct SavedState(PdfMatrix Matrix, byte Alpha, float Opacity, Layer? Layer);
+
+        /// <summary>An open layer: its form XObject (reserved), its content stream and resources, the stream it is painted in.</summary>
+        private sealed class Layer(Layer? outer, ContentStreamBuilder outerContent, PdfReference reference, byte alpha)
+        {
+            public Layer? Outer { get; } = outer;
+            public ContentStreamBuilder OuterContent { get; } = outerContent;
+            public PdfReference Reference { get; } = reference;
+            public byte Alpha { get; } = alpha;
+            public ContentStreamBuilder Content { get; } = new();
+            public LayerResources Resources { get; } = new();
+        }
+
+        /// <summary>The resources a layer's content stream uses, each once, in order of first use.</summary>
+        private sealed class LayerResources
+        {
+            private readonly HashSet<object> _used = new(ReferenceEqualityComparer.Instance);
+
+            public List<FontResource> Fonts { get; } = [];
+            public List<ImageResource> Images { get; } = [];
+            public List<NamedResource> Forms { get; } = [];
+            public List<AlphaState> AlphaStates { get; } = [];
+            public List<NamedResource> SoftMasks { get; } = [];
+            public List<NamedResource> Patterns { get; } = [];
+
+            public void Use(FontResource font)
+            {
+                if (_used.Add(font))
+                    Fonts.Add(font);
+            }
+
+            public void Use(ImageResource image)
+            {
+                if (_used.Add(image))
+                    Images.Add(image);
+            }
+
+            public void Use(AlphaState state)
+            {
+                if (_used.Add(state))
+                    AlphaStates.Add(state);
+            }
+        }
 
         private sealed class NamedResource(PdfReference reference, string name)
         {
@@ -1211,7 +1415,11 @@ namespace LitoPDF.Pdf
                 _fonts.Add(font);
             }
 
-            if (font.LastPage != _pageIndex)
+            if (_layer != null)
+            {
+                _layer.Resources.Use(font);
+            }
+            else if (font.LastPage != _pageIndex)
             {
                 font.LastPage = _pageIndex;
                 _pageFonts.Add(font);
@@ -1266,7 +1474,11 @@ namespace LitoPDF.Pdf
                 _alphaStates[alpha] = state;
             }
 
-            if (state.LastPage != _pageIndex)
+            if (_layer != null)
+            {
+                _layer.Resources.Use(state);
+            }
+            else if (state.LastPage != _pageIndex)
             {
                 state.LastPage = _pageIndex;
                 _pageAlphaStates.Add(state);

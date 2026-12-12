@@ -119,6 +119,14 @@ namespace LitoPDF.Drawing
         {
         }
 
+        public void SaveLayer(float opacity)
+        {
+        }
+
+        public void FillBlurredPath(Vector.VectorPath path, SKColor color, float sigma)
+        {
+        }
+
         #endregion
     }
 }

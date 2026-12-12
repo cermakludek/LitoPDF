@@ -82,6 +82,26 @@ namespace LitoPDF.Pdf.Content
             _inHexString = false;
         }
 
+        /// <summary>
+        /// Starts the content stream of a form XObject painted from another stream (a transparency group of
+        /// <c>ICanvas.SaveLayer</c>): the form inherits the graphics and text state in effect at its <c>Do</c> (ISO 32000-1
+        /// section 8.10.1), which this builder does not know, so every parameter counts as unknown and is written at its first
+        /// use. Alpha constant, soft mask and blend mode start at their initial values in a transparency group (11.6.6), so the
+        /// graphics state dictionary needs nothing.
+        /// </summary>
+        public void ResetForForm()
+        {
+            Reset();
+            _fontSize = double.NaN;
+            _horizontalScaling = double.NaN;
+            _renderMode = -1;
+            _lineWidth = double.NaN;
+            _lineCap = -1;
+            _lineJoin = -1;
+            _miterLimit = double.NaN;
+            _dashPhase = double.NaN;
+        }
+
         #region Graphics state
 
         /// <summary>Sets the non-stroking DeviceRGB colour (<c>rg</c>); 0xRRGGBB.</summary>
@@ -359,6 +379,13 @@ namespace LitoPDF.Pdf.Content
         {
             _buffer.Append("q ");
             AppendMatrix(matrix).Append(" cm /").Append(resourceName).Append(" Do Q\n");
+        }
+
+        /// <summary>Paints a form XObject in the current space (<c>/Name Do</c>).</summary>
+        public void PaintXObject(byte[] resourceName)
+        {
+            EnsureOutsideText();
+            _buffer.Append((byte)'/').Append(resourceName).Append(" Do\n");
         }
 
         private PdfByteBuffer AppendMatrix(PdfMatrix matrix) => _buffer

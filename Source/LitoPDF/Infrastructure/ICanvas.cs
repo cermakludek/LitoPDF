@@ -76,5 +76,25 @@ namespace LitoPDF.Infrastructure
         void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke);
 
         #endregion
+
+        #region Box appearance (docs/adr/0006-box-appearance.md)
+
+        /// <summary>
+        /// Saves the graphics state like <see cref="Save"/> and starts a layer: everything drawn until the matching
+        /// <see cref="Restore"/> is composited first on its own (an isolated transparency group, so overlapping shapes inside do
+        /// not show through each other) and then drawn as one with <paramref name="opacity"/> (clamped to 0…1) times the current
+        /// opacity. Inside the layer the opacity starts at 1. PDF: a transparency group form XObject; Skia: <c>SaveLayer</c>.
+        /// </summary>
+        void SaveLayer(float opacity);
+
+        /// <summary>
+        /// Fills <paramref name="path"/> (non-zero rule) with <paramref name="color"/> (alpha included, times the current
+        /// opacity) blurred by a Gaussian of standard deviation <paramref name="sigma"/> in the current space: a soft shadow.
+        /// The blur reaches about 3 sigma beyond the path. Skia draws it with a blur mask filter; the own PDF writer as a
+        /// luminosity soft mask of a rasterised blur (docs/adr/0006-box-appearance.md). A sigma near 0 is a plain fill.
+        /// </summary>
+        void FillBlurredPath(VectorPath path, SKColor color, float sigma);
+
+        #endregion
     }
 }
