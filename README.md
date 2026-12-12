@@ -201,9 +201,31 @@ A box without these features produces the same output as in earlier versions.
   (`TextStyle.Fallback`) contain throws `DocumentDrawingException`, naming the character and the installed fonts that
   have it. With `Settings.CheckIfAllTextGlyphsAreAvailable = false` (or
   `DocumentSettings.CheckIfAllTextGlyphsAreAvailable`) a placeholder box is drawn instead, without warning.
-- **Shaping:** HarfBuzz, in the font's design units (exact advances and kerning). Standard and contextual ligatures
-  (`liga`, `clig`) are turned off so that text copied or extracted from the PDF stays intact; required ligatures
-  (e.g. Arabic `rlig`) stay on. There is no option to turn ligatures back on.
+- **Shaping:** HarfBuzz, in the font's design units (exact advances and kerning). By default standard and contextual
+  ligatures (`liga`, `clig`) are off and every other feature is as HarfBuzz applies it (kerning, contextual alternates
+  and mark positioning on); required ligatures (e.g. Arabic `rlig`) stay on.
+- **OpenType features** per text style or span: `FontFeature(tag, enabled)` / `FontFeature(tag, value)` (constants in
+  `FontFeatures`) and the shortcuts `Ligatures()`, `DiscretionaryLigatures()`, `Kerning(false)`, `SmallCaps()`,
+  `AllSmallCaps()`, `TabularNumbers()`, `ProportionalNumbers()`, `OldstyleNumbers()`, `LiningNumbers()`,
+  `CaseSensitiveForms()`. A span keeps the features of its parent style it does not set itself
+  (`page.DefaultTextStyle(x => x.TabularNumbers())`). A feature the font lacks does nothing; nothing is synthesised
+  (Lato has `liga`, `dlig`, `tnum`, `pnum`, `onum`, `lnum`, `case`, `frac`, `sups`, but no small capitals). Extraction
+  stays lossless: a ligature glyph maps to all its letters in the ToUnicode CMap, and a run whose glyph stands for other
+  characters elsewhere in the document (`AllSmallCaps()` draws "a" and "A" with one glyph) carries its text as
+  `/ActualText`.
+- **Paragraphs** (`Text(text => …)`): `AlignJustify()` spreads every line but the last of a paragraph over the full
+  width by widening the spaces between words (in the line's visual order, so right-to-left content too; spans of
+  different styles form one line); the last line, a line before a line break and a line without a space keep the start
+  alignment, unless `AlignJustify(letterSpacingForSingleWords: true)` spreads such a line by letter spacing. The spaces
+  stay space glyphs, only moved, so copied text has one space between words. `FirstLineIndent(value)` indents the first
+  line of every paragraph (at the right edge for right-to-left content), `ParagraphSpacing(value)` adds space between
+  paragraphs (parts separated by `\n`), `ClampLines(n, ellipsis = "…")` shows at most `n` lines of the whole text and
+  ends the last one with the ellipsis (in the style of that line's last span; "..." when the font has no U+2026).
+- **Line height:** `LineHeight(factor)` (default 1.2) multiplies the font's own line height, its ascent plus descent
+  (not the font size as in CSS): a line is as high as its largest `factor × (ascent + descent)`, and the extra space
+  is split equally above and below the text (half-leading), so the baselines of a block are
+  `factor × (ascent + descent)` apart. The ascent and descent are the font's typographic metrics as Skia reports them
+  (Lato 2.015: 0.987 and 0.213 em, so 1.2 gives 1.44 em per line).
 - **Line breaking** implements the full Unicode Line Breaking Algorithm (UAX #14, revision 57, Unicode 18.0) with the
   default rules, driven by tables generated from the Unicode Character Database and checked by the official
   `LineBreakTest.txt` (all cases pass). Spaces at the end of a line hang and are not measured; a soft hyphen shows a
@@ -348,7 +370,8 @@ Xeon with 260 MB L3). An application can bound it with the environment variable 
   blur is a raster (the colour is vector).
 - No full Unicode bidirectional algorithm (see Text). Line breaking has no dictionary segmentation of Thai, Lao, Khmer
   and Myanmar; hyphenation ships Polish and Slovak patterns only.
-- Standard ligatures cannot be turned on.
+- Justification widens only the spaces between words (letter spacing for one-word lines on request), no glyph
+  stretching. OpenType features a font lacks are not synthesised (no fake small capitals or figure styles).
 - E-invoice XML is not validated against its schema or business rules by the library.
 - Paging: `PreventPageBreak()` judges "an empty page" by the content area of the current page, so content that fits
   there but not into the space it gets on the next page (a parent's padding, a repeated table header) moves once and is
@@ -366,8 +389,8 @@ If you port code written for QuestPDF 2022.12 or FossPDF, change the namespaces 
 
 - `PageSizes` are exact (A4 = 595.28 × 841.89 pt, not 595.4 × 842), so pages differ by up to 0.4 pt (A0: 1.5 pt).
 - `Rotate(angle)` rotates around the top-left corner; use `RotateAroundCenter(angle)` for a centred rotation.
-- The default font is Lato 2.015 instead of Lato 1.104; standard ligatures are off; a missing glyph throws by
-  default.
+- The default font is Lato 2.015 instead of Lato 1.104; standard ligatures are off by default (`Ligatures()` turns
+  them on); a missing glyph throws by default.
 - Text is aligned by advance widths, and line breaking follows UAX #14 (above), so text can wrap and move slightly
   differently.
 - Text reaches canvases as glyph runs; `DrawTextCommand` and `TextShapingResult.PositionText` were removed.

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text;
 using LitoPDF.Elements.Text.Items;
@@ -24,6 +25,15 @@ namespace LitoPDF.Elements.Text.Calculation
         /// </summary>
         public static float[] GetDistancesFromRightEdge(IReadOnlyList<TextLineElement> elements)
         {
+            return GetDistancesFromRightEdge(elements, ReadOnlySpan<float>.Empty);
+        }
+
+        /// <summary>
+        /// As <see cref="GetDistancesFromRightEdge(IReadOnlyList{TextLineElement})"/>, with the width each element takes in
+        /// the line given (a justified line widens its elements); empty: the measured widths.
+        /// </summary>
+        public static float[] GetDistancesFromRightEdge(IReadOnlyList<TextLineElement> elements, ReadOnlySpan<float> widths)
+        {
             var count = elements.Count;
             var kinds = new Kind[count];
 
@@ -43,13 +53,13 @@ namespace LitoPDF.Elements.Text.Calculation
                 var runWidth = 0f;
 
                 while (runEnd < count && kinds[runEnd] == kinds[runStart])
-                    runWidth += elements[runEnd++].Measurement.Width;
+                    runWidth += WidthOf(runEnd++, elements, widths);
 
                 var before = 0f;
 
                 for (var i = runStart; i < runEnd; i++)
                 {
-                    var width = elements[i].Measurement.Width;
+                    var width = WidthOf(i, elements, widths);
 
                     // a right-to-left run runs from its right edge, a left-to-right run keeps its items in reading order
                     distances[i] = kinds[i] == Kind.LeftToRight
@@ -65,6 +75,9 @@ namespace LitoPDF.Elements.Text.Calculation
 
             return distances;
         }
+
+        private static float WidthOf(int index, IReadOnlyList<TextLineElement> elements, ReadOnlySpan<float> widths) =>
+            widths.IsEmpty ? elements[index].Measurement.Width : widths[index];
 
         private static void ResolveNumbers(Kind[] kinds)
         {

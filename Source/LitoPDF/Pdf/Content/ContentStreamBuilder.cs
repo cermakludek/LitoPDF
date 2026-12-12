@@ -530,6 +530,21 @@ namespace LitoPDF.Pdf.Content
             _buffer.Append((byte)'/').Append(tag).Append(" <</MCID ").AppendInteger(mcid).Append(">> BDC\n");
         }
 
+        /// <summary>
+        /// Begins a span with replacement text (ISO 32000-1 section 14.9.4): <c>/Span &lt;&lt;/ActualText &lt;FEFF…&gt;&gt;&gt; BDC</c>,
+        /// the text as a UTF-16BE string with byte order mark. Only between text objects; ends with <see cref="EndMarkedContent"/>.
+        /// </summary>
+        public void BeginActualText(string text)
+        {
+            EnsureOutsideText();
+            _buffer.Append("/Span <</ActualText <FEFF");
+
+            foreach (var c in text)
+                _buffer.AppendHex(c);
+
+            _buffer.Append(">>> BDC\n");
+        }
+
         /// <summary>Begins an artifact (section 14.8.2.2): <c>/Artifact BMC</c>, or with a property list of its type.</summary>
         public void BeginArtifact(Tagging.ArtifactKind kind)
         {

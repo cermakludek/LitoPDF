@@ -36,20 +36,34 @@ namespace LitoPDF.Pdf.Resources
         /// <summary>The page that last listed this font in its resources (see <c>PdfDocumentCanvas</c>).</summary>
         public int LastPage { get; set; } = -1;
 
-        /// <summary>Records a drawn glyph; the first non-empty characters a glyph stands for are kept.</summary>
-        public void Use(ushort glyph, ReadOnlySpan<char> characters)
+        /// <summary>
+        /// Records a drawn glyph; the first non-empty characters a glyph stands for are kept (they become its ToUnicode
+        /// entry). False when the glyph already stands for other non-empty characters: the ToUnicode map cannot give this
+        /// use its text (one glyph for two characters, e.g. a small capital drawn for "a" and for "A"); only asked with
+        /// <paramref name="check"/>, else true.
+        /// </summary>
+        public bool Use(ushort glyph, ReadOnlySpan<char> characters, bool check = false)
         {
             if (_used[glyph])
             {
-                // a glyph first seen as a further glyph of a cluster (no characters of its own) takes characters from a later use
-                if (characters.Length > 0 && _glyphText[glyph].Length == 0)
-                    _glyphText[glyph] = characters.ToString();
+                if (characters.Length == 0)
+                    return true;
 
-                return;
+                var known = _glyphText[glyph];
+
+                // a glyph first seen as a further glyph of a cluster (no characters of its own) takes characters from a later use
+                if (known.Length == 0)
+                {
+                    _glyphText[glyph] = characters.ToString();
+                    return true;
+                }
+
+                return !check || characters.SequenceEqual(known);
             }
 
             _used[glyph] = true;
             _glyphText[glyph] = characters.Length == 0 ? string.Empty : characters.ToString();
+            return true;
         }
 
         public IReadOnlyDictionary<ushort, string> GlyphText => _glyphText;

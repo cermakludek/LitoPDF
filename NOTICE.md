@@ -37,4 +37,5 @@ These are used by projects of this repository that are never packed or published
   renderer: the raster of an SVG drawn by LitoPDF is compared with Svg.Skia's raster of the same SVG. No shipped
   assembly references them, and they are not a dependency of any package.
 - The Libre Barcode 39 font (OFL 1.1) and the Source Sans 3 font by Adobe (OFL 1.1,
-  `Source/LitoPDF.UnitTests/Resources/Fonts/SourceSans3-OFL.md`; the CFF font of the font embedding tests, unmodified).
+  `Source/LitoPDF.UnitTests/Resources/Fonts/SourceSans3-OFL.md`; the CFF font of the font embedding tests, unmodified;
+  also embedded in the non-shipped `LitoPDF.GoldenDocuments` for the small capitals of the `paragraph-features` document).

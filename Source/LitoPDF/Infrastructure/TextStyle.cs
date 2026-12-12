@@ -22,6 +22,8 @@ namespace LitoPDF.Infrastructure
 
         /// <summary>Language of automatic hyphenation (<see cref="LitoPDF.Drawing.Hyphenation"/>); empty: none.</summary>
         internal string? HyphenationLanguage { get; set; }
+        /// <summary>OpenType features set explicitly (null: the shaper's defaults); merged, not replaced, when styles combine.</summary>
+        internal FontFeatureSet? FontFeatures { get; set; }
 
         internal TextStyle? Fallback { get; set; }
 

@@ -287,6 +287,25 @@ namespace LitoPDF.Elements.Text.Items
         }
 
         /// <summary>
+        /// The spaces U+0020 of the part of this span a line shows (see <see cref="TextShapingResult.CountSpaces"/>), for
+        /// justification; zero when the span has not been shaped.
+        /// </summary>
+        internal int CountSpaces(TextMeasurementResult measurement, out int leading, out int trailing, out float trailingWidth)
+        {
+            if (TextShapingResult == null)
+            {
+                leading = trailing = 0;
+                trailingWidth = 0;
+                return 0;
+            }
+
+            return TextShapingResult.CountSpaces(measurement.StartIndex, measurement.EndIndex, out leading, out trailing, out trailingWidth);
+        }
+
+        /// <summary>The places between two glyph clusters among the logical indexes given (letter-spacing justification).</summary>
+        internal int CountClusterGaps(int startIndex, int endIndex) => TextShapingResult?.CountClusterGaps(startIndex, endIndex) ?? 0;
+
+        /// <summary>
         /// Returns the IDs of all glyphs this span used, for font subsetting.
         /// Note: these are glyph IDs, not Unicode code points.
         /// </summary>
@@ -321,7 +340,7 @@ namespace LitoPDF.Elements.Text.Items
             if (request.Canvas is FreeCanvas)
                 return;
 
-            var glyphRun = TextShapingResult.PositionText(request.StartIndex, request.EndIndex, Style, request.Hyphenated);
+            var glyphRun = TextShapingResult.PositionText(request.StartIndex, request.EndIndex, Style, request.Hyphenated, request.Spacing);
 
             if (Style.BackgroundColor is { } backgroundColor && backgroundColor != Colors.Transparent)
                 request.Canvas.DrawRectangle(new Position(0, request.TotalAscent), new Size(request.TextSize.Width, request.TextSize.Height), backgroundColor);

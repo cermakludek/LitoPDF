@@ -14,5 +14,8 @@ namespace LitoPDF.Elements.Text.Calculation
         public bool Hyphenated { get; set; }
         public float TotalAscent { get; set; }
         public Size TextSize { get; set; }
+
+        /// <summary>The extra space a justified line puts into this item's text (empty for other lines).</summary>
+        public GlyphSpacing Spacing { get; set; }
     }
 }

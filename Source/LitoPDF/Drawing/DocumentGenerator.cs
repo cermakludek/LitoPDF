@@ -319,6 +319,18 @@ namespace LitoPDF.Drawing
                 span.ClearTextShapingResult();
             }
 
+            // the ellipsis that ends a clamped text is not an item of the text
+            if (textBlock.Paragraph?.Clamp is { } clamp)
+            {
+                foreach (var span in clamp.EllipsisSpans)
+                {
+                    if (span.GetGlyphCodepoints(fontManager) is { } glyphs)
+                        AddGlyphs(span.Style, glyphs);
+
+                    span.ClearTextShapingResult();
+                }
+            }
+
             void AddGlyphs(TextStyle style, IEnumerable<uint> glyphs)
             {
                 var typeface = fontManager.ToFont(style).Typeface;

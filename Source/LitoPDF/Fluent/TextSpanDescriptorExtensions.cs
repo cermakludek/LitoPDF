@@ -54,6 +54,7 @@ namespace LitoPDF.Fluent
             return descriptor;
         }
         
+        /// <inheritdoc cref="TextStyleExtensions.LineHeight(TextStyle, float)"/>
         public static T LineHeight<T>(this T descriptor, float value) where T : TextSpanDescriptor
         {
             descriptor.MutateTextStyle(x => x.LineHeight(value));

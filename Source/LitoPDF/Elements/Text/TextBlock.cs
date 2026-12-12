@@ -17,11 +17,22 @@ namespace LitoPDF.Elements.Text
         public HorizontalAlignment? Alignment { get; set; }
         public List<ITextBlockItem> Items { get; set; } = new List<ITextBlockItem>();
 
+        /// <summary>The paragraph settings of the text this block belongs to (shared by its blocks), or null.</summary>
+        public TextParagraphSettings? Paragraph { get; set; }
+
+        private bool Justify => Paragraph?.Justify ?? false;
+        private bool JustifyWithLetterSpacing => Paragraph?.JustifyWithLetterSpacing ?? false;
+        private float FirstLineIndent => Paragraph?.FirstLineIndent ?? 0;
+        private TextClamp? Clamp => Paragraph?.Clamp;
+
         public string Text => string.Join(" ", Items.OfType<TextBlockSpan>().Select(x => x.Text));
 
         // Created by ResetState, which the document generator calls before the first measure.
         private Queue<ITextBlockItem> RenderingQueue { get; set; } = null!;
         private int CurrentElementIndex { get; set; }
+
+        // lines drawn since the start of the text, for the line limit of a clamped text
+        private int LinesDrawn { get; set; }
 
         private bool FontFallbackApplied { get; set; } = false;
 
@@ -35,18 +46,52 @@ namespace LitoPDF.Elements.Text
         private LineCache? StartLines { get; set; }
         private LineCache? ContinuedLines { get; set; }
 
+        /// <summary>
+        /// The working objects of one Draw: the items of a line, the drawing request and the widths and spacing of a
+        /// justified line. One set per thread, taken by a Draw and given back when it ends (an element embedded in the text
+        /// draws its own text blocks meanwhile and takes a new set), holding no reference between draws: per block they would
+        /// stay alive with the element tree of the whole document.
+        /// </summary>
+        private sealed class DrawScratch
+        {
+            public readonly List<TextLineElement> LineItems = new();
+            public TextDrawingRequest? Request;
+            public float[] ItemWidths = new float[4];
+            public GlyphSpacing[] ItemSpacing = new GlyphSpacing[4];
+
+            /// <summary>The last item with visible content of the justified line (letter spacing goes between items up to it).</summary>
+            public int LastContentItem;
+
+            public void EnsureCapacity(int count)
+            {
+                if (ItemWidths.Length >= count)
+                    return;
+
+                ItemWidths = new float[Math.Max(count, ItemWidths.Length * 2)];
+                ItemSpacing = new GlyphSpacing[ItemWidths.Length];
+            }
+        }
+
+        [ThreadStatic]
+        private static DrawScratch? _drawScratch;
+
         /// <summary>The lines that fit into the space, from the current position in the text.</summary>
         private ReadOnlySpan<TextLine> GetLines(float availableWidth, float availableHeight)
         {
+            var limit = LineLimit(availableWidth);
+
+            if (limit <= 0)
+                return ReadOnlySpan<TextLine>.Empty;
+
             if (!CanCacheLines)
-                return CollectionsMarshal.AsSpan(DivideTextItemsIntoLines(availableWidth, availableHeight));
+                return CollectionsMarshal.AsSpan(DivideTextItemsIntoLines(availableWidth, availableHeight, limit));
 
             var atStart = CurrentElementIndex == 0 && RenderingQueue.Count == Items.Count;
             var cache = atStart ? StartLines : ContinuedLines;
 
-            if (cache == null || cache.Width != availableWidth || cache.ElementIndex != CurrentElementIndex || cache.QueueCount != RenderingQueue.Count)
+            if (cache == null || cache.Width != availableWidth || cache.ElementIndex != CurrentElementIndex || cache.QueueCount != RenderingQueue.Count || cache.Limit != limit)
             {
-                cache = new LineCache(availableWidth, CurrentElementIndex, RenderingQueue.Count, Items.Count - RenderingQueue.Count);
+                cache = new LineCache(availableWidth, CurrentElementIndex, RenderingQueue.Count, Items.Count - RenderingQueue.Count, limit);
 
                 if (atStart)
                     StartLines = cache;
@@ -57,11 +102,15 @@ namespace LitoPDF.Elements.Text
             return cache.Fit(this, availableHeight);
         }
 
+        /// <summary>How many more lines this block may show at a width: unlimited unless the text is clamped.</summary>
+        private int LineLimit(float width) => Clamp == null ? int.MaxValue : Clamp.AllowanceAt(this, width) - LinesDrawn;
+
         /// <summary>Drops the cached lines: after font subsetting the glyphs and their widths have changed.</summary>
         internal void ClearLineCache()
         {
             StartLines = null;
             ContinuedLines = null;
+            Clamp?.Clear();
         }
 
         /// <summary>Drops the lines and the shaping results of the spans; they are computed again when needed.</summary>
@@ -74,6 +123,13 @@ namespace LitoPDF.Elements.Text
                 if (item is TextBlockSpan span)
                     span.ClearTextShapingResult();
             }
+
+            // the ellipsis spans are shared by the blocks of the text: one drawn again later shapes its ellipsis again
+            if (Clamp is { EllipsisSpans: { } ellipsisSpans })
+            {
+                foreach (var span in ellipsisSpans)
+                    span.ClearTextShapingResult();
+            }
         }
 
         public void ResetState()
@@ -81,6 +137,7 @@ namespace LitoPDF.Elements.Text
             ApplyFontFallback();
             InitializeQueue();
             CurrentElementIndex = 0;
+            LinesDrawn = 0;
 
             CanCacheLines = true;
             foreach (var item in Items)
@@ -91,14 +148,13 @@ namespace LitoPDF.Elements.Text
 
             void InitializeQueue()
             {
+                // sized and filled by index: the queue's IEnumerable constructor copies the list through an enumerator
+                // into a temporary array, which cost several percent of a long table export
                 // ReSharper disable once ConditionIsAlwaysTrueOrFalseAccordingToNullableAPIContract
                 if (RenderingQueue == null)
-                {
-                    RenderingQueue = new Queue<ITextBlockItem>(Items);
-                    return;
-                }
-
-                RenderingQueue.Clear();
+                    RenderingQueue = new Queue<ITextBlockItem>(Items.Count);
+                else
+                    RenderingQueue.Clear();
 
                 foreach (var item in Items)
                     RenderingQueue.Enqueue(item);
@@ -133,6 +189,10 @@ namespace LitoPDF.Elements.Text
             if (RenderingQueue.Count == 0)
                 return SpacePlan.FullRender(Size.Zero);
 
+            // a clamped text whose earlier paragraphs used up the line limit shows nothing
+            if (Clamp != null && LineLimit(availableSpace.Width) <= 0)
+                return SpacePlan.FullRender(Size.Zero);
+
             var lines = GetLines(availableSpace.Width, availableSpace.Height);
 
             if (lines.Length == 0)
@@ -144,7 +204,7 @@ namespace LitoPDF.Elements.Text
 
             foreach (var line in lines)
             {
-                width = Math.Max(width, line.Width);
+                width = Math.Max(width, line.Width + line.Indent);
                 height += line.LineHeight;
                 fullyRenderedItemsCount += CountFinishedItems(line);
             }
@@ -152,7 +212,7 @@ namespace LitoPDF.Elements.Text
             if (width > availableSpace.Width + Size.Epsilon || height > availableSpace.Height + Size.Epsilon)
                 return SpacePlan.Wrap();
 
-            if (fullyRenderedItemsCount == RenderingQueue.Count)
+            if (fullyRenderedItemsCount == RenderingQueue.Count || lines[lines.Length - 1].Clamped)
                 return SpacePlan.FullRender(width, height);
 
             return SpacePlan.PartialRender(width, height);
@@ -176,6 +236,14 @@ namespace LitoPDF.Elements.Text
         {
             SetDefaultAlignment();
 
+            if (Clamp != null && RenderingQueue.Count > 0 && LineLimit(availableSpace.Width) <= 0)
+            {
+                // the line limit was reached by the paragraphs before: this one is done without a line
+                RenderingQueue.Clear();
+                FinishDrawing();
+                return;
+            }
+
             var lines = GetLines(availableSpace.Width, availableSpace.Height);
 
             if (lines.Length == 0)
@@ -185,19 +253,24 @@ namespace LitoPDF.Elements.Text
             var structure = Pdf.PdfDocumentCanvas.StructureOf(Canvas);
             var opened = structure != null && structure.Begin(this, Pdf.Tagging.StructureType.P);
 
-            // one request for every item: the items read it while they draw and keep nothing of it
-            var textDrawingRequest = new TextDrawingRequest
+            // the working objects of this draw (see DrawScratch); one request for every item: the items read it while
+            // they draw and keep nothing of it
+            var scratch = _drawScratch ?? new DrawScratch();
+            _drawScratch = null;
+
+            var textDrawingRequest = scratch.Request ??= new TextDrawingRequest
             {
                 Canvas = Canvas,
                 PageContext = PageContext
             };
 
-            var lineItems = new List<TextLineElement>();
+            textDrawingRequest.Canvas = Canvas;
+            textDrawingRequest.PageContext = PageContext;
+
+            var lineItems = scratch.LineItems;
             var topOffset = 0f;
             foreach (var line in lines)
             {
-                var leftOffset = 0f;
-
                 lineItems.Clear();
                 foreach (var element in line.Elements)
                 {
@@ -205,66 +278,87 @@ namespace LitoPDF.Elements.Text
                         lineItems.Add(element);
                 }
 
-                // alignment applies to the whole line, not to each span separately
-                var lineOffset = GetLineAlignmentOffset(lineItems);
+                var indent = line.Indent;
+                var lineSpace = availableSpace.Width - indent;
+
+                // per item: the width it is drawn with and the extra space a justified line puts into it
+                var justified = Justify && lineItems.Count > 0 && !line.Clamped && !EndsText(line) && Distribute(lineItems, lineSpace, scratch);
+                var leftOffset = ContentDirection == ContentDirection.LeftToRight ? indent : 0f;
+
+                // alignment applies to the whole line, not to each span separately; a justified line starts at the start
+                var lineOffset = justified ? StartOffset(lineItems) : GetLineAlignmentOffset(lineItems, lineSpace);
 
                 // right to left: the items of a left-to-right run keep their reading order inside the run
                 var distancesFromRight = ContentDirection == ContentDirection.RightToLeft
-                    ? RightToLeftLineLayout.GetDistancesFromRightEdge(lineItems)
+                    ? justified
+                        ? RightToLeftLineLayout.GetDistancesFromRightEdge(lineItems, scratch.ItemWidths.AsSpan(0, lineItems.Count))
+                        : RightToLeftLineLayout.GetDistancesFromRightEdge(lineItems)
                     : null;
                 var itemIndex = 0;
 
                 foreach (var item in lineItems)
                 {
                     var itemOffset = lineOffset;
+                    var drawnWidth = justified ? DrawnWidth(scratch, itemIndex) : item.Measurement.Width;
+                    var advance = justified ? scratch.ItemWidths[itemIndex] : item.Measurement.Width;
+
                     textDrawingRequest.StartIndex = item.Measurement.StartIndex;
                     textDrawingRequest.EndIndex = item.Measurement.EndIndex;
                     textDrawingRequest.Hyphenated = item.Measurement.Hyphenated;
-                    textDrawingRequest.TextSize = new Size(item.Measurement.Width, line.LineHeight);
+                    textDrawingRequest.TextSize = new Size(drawnWidth, line.LineHeight);
                     textDrawingRequest.TotalAscent = line.Ascent;
+                    textDrawingRequest.Spacing = justified ? scratch.ItemSpacing[itemIndex] : default;
 
                     var canvasOffset = ContentDirection == ContentDirection.LeftToRight
                         ? new Position(leftOffset + itemOffset, topOffset - line.Ascent)
-                        : new Position(availableSpace.Width - distancesFromRight![itemIndex] - item.Measurement.Width + itemOffset, topOffset - line.Ascent);
+                        : new Position(availableSpace.Width - indent - distancesFromRight![itemIndex] - drawnWidth + itemOffset, topOffset - line.Ascent);
                     itemIndex++;
 
                     Canvas.Translate(canvasOffset);
                     item.Item.Draw(textDrawingRequest);
                     Canvas.Translate(canvasOffset.Reverse());
 
-                    leftOffset += item.Measurement.Width;
+                    leftOffset += advance;
                 }
 
                 topOffset += line.LineHeight;
             }
 
+            // give the working objects back without references to this document
+            textDrawingRequest.Spacing = default;
+            textDrawingRequest.Canvas = null!;
+            textDrawingRequest.PageContext = null!;
+            lineItems.Clear();
+            _drawScratch = scratch;
+
             if (opened)
                 structure!.End();
 
-            var finishedItems = 0;
-            foreach (var line in lines)
-                finishedItems += CountFinishedItems(line);
+            LinesDrawn += lines.Length;
 
-            for (var i = 0; i < finishedItems; i++)
-                RenderingQueue.Dequeue();
-
-            var lastLineElements = lines[lines.Length - 1].Elements;
-            var lastElementMeasurement = lastLineElements[lastLineElements.Count - 1].Measurement;
-            CurrentElementIndex = lastElementMeasurement.IsLast ? 0 : lastElementMeasurement.NextIndex;
-
-            if (RenderingQueue.Count == 0)
+            if (lines[lines.Length - 1].Clamped)
             {
-                ResetState();
+                // the ellipsis ends the text: nothing of it is drawn after this line
+                RenderingQueue.Clear();
+            }
+            else
+            {
+                var finishedItems = 0;
+                foreach (var line in lines)
+                    finishedItems += CountFinishedItems(line);
 
-                // drawn completely: the shaped glyphs and the lines are not needed until the text is drawn again
-                // (the next pass, a repeated page header or table header), which shapes it again with the same result. So
-                // a pass holds the layout only of the text still to be drawn, not of every page done; memory stays flat
-                // however long the document is. A font subset callback needs the glyphs of the whole first pass.
-                if (!PageContext.FontManager.HasSubsetCallback)
-                    ReleaseLayout();
+                for (var i = 0; i < finishedItems; i++)
+                    RenderingQueue.Dequeue();
+
+                var lastLineElements = lines[lines.Length - 1].Elements;
+                var lastElementMeasurement = lastLineElements[lastLineElements.Count - 1].Measurement;
+                CurrentElementIndex = lastElementMeasurement.IsLast ? 0 : lastElementMeasurement.NextIndex;
             }
 
-            float GetLineAlignmentOffset(List<TextLineElement> lineItems)
+            if (RenderingQueue.Count == 0)
+                FinishDrawing();
+
+            float GetLineAlignmentOffset(List<TextLineElement> lineItems, float lineSpace)
             {
                 if (lineItems.Count == 0)
                     return 0;
@@ -281,7 +375,7 @@ namespace LitoPDF.Elements.Text
                 foreach (var lineItem in lineItems)
                     lineWidth += lineItem.Measurement.Width;
 
-                var emptySpace = availableSpace.Width - lineWidth;
+                var emptySpace = lineSpace - lineWidth;
 
                 // left to right the items are placed from the left edge, right to left from the right edge: the offset
                 // moves the line from there
@@ -294,13 +388,192 @@ namespace LitoPDF.Elements.Text
                 };
 
                 return offset - firstGlyphBearing;
-
-                static float InkBearing(TextLineElement element) =>
-                    element.Item is TextBlockSpan { Style.RemoveExtents: true } ? element.Measurement.FirstGlyphBearing : 0;
             }
+
+            static float StartOffset(List<TextLineElement> lineItems) => -InkBearing(lineItems[0]);
+
+            static float InkBearing(TextLineElement element) =>
+                element.Item is TextBlockSpan { Style.RemoveExtents: true } ? element.Measurement.FirstGlyphBearing : 0;
         }
 
-        public List<TextLine> DivideTextItemsIntoLines(float availableWidth, float availableHeight)
+        /// <summary>
+        /// Drawn completely: the shaped glyphs and the lines are not needed until the text is drawn again (the next pass, a
+        /// repeated page header or table header), which shapes it again with the same result. So a pass holds the layout
+        /// only of the text still to be drawn, not of every page done; memory stays flat however long the document is. A font
+        /// subset callback needs the glyphs of the whole first pass.
+        /// </summary>
+        private void FinishDrawing()
+        {
+            ResetState();
+
+            if (!PageContext.FontManager.HasSubsetCallback)
+                ReleaseLayout();
+        }
+
+        /// <summary>Whether the line ends the paragraph (its last item ends in it): such a line is not justified.</summary>
+        private bool EndsText(TextLine line)
+        {
+            var last = line.Elements[line.Elements.Count - 1];
+            return last.Measurement.IsLast && ReferenceEquals(last.Item, Items[Items.Count - 1]);
+        }
+
+        // the width an item is drawn with: its advance in the line without the letter spacing after it
+        private static float DrawnWidth(DrawScratch scratch, int index) =>
+            scratch.ItemWidths[index] - scratch.ItemSpacing[index].LetterSpacing * (index < scratch.LastContentItem ? 1 : 0);
+
+        /// <summary>
+        /// Spreads the free space of a line over its spaces between words (or, with <see cref="JustifyWithLetterSpacing"/>
+        /// and no such space, over the gaps between its glyph clusters) and fills the scratch's item widths (each item's
+        /// advance in the line) and item spacing. False when there is nothing to spread (no free space, no
+        /// opportunity): the line is then aligned as usual. Spaces that lead or trail the line are not widened, and
+        /// trailing ones do not count against the width.
+        /// </summary>
+        private bool Distribute(List<TextLineElement> lineItems, float lineSpace, DrawScratch scratch)
+        {
+            var count = lineItems.Count;
+            scratch.EnsureCapacity(count);
+
+            var widths = scratch.ItemWidths;
+            var spacing = scratch.ItemSpacing;
+
+            // spaces of each item: how many, how many lead and trail it; the first and the last item with other content
+            var firstContent = -1;
+            var lastContent = -1;
+            var lineWidth = 0f;
+
+            for (var i = 0; i < count; i++)
+            {
+                var measurement = lineItems[i].Measurement;
+                lineWidth += measurement.Width;
+
+                var allSpaces = false;
+
+                if (lineItems[i].Item is TextBlockSpan span)
+                {
+                    var spaces = span.CountSpaces(measurement, out _, out _, out _);
+                    allSpaces = spaces > 0 && spaces == measurement.EndIndex - measurement.StartIndex + 1;
+                }
+
+                if (!allSpaces)
+                {
+                    if (firstContent < 0)
+                        firstContent = i;
+
+                    lastContent = i;
+                }
+            }
+
+            if (lastContent < 0)
+                return false;
+
+            // the spaces that may widen: between the first and the last visible content of the line
+            var opportunities = 0;
+            var trailingWidth = 0f;
+
+            for (var i = 0; i < count; i++)
+            {
+                var measurement = lineItems[i].Measurement;
+                var expandFrom = measurement.StartIndex;
+                var expandTo = measurement.EndIndex;
+                var expandable = 0;
+
+                if (i >= firstContent && i <= lastContent && lineItems[i].Item is TextBlockSpan span)
+                {
+                    var spaces = span.CountSpaces(measurement, out var leading, out var trailing, out var trailingSpaceWidth);
+                    expandable = spaces;
+
+                    if (i == firstContent)
+                    {
+                        expandable -= leading;
+                        expandFrom += leading;
+                    }
+
+                    if (i == lastContent)
+                    {
+                        expandable -= trailing;
+                        expandTo -= trailing;
+                        trailingWidth += trailingSpaceWidth;
+                    }
+                }
+                else if (i > lastContent)
+                {
+                    trailingWidth += measurement.Width;
+                }
+
+                opportunities += Math.Max(expandable, 0);
+                spacing[i] = new GlyphSpacing(expandable, expandFrom, expandTo, 0);
+            }
+
+            var freeSpace = lineSpace - (lineWidth - trailingWidth);
+
+            if (freeSpace <= Size.Epsilon)
+                return false;
+
+            if (opportunities > 0)
+            {
+                var extra = freeSpace / opportunities;
+
+                for (var i = 0; i < count; i++)
+                {
+                    var expandable = (int)spacing[i].WordSpacing;
+                    widths[i] = lineItems[i].Measurement.Width + expandable * extra;
+                    spacing[i] = expandable > 0 ? spacing[i] with { WordSpacing = extra } : default;
+                }
+
+                scratch.LastContentItem = lastContent;
+                return true;
+            }
+
+            if (!JustifyWithLetterSpacing)
+                return false;
+
+            // no space between words: letter spacing between the glyph clusters, and between the items of the line
+            var gaps = 0;
+
+            for (var i = firstContent; i <= lastContent; i++)
+            {
+                var measurement = lineItems[i].Measurement;
+
+                if (lineItems[i].Item is TextBlockSpan span)
+                {
+                    span.CountSpaces(measurement, out _, out var trailing, out _);
+                    gaps += span.CountClusterGaps(measurement.StartIndex, measurement.EndIndex - (i == lastContent ? trailing : 0));
+                }
+
+                if (i < lastContent)
+                    gaps++;
+            }
+
+            if (gaps == 0)
+                return false;
+
+            var letterExtra = freeSpace / gaps;
+
+            for (var i = 0; i < count; i++)
+            {
+                var measurement = lineItems[i].Measurement;
+                var itemGaps = 0;
+                var trailing = 0;
+
+                if (i >= firstContent && i <= lastContent && lineItems[i].Item is TextBlockSpan span)
+                {
+                    span.CountSpaces(measurement, out _, out trailing, out _);
+                    itemGaps = span.CountClusterGaps(measurement.StartIndex, measurement.EndIndex - (i == lastContent ? trailing : 0));
+                }
+
+                var inContent = i >= firstContent && i <= lastContent;
+                widths[i] = measurement.Width + itemGaps * letterExtra + (inContent && i < lastContent ? letterExtra : 0);
+                spacing[i] = inContent ? new GlyphSpacing(0, measurement.StartIndex, measurement.EndIndex, letterExtra) : default;
+            }
+
+            scratch.LastContentItem = lastContent;
+            return true;
+        }
+
+        public List<TextLine> DivideTextItemsIntoLines(float availableWidth, float availableHeight) =>
+            DivideTextItemsIntoLines(availableWidth, availableHeight, LineLimit(availableWidth));
+
+        private List<TextLine> DivideTextItemsIntoLines(float availableWidth, float availableHeight, int limit)
         {
             // the rendering queue holds the tail of Items, in order: walk it by index instead of copying it
             var nextItem = Items.Count - RenderingQueue.Count;
@@ -310,7 +583,7 @@ namespace LitoPDF.Elements.Text
 
             var request = NewMeasurementRequest();
 
-            while (BreakLine(availableWidth, request, ref nextItem, ref currentItemIndex) is { } line)
+            while (NextLine(availableWidth, request, ref nextItem, ref currentItemIndex, lines.Count, limit) is { } line)
             {
                 if (currentHeight + line.LineHeight > availableHeight + Size.Epsilon)
                     break;
@@ -323,6 +596,119 @@ namespace LitoPDF.Elements.Text
         }
 
         /// <summary>
+        /// The next line of a text that may show at most <paramref name="limit"/> lines from the current position, of which
+        /// <paramref name="lineNumber"/> are broken already: the last allowed line ends with the ellipsis when text follows.
+        /// </summary>
+        private TextLine? NextLine(float availableWidth, TextMeasurementRequest request, ref int nextItem, ref int currentItemIndex, int lineNumber, int limit)
+        {
+            if (lineNumber >= limit)
+                return null;
+
+            var lineStartItem = nextItem;
+            var lineStartIndex = currentItemIndex;
+            var line = BreakLine(availableWidth, request, ref nextItem, ref currentItemIndex);
+
+            if (line == null || Clamp == null || lineNumber != limit - 1)
+                return line;
+
+            if (nextItem >= Items.Count && !Clamp.HasContentAfter(this))
+                return line;
+
+            // the text goes on after the last line it may show: end that line with the ellipsis
+            nextItem = Items.Count;
+            currentItemIndex = 0;
+            return TruncatedLine(availableWidth, request, lineStartItem, lineStartIndex, line);
+        }
+
+        /// <summary>
+        /// The line from the given position broken again in the width left beside the ellipsis (at a break opportunity, a
+        /// word wider than that is cut between clusters), followed by the ellipsis in the style of the line's last span.
+        /// </summary>
+        private TextLine TruncatedLine(float availableWidth, TextMeasurementRequest request, int startItem, int startIndex, TextLine fullLine)
+        {
+            var ellipsis = EllipsisSpan(StyleOfLastSpan(fullLine));
+
+            request.Canvas = Canvas;
+            request.PageContext = PageContext;
+            request.StartIndex = 0;
+            request.AvailableWidth = float.PositiveInfinity;
+            request.IsFirstElementInBlock = false;
+            request.IsFirstElementInLine = false;
+
+            var ellipsisMeasurement = ellipsis.Measure(request)
+                ?? throw new InvalidOperationException("The ellipsis of a clamped text cannot be measured.");
+
+            var nextItem = startItem;
+            var index = startIndex;
+            var line = BreakLine(availableWidth - ellipsisMeasurement.Width, request, ref nextItem, ref index);
+
+            var elements = line?.Elements ?? new List<TextLineElement>(1);
+            elements.Add(new TextLineElement { Item = ellipsis, Measurement = ellipsisMeasurement });
+
+            var result = TextLine.From(elements);
+            result.Indent = fullLine.Indent;
+            result.Clamped = true;
+            return result;
+        }
+
+        private TextStyle StyleOfLastSpan(TextLine line)
+        {
+            for (var i = line.Elements.Count - 1; i >= 0; i--)
+            {
+                if (line.Elements[i].Item is TextBlockSpan span)
+                    return span.Style;
+            }
+
+            for (var i = Items.Count - 1; i >= 0; i--)
+            {
+                if (Items[i] is TextBlockSpan span)
+                    return span.Style;
+            }
+
+            return TextStyle.LibraryDefault;
+        }
+
+        private TextBlockSpan EllipsisSpan(TextStyle style)
+        {
+            var text = Clamp!.Ellipsis;
+
+            // the ellipsis character only when the font has it, three full stops otherwise
+            if (text == "…")
+            {
+                var fontManager = PageContext.FontManager;
+
+                if (!fontManager.ContainsGlyph(fontManager.ToFont(style), 0x2026))
+                    text = "...";
+            }
+
+            var spans = Clamp.EllipsisSpans;
+
+            foreach (var existing in spans)
+            {
+                if (existing.Text == text && existing.Style == style)
+                    return existing;
+            }
+
+            var span = new TextBlockSpan { Text = text, Style = style };
+            spans.Add(span);
+            return span;
+        }
+
+        /// <summary>The number of lines of this block from its start at a width, counted up to <paramref name="cap"/>.</summary>
+        internal int CountLinesFromStart(float width, int cap)
+        {
+            var nextItem = 0;
+            var index = 0;
+            var count = 0;
+            var request = NewMeasurementRequest();
+
+            while (count < cap && BreakLine(width, request, ref nextItem, ref index) != null)
+                count++;
+
+            return count;
+        }
+
+        /// <summary>
         /// The next line from the item <paramref name="nextItem"/> at the glyph <paramref name="currentItemIndex"/>, both moved
         /// past it; null at the end of the text or when the next item does not fit even into an empty line.
         /// </summary>
@@ -332,8 +718,13 @@ namespace LitoPDF.Elements.Text
                 return null;
 
             var firstItem = Items[0];
-            var currentWidth = 0f;
-            var currentLineElements = new List<TextLineElement>();
+
+            // the first line of the paragraph starts after the indent
+            var indent = nextItem == 0 && currentItemIndex == 0 ? FirstLineIndent : 0;
+            var currentWidth = indent;
+
+            // most lines hold one item (a table cell, a label): size the list for at most the items left, up to 4
+            var currentLineElements = new List<TextLineElement>(Math.Min(Items.Count - nextItem, 4));
 
             // the request is shared by all measurements: an item reads it while it measures and keeps nothing of it
             measurementRequest.Canvas = Canvas;
@@ -372,21 +763,27 @@ namespace LitoPDF.Elements.Text
                 nextItem++;
             }
 
-            return currentLineElements.Count == 0 ? null : TextLine.From(currentLineElements);
+            if (currentLineElements.Count == 0)
+                return null;
+
+            var line = TextLine.From(currentLineElements);
+            line.Indent = indent;
+            return line;
         }
 
         private TextMeasurementRequest NewMeasurementRequest() => new() { Canvas = Canvas, PageContext = PageContext };
 
         /// <summary>
         /// The lines of a text from one start position at one width, broken lazily: as many as the largest height asked for
-        /// so far needs (and the first one that did not fit). <see cref="Fit"/> returns the same lines, in the same order and
-        /// with the same height sums, as breaking the text anew for that height.
+        /// so far needs (and the first one that did not fit), at most <see cref="Limit"/>. <see cref="Fit"/> returns the same
+        /// lines, in the same order and with the same height sums, as breaking the text anew for that height.
         /// </summary>
-        private sealed class LineCache(float width, int elementIndex, int queueCount, int nextItem)
+        private sealed class LineCache(float width, int elementIndex, int queueCount, int nextItem, int limit)
         {
             public float Width { get; } = width;
             public int ElementIndex { get; } = elementIndex;
             public int QueueCount { get; } = queueCount;
+            public int Limit { get; } = limit;
 
             private readonly List<TextLine> _lines = [];
             private int _nextItem = nextItem;
@@ -408,7 +805,7 @@ namespace LitoPDF.Elements.Text
 
                         _request ??= block.NewMeasurementRequest();
 
-                        if (block.BreakLine(Width, _request, ref _nextItem, ref _itemIndex) is not { } next)
+                        if (block.NextLine(Width, _request, ref _nextItem, ref _itemIndex, _lines.Count, Limit) is not { } next)
                         {
                             _ended = true;
                             break;

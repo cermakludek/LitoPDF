@@ -21,7 +21,8 @@ namespace LitoPDF.Infrastructure
         Fallback,
         Direction,
         RemoveExtents,
-        HyphenationLanguage
+        HyphenationLanguage,
+        FontFeatures
     }
 
     internal static class TextStyleManager
@@ -250,6 +251,21 @@ namespace LitoPDF.Infrastructure
                 return origin with { HyphenationLanguage = castedValue };
             }
 
+            if (property == TextStyleProperty.FontFeatures)
+            {
+                // features combine per tag: a style that inherits keeps its own values and takes the parent's other
+                // features; a style that is overridden (or mutated) takes the given values over its own
+                var castedValue = (FontFeatureSet?)value;
+                var merged = overrideValue
+                    ? FontFeatureSet.Merge(castedValue, origin.FontFeatures)
+                    : FontFeatureSet.Merge(origin.FontFeatures, castedValue);
+
+                if (Equals(origin.FontFeatures, merged))
+                    return origin;
+
+                return origin with { FontFeatures = merged };
+            }
+
             throw new ArgumentOutOfRangeException(nameof(property), property, "Expected to mutate the TextStyle object. Provided property type is not supported.");
         }
 
@@ -301,6 +317,9 @@ namespace LitoPDF.Infrastructure
             result = MutateStyle(result, TextStyleProperty.Direction, parent.Direction, overrideStyle);
             result = MutateStyle(result, TextStyleProperty.RemoveExtents, parent.RemoveExtents, overrideStyle);
             result = MutateStyle(result, TextStyleProperty.HyphenationLanguage, parent.HyphenationLanguage, overrideStyle);
+
+            if (parent.FontFeatures != null)
+                result = MutateStyle(result, TextStyleProperty.FontFeatures, parent.FontFeatures, overrideStyle);
 
             if (applyFallback)
                 result = MutateStyle(result, TextStyleProperty.Fallback, parent.Fallback, overrideStyle);

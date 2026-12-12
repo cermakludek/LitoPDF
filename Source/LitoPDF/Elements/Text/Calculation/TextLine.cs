@@ -18,6 +18,12 @@ namespace LitoPDF.Elements.Text.Calculation
 
         public float Width { get; private set; }
 
+        /// <summary>The first-line indent of the paragraph, when this is its first line (the line starts that far in).</summary>
+        public float Indent { get; set; }
+
+        /// <summary>The last line a clamped text shows: it ends with the ellipsis and the text ends with it.</summary>
+        public bool Clamped { get; set; }
+
         public static TextLine From(List<TextLineElement> elements)
         {
             if (elements.Count == 0)
