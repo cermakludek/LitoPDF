@@ -1,60 +1,66 @@
-﻿
-### LitoPDF is an open-source (MIT) .NET library for PDF document generation, developed by Intelis. It grew out of FossPDF, a fork of QuestPDF at its last MIT-licensed commit (2022.12).
+﻿# LitoPDF
 
-👨‍💻 Design PDF documents using C# and employ a code-only approach. Utilize your version control system to its fullest potential.
+MIT-licensed .NET library that generates PDF documents from C# code with a fluent layout API (pages, columns, rows,
+tables, text, images). PDF is written by LitoPDF's own managed writer; SkiaSharp and HarfBuzz are used for text
+shaping, font data, image decoding and the image, SVG and XPS outputs. Developed by Intelis; it started as a fork of
+FossPDF, itself a fork of QuestPDF at its last MIT-licensed release (2022.12). No licence key is needed.
 
-🧱 Compose PDF document with a range of powerful and predictable structural elements, such as text, image, border, table, and many more.
+- Target framework: `net10.0`. Tested in CI on Windows and Linux.
+- Default font: Lato 2.015 (Latin, Greek, Cyrillic), embedded. Other scripts need a registered font; a missing glyph
+  throws by default.
+- PDF 1.7, deterministic output, fonts embedded as subsets, streaming to non-seekable streams, cancellation.
+- PDF/A-2b, 2u, 2a, 3b, 3u, 3a; tagged PDF and PDF/UA-1; document outline.
+- AcroForm fields (text, check box, radio button, empty signature field), attachments, Factur-X / ZUGFeRD 2 and
+  ISDOC.PDF e-invoices.
+- Merging with existing PDFs, underlay/overlay, AES-256 encryption.
+- Not supported: digital signatures, linearization, a previewer application.
 
-⚙️ Utilize a comprehensive layout engine, specifically designed for PDF document generation and paging support.
-
-📖 Write code using concise and easy-to-understand C# Fluent API. Utilize IntelliSense to quickly discover available options.
-
-🔗 Don't be limited to any proprietary scripting language or format. Follow your experience and leverage all modern C# features.
-
-⌛ Save time thanks to a hot-reload capability, allowing real-time PDF document preview without code recompilation.
-
-
-## Simplicity is the key
-
-How easy it is to start and prototype with LitoPDF? Really easy thanks to its minimal API! Please analyse the code below that generates basic PDF document:
+## Example
 
 ```csharp
 using LitoPDF.Fluent;
 using LitoPDF.Helpers;
 using LitoPDF.Infrastructure;
 
-// code in your main method
-Document.Create(container =>
-{
-    container.Page(page =>
+Document
+    .Create(container =>
     {
-        page.Size(PageSizes.A4);
-        page.Margin(2, Unit.Centimetre);
-        page.Background(Colors.White);
-        page.DefaultTextStyle(x => x.FontSize(20));
-        
-        page.Header()
-            .Text("Hello PDF!")
-            .SemiBold().FontSize(36).FontColor(Colors.Blue.Medium);
-        
-        page.Content()
-            .PaddingVertical(1, Unit.Centimetre)
-            .Column(x =>
-            {
-                x.Spacing(20);
-                
-                x.Item().Text(Placeholders.LoremIpsum());
-                x.Item().Image(Placeholders.Image(200, 100));
-            });
-        
-        page.Footer()
-            .AlignCenter()
-            .Text(x =>
-            {
-                x.Span("Page ");
-                x.CurrentPageNumber();
-            });
-    });
-})
-.GeneratePdf("hello.pdf");
+        container.Page(page =>
+        {
+            page.Size(PageSizes.A4);
+            page.Margin(2, Unit.Centimetre);
+            page.DefaultTextStyle(x => x.FontSize(11));
+
+            page.Header()
+                .Text("Hello PDF")
+                .SemiBold().FontSize(24).FontColor(Colors.Blue.Darken2);
+
+            page.Content()
+                .PaddingVertical(1, Unit.Centimetre)
+                .Column(column =>
+                {
+                    column.Spacing(10);
+                    column.Item().Text(Placeholders.LoremIpsum());
+                });
+
+            page.Footer()
+                .AlignCenter()
+                .Text(text =>
+                {
+                    text.Span("Page ");
+                    text.CurrentPageNumber();
+                    text.Span(" of ");
+                    text.TotalPages();
+                });
+        });
+    })
+    .GeneratePdf("hello.pdf");
 ```
+
+## Links
+
+- Documentation, feature status and limitations: [README](https://github.com/cermakludek/LitoPDF/blob/main/README.md)
+- Release notes: [ReleaseNotes.txt](https://github.com/cermakludek/LitoPDF/blob/main/Source/LitoPDF/Resources/ReleaseNotes.txt)
+- Licence: [MIT](https://github.com/cermakludek/LitoPDF/blob/main/LICENSE.md); third-party notices:
+  [NOTICE.md](https://github.com/cermakludek/LitoPDF/blob/main/NOTICE.md)
+- Security: [SECURITY.md](https://github.com/cermakludek/LitoPDF/blob/main/SECURITY.md)

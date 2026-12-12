@@ -1,11 +1,17 @@
-### Font subsetting glue package
+# LitoPDF.FontSubset.Glue
 
-This package makes it trivial to enable font subsetting in LitoPDF.
+A ready font subset callback for LitoPDF, built on `LitoPDF.FontSubset`. Most applications do not need it: LitoPDF's
+default PDF writer always embeds only the glyphs a document uses, and a callback adds one layout pass. It was written
+for the SkiaSharp PDF writer of FossPDF (`PdfWriter.Skia` in LitoPDF).
 
-In your application initialisation logic (e.g. in `Program.cs`), add the following line:
+Register it once at start-up; it applies to every document that does not choose otherwise
+(`DocumentSettings.FontSubsetting`):
 
-```c#
+```csharp
+using LitoPDF.Drawing;
+using LitoPDF.FontSubset.Glue;
+
 FontManager.RegisterSubsetCallback(BuiltInFontSubsetting.Callback);
 ```
 
-This will apply to all documents created, as the `FontManager` is a global singleton.
+Licence: MIT. Project: [github.com/cermakludek/LitoPDF](https://github.com/cermakludek/LitoPDF).
