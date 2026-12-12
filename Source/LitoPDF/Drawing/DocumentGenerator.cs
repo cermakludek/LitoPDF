@@ -176,7 +176,8 @@ namespace LitoPDF.Drawing
 
         /// <summary>
         /// Whether the content shows something only known after later pages are laid out: a page number other than the
-        /// current one (the total, the pages of a section), or a dynamic component, which is told the total number of pages.
+        /// current one (the total, the pages of a section), a dynamic component, which is told the total number of pages,
+        /// or a page condition that may read the total (ShowIf with a PageInfo condition).
         /// Such a document needs a first layout pass that counts the pages; any other is laid out and drawn in one pass.
         /// </summary>
         internal static bool DependsOnLaterPages(Element content)
@@ -188,7 +189,7 @@ namespace LitoPDF.Drawing
                 if (depends)
                     return;
 
-                if (element is DynamicHost)
+                if (element is DynamicHost or ShowIfPage { UsesTotalPages: true })
                 {
                     depends = true;
                     return;
@@ -321,8 +322,13 @@ namespace LitoPDF.Drawing
 
                 if (spacePlan.Type == SpacePlanType.Wrap)
                 {
+                    // nothing fits on this page, and the next one would give no more space: fail at once, naming the element
+                    var finding = LayoutDiagnostics.Diagnose(content, pageContext, debuggingState);
                     canvas.EndDocument();
-                    ThrowLayoutException();
+
+                    throw new DocumentLayoutException(
+                        LayoutDiagnostics.Message(currentPage, finding, pageContext.ContentAreaSize),
+                        finding?.Trace ?? debuggingState?.BuildTrace());
                 }
 
                 try
@@ -414,12 +420,12 @@ namespace LitoPDF.Drawing
         }
 
         /// <summary>Forgets every cached measurement, so the page is laid out anew.</summary>
-        private static void ClearCaches(Element content)
+        internal static void ClearCaches(Element content)
         {
             content.VisitChildren(x => (x as CacheProxy)?.Clear());
         }
 
-        private static DebuggingState ApplyDebugging(Container content)
+        internal static DebuggingState ApplyDebugging(Container content)
         {
             var debuggingState = new DebuggingState();
 

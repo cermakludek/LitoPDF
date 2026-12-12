@@ -31,6 +31,10 @@ namespace LitoPDF.Drawing.Proxy
         {
             var page = PageContext?.CurrentPage ?? 0;
 
+            // the diagnosis of a failed page records every measurement with its children
+            if (PageContext is Infrastructure.PageContext { BypassCaches: true })
+                return base.Measure(availableSpace);
+
             if (MeasurementResult != null &&
                 AvailableSpace != null &&
                 MeasuredOnPage == page &&

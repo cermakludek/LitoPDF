@@ -62,9 +62,24 @@ namespace LitoPDF.Fluent
             FooterTable.Columns = descriptor.Columns;
         }
         
+        /// <summary>
+        /// On every page, the last cell of each column of the body is extended to the bottom of the body on that page,
+        /// so a column whose last cell ends higher (beside a cell spanning more rows) has no gap under it.
+        /// </summary>
         public void ExtendLastCellsToTableBottom()
         {
             ContentTable.ExtendLastCellsToTableBottom = true;
+        }
+
+        /// <summary>
+        /// The body takes all the height left for it on every page it is on, and the last cell of each column is extended
+        /// to its bottom: the borders and backgrounds of the last cells reach the table footer, or the end of the space the
+        /// table is given (the rest of the page content area). Content after the table therefore starts on the next page.
+        /// In an unbounded space (an auto-sized row item, <c>Unconstrained</c>) the body keeps its own height.
+        /// </summary>
+        public void ExtendLastCellsToPageBottom()
+        {
+            ContentTable.ExtendLastCellsToPageBottom = true;
         }
         
         public void Header(Action<TableCellDescriptor> handler)

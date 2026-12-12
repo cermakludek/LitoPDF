@@ -67,6 +67,7 @@ namespace LitoPDF.Elements
                                 .Content()
                                 .Element(x => IsClose(MinSize.Width, MaxSize.Width) ? x.ExtendHorizontal() : x)
                                 .Element(x => IsClose(MinSize.Height, MaxSize.Height) ? x.ExtendVertical() : x)
+                                .Element(new PageContentArea())
                                 .DebugPointer("Page content")
                                 .Element(Content);
 

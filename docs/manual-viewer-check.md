@@ -37,6 +37,7 @@ missing" warning in the document properties.
 | `long-word-narrow-column` | Long words and URLs are broken inside their narrow cells, nothing drawn outside the cell borders. |
 | `right-to-left` | The row items are ordered right to left (item "1." on the right). |
 | `empty-table` | Header and footer of the empty tables, the italic grey "Žádné záznamy…" line. |
+| `paging-features` | Five pages. Odd pages have the header "Lichá strana – vnější okraj vpravo", even pages "Sudá strana – vnější okraj vlevo"; only page 5 has the italic note "Konec knihy záznamů…" above "Strana 5 z 5". Record card 6 starts page 2 whole; record 8 starts on page 2 right after card 7 and continues on page 3. The cell of ZAK-2611 continues from page 3 to page 4 under the repeated table header. The status badges are as wide as their text. On page 5 the last row of the remarks table reaches down to the signature lines. |
 | any | **Document properties**: title, author "LitoPDF golden documents", PDF version 1.7, fonts listed as "Embedded Subset" (Lato). **Print preview** shows the same as the screen. |
 
 ## Accessibility (tagged PDF, PDF/UA-1)

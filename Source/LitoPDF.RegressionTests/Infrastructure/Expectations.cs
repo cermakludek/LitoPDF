@@ -93,7 +93,43 @@ internal sealed record Expectation(
 
         [GoldenCatalog.ThousandPages.Name] = new(Pages: ThousandPages.PageCount, A5,
             ["Sborník záznamů – zkušební dokument", "Oddíl 1"]),
+
+        [GoldenCatalog.PagingFeatures.Name] = new(Pages: 5, A4,
+            [PagingFeatures.Title, "Lichá strana – vnější okraj vpravo", "Sudá strana – vnější okraj vlevo",
+             "Měřicí bod 64: vůle 0,03 mm, teplota ložiska 41 °C – v toleranci.", "Generální oprava linky L2",
+             "Konec knihy záznamů – další záznamy pokračují v novém svazku."],
+            Extra: PagingFeaturesArePlaced),
     };
+
+    /// <summary>
+    /// Odd pages have the odd header, even pages the even one; the note of the last page is only there; record card 6
+    /// moved whole to page 2; the cell of the first job spans a page break (its notes continue on page 4).
+    /// </summary>
+    private static void PagingFeaturesArePlaced(PdfDocument pdf)
+    {
+        var pages = pdf.GetPages().Select(x => string.Join(" ", x.GetWords().Select(w => w.Text))).ToList();
+        var problems = new List<string>();
+
+        for (var i = 0; i < pages.Count; i++)
+        {
+            var odd = (i + 1) % 2 == 1;
+            if (pages[i].Contains("Lichá strana") != odd || pages[i].Contains("Sudá strana") == odd)
+                problems.Add($"page {i + 1} has the header of the wrong page parity");
+
+            if (pages[i].Contains("Konec knihy") != (i == pages.Count - 1))
+                problems.Add($"page {i + 1}: the last-page note is {(i == pages.Count - 1 ? "missing" : "shown")}");
+        }
+
+        if (!pages[1].Contains("Záznam č. 6") || pages[0].Contains("Záznam č. 6") || pages[0].Contains("Svářečka"))
+            problems.Add("record card 6 should move whole to page 2");
+
+        if (!pages[2].Contains("ZAK-2611") || !pages[3].Contains("Práce v sobotu jen po dohodě") ||
+            pages[2].Contains("Práce v sobotu jen po dohodě"))
+            problems.Add("the cell of job ZAK-2611 should continue from page 3 to page 4");
+
+        if (problems.Count > 0)
+            throw new InvalidOperationException(string.Join("; ", problems));
+    }
 
     /// <summary>
     /// The watermark is real text drawn rotated by 45 degrees: PdfPig gives its letters an "other" orientation and does

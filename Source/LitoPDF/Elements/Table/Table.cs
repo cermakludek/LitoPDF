@@ -25,6 +25,12 @@ namespace LitoPDF.Elements.Table
         public TableColumnWidthCache ColumnWidthCache { get; set; } = new();
 
         public bool ExtendLastCellsToTableBottom { get; set; }
+
+        /// <summary>
+        /// The table takes all the height it is given on every page (the rest of the page) and its last cells are
+        /// extended to its bottom; content after the table starts on the next page.
+        /// </summary>
+        public bool ExtendLastCellsToPageBottom { get; set; }
         
         private bool CacheInitialized { get; set; }
         private int StartingRowsCount { get; set; }
@@ -226,16 +232,30 @@ namespace LitoPDF.Elements.Table
             }
         }
 
-        /// <summary>The last row whose every planned cell is drawn completely (now or on an earlier page); 0 when there is none.</summary>
-        private static int FindLastRenderedRow(List<TableCellRenderingCommand> commands)
+        /// <summary>
+        /// The last row whose every planned cell is drawn completely (now or on an earlier page) and above which no cell
+        /// is still unfinished; 0 when there is none. A cell spanning several rows that continues on the next page keeps
+        /// its first row unfinished, so the next page starts there: the rows below it that are done are skipped (their
+        /// cells are rendered), and the spanning cell continues at the top of the next page beside the rows that follow.
+        /// </summary>
+        private int FindLastRenderedRow(List<TableCellRenderingCommand> commands)
         {
+            // the first row of a cell that is not finished on this page: no row from it on is done
+            var firstUnfinishedRow = int.MaxValue;
+
+            foreach (var command in commands)
+            {
+                if (!IsDone(command))
+                    firstUnfinishedRow = Math.Min(firstUnfinishedRow, command.Cell.Row);
+            }
+
             var lastRow = 0;
 
             foreach (var command in commands)
             {
                 var row = command.Cell.Row;
 
-                if (row <= lastRow || !IsDone(command))
+                if (row <= lastRow || row >= firstUnfinishedRow || !IsDone(command))
                     continue;
 
                 // every command of this row must be done
@@ -253,10 +273,61 @@ namespace LitoPDF.Elements.Table
                     lastRow = row;
             }
 
+            // rows after it whose cells were all drawn on an earlier page beside a spanning cell that continued: done too
+            // (only a table with cells spanning rows can have them)
+            if (MaxRowSpan > 1)
+            {
+                while (lastRow < StartingRowsCount && lastRow + 1 < firstUnfinishedRow && RowIsDone(lastRow + 1, commands))
+                    lastRow++;
+            }
+
             return lastRow;
 
             static bool IsDone(TableCellRenderingCommand command) =>
                 command.Cell.IsRendered || command.Measurement.Type == SpacePlanType.FullRender;
+        }
+
+        // cells by their first row, built for tables with cells spanning rows (for the others CellsCache is the same)
+        private TableCell[][]? CellsByFirstRow { get; set; }
+
+        /// <summary>Whether every cell that starts in the row is drawn completely, now or on an earlier page.</summary>
+        private bool RowIsDone(int row, List<TableCellRenderingCommand> commands)
+        {
+            CellsByFirstRow ??= BuildCellsByFirstRow();
+
+            if (row >= CellsByFirstRow.Length)
+                return true;
+
+            foreach (var cell in CellsByFirstRow[row])
+            {
+                if (cell.IsRendered)
+                    continue;
+
+                var drawnNow = false;
+                foreach (var command in commands)
+                {
+                    if (command.Cell == cell && command.Measurement.Type == SpacePlanType.FullRender)
+                    {
+                        drawnNow = true;
+                        break;
+                    }
+                }
+
+                if (!drawnNow)
+                    return false;
+            }
+
+            return true;
+
+            TableCell[][] BuildCellsByFirstRow()
+            {
+                var groups = Cells.GroupBy(x => x.Row).ToDictionary(x => x.Key, x => x.ToArray());
+
+                return Enumerable
+                    .Range(0, StartingRowsCount + 1)
+                    .Select(x => groups.TryGetValue(x, out var value) ? value : Array.Empty<TableCell>())
+                    .ToArray();
+            }
         }
         
         private void UpdateColumnsWidth(float availableWidth)
@@ -385,11 +456,15 @@ namespace LitoPDF.Elements.Table
             if (commands.Count == 0)
                 return commands;
 
-            if (ExtendLastCellsToTableBottom)
+            if (ExtendLastCellsToTableBottom || ExtendLastCellsToPageBottom)
             {
                 var tableHeight = float.MinValue;
                 foreach (var command in commands)
                     tableHeight = Math.Max(tableHeight, command.Offset.Y + command.Size.Height);
+
+                // the space of the page; not the unbounded space of a measurement (an auto-sized row item, Unconstrained)
+                if (ExtendLastCellsToPageBottom && availableSpace.Height < Size.Infinity - Size.Epsilon)
+                    tableHeight = Math.Max(tableHeight, availableSpace.Height);
 
                 AdjustLastCellSizes(tableHeight, commands);
             }

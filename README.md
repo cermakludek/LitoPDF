@@ -111,8 +111,30 @@ Added by LitoPDF:
   (`DocumentMetadata.BookmarksFromHeadings`, default `true`).
 - `PageSizes` are exact: ISO A and B series and C4/DL envelopes are their millimetres converted to points
   (A4 = 595.28 × 841.89 pt), North American sizes are whole inches.
+- **Paging:**
+  - `PreventPageBreak()` keeps content on one page when it fits on an empty page (the content area of the current
+    page): content that does not fit into the rest of the page moves to the next one whole; content taller than that
+    is split where it starts, so no page is left half empty for nothing. (`ShowEntire()` always moves to the next page
+    first and splits there.)
+  - `ShowOnOddPages()` and `ShowOnEvenPages()` show content only on odd or even pages, e.g. different headers of
+    right-hand and left-hand pages; `ShowIf(page => …)` decides by `PageInfo` (`Number`, `TotalPages`, `IsFirst`,
+    `IsLast`, `IsEven`, `IsOdd`), e.g. a note on the last page. Hidden content takes no space (an item of a `Column`
+    with `Spacing` keeps the spacing after it). These are meant for
+    content laid out on every page (header, footer, background, foreground); `ShowIf` with `PageInfo` makes the document
+    laid out twice, as the total page count in text does.
+  - `Shrink()`, `ShrinkHorizontal()`, `ShrinkVertical()`: the content takes only the size it needs in that direction
+    (`Shrink()` is `MinimalBox()`), e.g. a badge background as wide as its text.
+  - Tables: a cell spanning several rows that does not end on a page continues at the top of the next page (under the
+    repeated header) beside its remaining rows; `ExtendLastCellsToTableBottom()` extends the last cell of each column
+    to the bottom of the body on every page, `ExtendLastCellsToPageBottom()` to the bottom of the space left on the page
+    (content after the table then starts on the next page).
 - A document stops with `DocumentLayoutException` above **250 pages** by default
   (`Settings.DocumentLayoutExceptionThreshold`, per document `DocumentSettings.MaxPages`); raise it for longer documents.
+- Content that can never fit (an element larger than the page content area, `EnsureSpace` higher than a page) fails at
+  once with `DocumentLayoutException` on the page where it occurs, not at the page limit: the message names the element
+  (the chain of elements from the page slot, e.g. `"Page content" > Column > Constrained`), the space it needs, the
+  space it has, the content area of the page and the element's settings; `ElementTrace` holds the layout of the page
+  even without `EnableDebugging`.
 
 ### Text
 
@@ -247,6 +269,13 @@ Xeon with 260 MB L3). An application can bound it with the environment variable 
 - No full Unicode bidirectional algorithm and no full UAX #14 line-break table (see Text).
 - Standard ligatures cannot be turned on.
 - E-invoice XML is not validated against its schema or business rules by the library.
+- Paging: `PreventPageBreak()` judges "an empty page" by the content area of the current page, so content that fits
+  there but not into the space it gets on the next page (a parent's padding, a repeated table header) moves once and is
+  split there. A page condition (`ShowIf`, `ShowOnEvenPages` …) on content in the flow is asked on the page where the
+  content is placed; content hidden there counts as done and does not continue on the next page. When `ShowIf` with
+  `TotalPages` changes the number of pages, the final layout still uses the count of the first pass. A table cell
+  spanning rows that is drawn completely on a page while its later rows move to the next page does not continue its
+  border or background there.
 - Bookmarks, tagging, form fields, attachments, encryption, PDF/A levels other than 2b and language/XMP settings exist
   only in the default writer, not with `PdfWriter.Skia` or in image and SVG output.
 
