@@ -59,6 +59,27 @@ namespace LitoPDF.Pdf.Content
             }
         }
 
+        /// <summary>The inverse transformation, or false when the matrix is singular (it maps the plane onto a line or a point).</summary>
+        public bool TryInvert(out PdfMatrix inverse)
+        {
+            var determinant = A * D - B * C;
+
+            if (determinant == 0 || !double.IsFinite(determinant))
+            {
+                inverse = default;
+                return false;
+            }
+
+            inverse = new PdfMatrix(
+                D / determinant, -B / determinant,
+                -C / determinant, A / determinant,
+                (C * F - D * E) / determinant, (B * E - A * F) / determinant);
+            return true;
+        }
+
+        /// <summary>The matrix of a Skia transformation (no perspective): x' = ScaleX·x + SkewX·y + TransX, y' = SkewY·x + ScaleY·y + TransY.</summary>
+        public static PdfMatrix FromSkia(SkiaSharp.SKMatrix m) => new(m.ScaleX, m.SkewY, m.SkewX, m.ScaleY, m.TransX, m.TransY);
+
         /// <summary>The factor by which the transformation scales lengths on average (square root of the determinant).</summary>
         public double LengthScale => Math.Sqrt(Math.Abs(A * D - B * C));
 

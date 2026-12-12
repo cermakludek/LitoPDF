@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using LitoPDF.Drawing;
+using LitoPDF.Drawing.Vector;
 using LitoPDF.Infrastructure;
 using LitoPDF.UnitTests.TestEngine.Operations;
 using SkiaSharp;
@@ -25,5 +26,13 @@ namespace LitoPDF.UnitTests.TestEngine
         public void DrawSection(string sectionName) => throw new NotImplementedException();
         public void DrawBookmark(string title, int level, bool isHeading) => throw new NotImplementedException();
         public void DrawFormField(LitoPDF.Elements.FormFieldDefinition field, Size size) => throw new NotImplementedException();
+
+        public void Save() => Operations.Add(new CanvasVectorOperation(nameof(Save)));
+        public void Restore() => Operations.Add(new CanvasVectorOperation(nameof(Restore)));
+        public void Transform(SKMatrix matrix) => Operations.Add(new CanvasVectorOperation(nameof(Transform), matrix));
+        public void MultiplyOpacity(float opacity) => Operations.Add(new CanvasVectorOperation(nameof(MultiplyOpacity), opacity));
+        public void ClipPath(VectorPath path, FillRule rule) => Operations.Add(new CanvasVectorOperation(nameof(ClipPath), path, rule));
+        public void FillPath(VectorPath path, VectorPaint paint, FillRule rule) => Operations.Add(new CanvasVectorOperation(nameof(FillPath), path, paint, rule));
+        public void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke) => Operations.Add(new CanvasVectorOperation(nameof(StrokePath), path, paint, stroke));
     }
 }

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using LitoPDF.Drawing;
+using LitoPDF.Drawing.Vector;
 using LitoPDF.Elements;
 using LitoPDF.Helpers;
 using LitoPDF.Infrastructure;
@@ -63,6 +64,16 @@ namespace LitoPDF.Pdf
         private readonly List<ImageResource> _pageImages = [];
         private readonly List<AlphaState> _pageAlphaStates = [];
         private readonly List<PdfReference> _pageWidgets = [];
+
+        // vector drawing (docs/adr/0004-vector-drawing.md): the opacity multiplier, the saved states (Save and the canvas's
+        // own q … Q around a gradient), and the patterns and soft-mask graphics states of the page
+        private float _opacity;
+        private readonly List<SavedState> _savedStates = [];
+        private int _userSaves;
+        private int _patternCount;
+        private int _softMaskCount;
+        private readonly List<NamedResource> _pagePatterns = [];
+        private readonly List<NamedResource> _pageSoftMasks = [];
         private readonly List<(PdfDictionary Annotation, PdfReference? Reference)> _pageAnnotations = [];
 
         // the logical structure of a tagged PDF (Tagging/StructureTree.cs); null when the document is not tagged
@@ -146,6 +157,11 @@ namespace LitoPDF.Pdf
             // the layout's Y-down space with the origin top-left → PDF page space with the origin bottom-left
             _matrix = new PdfMatrix(1, 0, 0, -1, 0, size.Height);
             _alpha = 255;
+            _opacity = 1;
+            _savedStates.Clear();
+            _userSaves = 0;
+            _pagePatterns.Clear();
+            _pageSoftMasks.Clear();
 
             _content.Reset();
             _pageFonts.Clear();
@@ -161,6 +177,9 @@ namespace LitoPDF.Pdf
         {
             var pageReference = _pageReference ?? throw new InvalidOperationException("There is no page to end.");
             var writer = Writer;
+
+            if (_savedStates.Count > 0)
+                throw new InvalidOperationException("A page ends with a graphics state saved by ICanvas.Save and not restored.");
 
             // closes the last marked-content sequence, so it must come before the content stream is written
             var structParents = _structure?.EndPage(_content);
@@ -241,12 +260,22 @@ namespace LitoPDF.Pdf
                 resources.Set("XObject", images);
             }
 
-            if (_pageAlphaStates.Count > 0)
+            if (_pageAlphaStates.Count > 0 || _pageSoftMasks.Count > 0)
             {
                 var states = new PdfDictionary();
                 foreach (var state in _pageAlphaStates)
                     states.Set(state.Name, state.Reference);
+                foreach (var state in _pageSoftMasks)
+                    states.Set(state.Name, state.Reference);
                 resources.Set("ExtGState", states);
+            }
+
+            if (_pagePatterns.Count > 0)
+            {
+                var patterns = new PdfDictionary();
+                foreach (var pattern in _pagePatterns)
+                    patterns.Set(pattern.Name, pattern.Reference);
+                resources.Set("Pattern", patterns);
             }
 
             return resources;
@@ -456,13 +485,14 @@ namespace LitoPDF.Pdf
                 return;
 
             var skColor = ParseColor(color);
+            var alpha = EffectiveAlpha(skColor.Alpha);
 
             // a fully transparent fill paints nothing
-            if (skColor.Alpha == 0)
+            if (alpha == 0)
                 return;
 
             _structure?.MarkContent(_content, ContentKind.Shape);
-            SetAlpha(skColor.Alpha);
+            SetAlpha(alpha);
             _content.SetFillColor(Rgb(skColor));
 
             var m = _matrix;
@@ -503,14 +533,18 @@ namespace LitoPDF.Pdf
             }
 
             var skColor = ParseColor(color);
+            var alpha = EffectiveAlpha(skColor.Alpha);
 
-            if (skColor.Alpha == 0)
+            if (alpha == 0)
                 return;
 
             _structure?.MarkContent(_content, ContentKind.Shape);
-            SetAlpha(skColor.Alpha);
+            SetAlpha(alpha);
             _content.SetStrokeColor(Rgb(skColor));
             _content.SetLineWidth(lineWidth * m.LengthScale);
+
+            // square corners and a solid line, whatever a vector path stroked before (no operator while they are the defaults)
+            ResetStrokeStyle();
 
             if (m.IsAxisAligned)
             {
@@ -544,11 +578,13 @@ namespace LitoPDF.Pdf
             for (var i = 0; i < glyphRun.Count; i++)
                 font.Use(glyphRun.Glyphs[i], glyphRun.CharactersOf(i));
 
-            if (color.Alpha == 0)
+            var alpha = EffectiveAlpha(color.Alpha);
+
+            if (alpha == 0)
                 return;
 
             _structure?.MarkContent(_content, ContentKind.Text);
-            SetAlpha(color.Alpha);
+            SetAlpha(alpha);
             var rgb = Rgb(color);
             _content.SetFillColor(rgb);
 
@@ -559,6 +595,7 @@ namespace LitoPDF.Pdf
                 // rendering mode 2 (fill, then stroke). The line width is in page space, so the current scale applies.
                 _content.SetStrokeColor(rgb);
                 _content.SetLineWidth(FakeBoldStrokeWidth(size) * _matrix.LengthScale);
+                ResetStrokeStyle();
                 _content.SetTextRenderMode(2);
             }
             else
@@ -634,6 +671,11 @@ namespace LitoPDF.Pdf
             if (size.Width < Size.Epsilon || size.Height < Size.Epsilon)
                 return;
 
+            // an image under opacity 0 paints nothing
+            var alpha = EffectiveAlpha(255);
+            if (alpha == 0)
+                return;
+
             var resource = GetImage(image, rememberInstance);
 
             if (resource.LastPage != _pageIndex)
@@ -648,7 +690,7 @@ namespace LitoPDF.Pdf
             var placement = new PdfMatrix(size.Width, 0, 0, -size.Height, position.X, position.Y + size.Height);
 
             _structure?.MarkContent(_content, ContentKind.Image);
-            SetAlpha(255);
+            SetAlpha(alpha);
             _content.DrawXObject(resource.NameBytes, placement.Then(_matrix));
         }
 
@@ -675,6 +717,358 @@ namespace LitoPDF.Pdf
 
             using var image = surface.Snapshot();
             DrawImage(image, Position.Zero, availableSpace, rememberInstance: false);
+        }
+
+        #endregion
+
+        #region Vector drawing
+
+        /// <summary>
+        /// Saves the graphics state (<c>q</c>) with the transformation, the opacity and the constant alpha in use. In a tagged
+        /// document the open marked-content sequence ends first, so sequences never cross a <c>q</c> or <c>Q</c>.
+        /// </summary>
+        public void Save()
+        {
+            _structure?.EndSequence(_content);
+            PushState();
+            _userSaves++;
+        }
+
+        public void Restore()
+        {
+            if (_userSaves == 0)
+                throw new InvalidOperationException("ICanvas.Restore without a matching Save.");
+
+            _structure?.EndSequence(_content);
+            PopState();
+            _userSaves--;
+        }
+
+        private void PushState()
+        {
+            _savedStates.Add(new SavedState(_matrix, _alpha, _opacity));
+            _content.SaveState();
+        }
+
+        private void PopState()
+        {
+            var state = _savedStates[^1];
+            _savedStates.RemoveAt(_savedStates.Count - 1);
+            _content.RestoreState();
+            (_matrix, _alpha, _opacity) = (state.Matrix, state.Alpha, state.Opacity);
+        }
+
+        public void Transform(SKMatrix matrix)
+        {
+            if (matrix.Persp0 != 0 || matrix.Persp1 != 0 || matrix.Persp2 != 1)
+                throw new ArgumentException("A perspective transformation cannot be drawn in PDF.", nameof(matrix));
+
+            _matrix = PdfMatrix.FromSkia(matrix).Then(_matrix);
+        }
+
+        public void MultiplyOpacity(float opacity)
+        {
+            _opacity *= float.IsNaN(opacity) ? 0 : Math.Clamp(opacity, 0, 1);
+        }
+
+        /// <summary>The alpha of a colour under the current opacity; unchanged at full opacity, so plain documents keep their bytes.</summary>
+        private byte EffectiveAlpha(byte alpha) => _opacity >= 1 ? alpha : (byte)Math.Round(alpha * _opacity);
+
+        /// <summary>
+        /// Clips by a path written in page coordinates (<c>W n</c> / <c>W* n</c>). In a tagged document the clip is marked like a
+        /// shape (an artifact, or part of the figure it belongs to), so no operator stands outside marked content. An empty path
+        /// clips everything away.
+        /// </summary>
+        public void ClipPath(VectorPath path, FillRule rule)
+        {
+            _structure?.MarkContent(_content, ContentKind.Shape);
+            _content.AppendPath(path.IsEmpty ? new VectorPath().AddRectangle(0, 0, 0, 0) : path, _matrix);
+            _content.ClipPath(rule == FillRule.EvenOdd);
+        }
+
+        public void FillPath(VectorPath path, VectorPaint paint, FillRule rule)
+        {
+            if (path.IsEmpty)
+                return;
+
+            var evenOdd = rule == FillRule.EvenOdd;
+
+            switch (paint)
+            {
+                case SolidPaint solid:
+                {
+                    var alpha = EffectiveAlpha(solid.Color.Alpha);
+                    if (alpha == 0)
+                        return;
+
+                    _structure?.MarkContent(_content, ContentKind.Shape);
+                    SetAlpha(alpha);
+                    _content.SetFillColor(Rgb(solid.Color));
+                    _content.AppendPath(path, _matrix);
+                    _content.FillPath(evenOdd);
+                    return;
+                }
+
+                case GradientPaint gradient:
+                    DrawGradient(path, gradient, stroke: null, evenOdd);
+                    return;
+
+                default:
+                    throw new NotSupportedException($"Unknown paint {paint.GetType().Name}.");
+            }
+        }
+
+        public void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke)
+        {
+            if (path.IsEmpty || !(stroke.Width > 0))
+                return;
+
+            switch (paint)
+            {
+                case SolidPaint solid:
+                {
+                    var alpha = EffectiveAlpha(solid.Color.Alpha);
+                    if (alpha == 0)
+                        return;
+
+                    _structure?.MarkContent(_content, ContentKind.Shape);
+                    SetAlpha(alpha);
+                    _content.SetStrokeColor(Rgb(solid.Color));
+                    WriteStroke(path, stroke);
+                    return;
+                }
+
+                case GradientPaint gradient:
+                    DrawGradient(path, gradient, stroke, evenOdd: false);
+                    return;
+
+                default:
+                    throw new NotSupportedException($"Unknown paint {paint.GetType().Name}.");
+            }
+        }
+
+        /// <summary>
+        /// Sets the stroke parameters and strokes the path. The parameters are lengths of the current space: when the
+        /// transformation scales every direction alike, the path is written in page coordinates with the lengths scaled;
+        /// otherwise (unequal scaling, skew) the transformation goes into the stream (<c>q … cm … S Q</c>), so the line is
+        /// distorted as the space is.
+        /// </summary>
+        private void WriteStroke(VectorPath path, StrokeStyle stroke)
+        {
+            var m = _matrix;
+
+            if (m.IsConformal)
+            {
+                ApplyStrokeStyle(stroke, m.LengthScale);
+                _content.AppendPath(path, m);
+                _content.StrokePath();
+                return;
+            }
+
+            PushState();
+            _content.ConcatMatrix(m);
+            ApplyStrokeStyle(stroke, 1);
+            _content.AppendPath(path, PdfMatrix.Identity);
+            _content.StrokePath();
+            PopState();
+        }
+
+        private void ApplyStrokeStyle(StrokeStyle stroke, double scale)
+        {
+            _content.SetLineWidth(stroke.Width * scale);
+            _content.SetLineCap((int)stroke.Cap);
+            _content.SetLineJoin((int)stroke.Join);
+            _content.SetMiterLimit(Math.Max(1, stroke.MiterLimit));
+
+            if (stroke.HasDash)
+            {
+                var dash = new double[stroke.Dash!.Count];
+                for (var i = 0; i < dash.Length; i++)
+                    dash[i] = stroke.Dash[i] * scale;
+                _content.SetDash(dash, stroke.DashOffset * scale);
+            }
+            else
+            {
+                _content.SetDash(null, 0);
+            }
+        }
+
+        /// <summary>
+        /// The stroke parameters the layout's own strokes (borders, fake bold) rely on: the initial values of a content stream
+        /// (butt caps, miter joins, miter limit 10, solid). No operator is written while they are in effect.
+        /// </summary>
+        private void ResetStrokeStyle()
+        {
+            _content.SetLineCap(0);
+            _content.SetLineJoin(0);
+            _content.SetMiterLimit(10);
+            _content.SetDash(null, 0);
+        }
+
+        /// <summary>
+        /// Fills or strokes a path with a gradient: a shading pattern (section 8.7.3.3) as the colour, whose pattern matrix maps
+        /// the gradient's space to the page; a gradient with translucent stops adds a luminosity soft mask (section 11.6.5.2)
+        /// that paints the alpha of the stops as a DeviceGray shading of the same geometry; the opacity is the constant alpha of
+        /// the same graphics state. Everything happens inside <c>q … Q</c>, so the colour space, the pattern and the soft mask
+        /// end with the path.
+        /// </summary>
+        private void DrawGradient(VectorPath path, GradientPaint gradient, StrokeStyle? stroke, bool evenOdd)
+        {
+            var stops = gradient.NormalizedStops();
+            var alpha = EffectiveAlpha(255);
+
+            if (stops.Length == 0 || alpha == 0)
+                return;
+
+            var gradientToPage = (gradient.Transform is { } transform ? PdfMatrix.FromSkia(transform) : PdfMatrix.Identity).Then(_matrix);
+
+            if (!gradientToPage.TryInvert(out var pageToGradient))
+                return;
+
+            // a gradient without extent (equal points, or equal circles) paints its last colour, as SVG specifies
+            if (IsDegenerate(gradient))
+            {
+                if (gradient.Spread == GradientSpread.None)
+                    return;
+
+                var last = stops[^1].Color;
+                if (stroke == null)
+                    FillPath(path, new SolidPaint(last), evenOdd ? FillRule.EvenOdd : FillRule.NonZero);
+                else
+                    StrokePath(path, new SolidPaint(last), stroke);
+                return;
+            }
+
+            // the painted area in page coordinates (control-point hull, widened by the stroke) and in the gradient's space
+            var bounds = path.ControlBounds;
+            if (stroke != null)
+            {
+                var margin = stroke.Width * Math.Max(1, stroke.MiterLimit);
+                bounds.Inflate(margin, margin);
+            }
+
+            var (left, bottom, right, top) = _matrix.TransformBounds(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+            ReadOnlySpan<(double X, double Y)> corners =
+            [
+                pageToGradient.Transform(left, bottom), pageToGradient.Transform(right, bottom),
+                pageToGradient.Transform(right, top), pageToGradient.Transform(left, top)
+            ];
+
+            var writer = Writer;
+            var colorShading = GradientShading.Build(writer, gradient, stops, alpha: false, corners);
+            if (colorShading == null)
+                return;
+
+            var pattern = AddPagePattern(writer.WriteObject(new PdfDictionary()
+                .SetName("Type", "Pattern")
+                .Set("PatternType", new PdfInteger(2))
+                .Set("Shading", colorShading)
+                .Set("Matrix", MatrixArray(gradientToPage))));
+
+            _structure?.MarkContent(_content, ContentKind.Shape);
+            PushState();
+
+            if (gradient.IsOpaque)
+            {
+                SetAlpha(alpha);
+            }
+            else
+            {
+                var alphaShading = GradientShading.Build(writer, gradient, stops, alpha: true, corners)!;
+                _content.SetGraphicsState(AddSoftMask(alphaShading, gradientToPage, alpha, (left, bottom, right, top)));
+            }
+
+            if (stroke == null)
+            {
+                _content.SetFillPattern(pattern);
+                _content.AppendPath(path, _matrix);
+                _content.FillPath(evenOdd);
+            }
+            else
+            {
+                _content.SetStrokePattern(pattern);
+                WriteStroke(path, stroke);
+            }
+
+            PopState();
+        }
+
+        private static bool IsDegenerate(GradientPaint gradient) => gradient switch
+        {
+            LinearGradientPaint linear => linear.Start == linear.End,
+            RadialGradientPaint radial => radial.StartCenter == radial.EndCenter && radial.StartRadius == radial.EndRadius,
+            _ => false
+        };
+
+        private byte[] AddPagePattern(PdfReference reference)
+        {
+            var resource = new NamedResource(reference, "P" + (++_patternCount).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            _pagePatterns.Add(resource);
+            return resource.NameBytes;
+        }
+
+        /// <summary>
+        /// A graphics state with a luminosity soft mask (ISO 32000-1 section 11.6.5.2, table 144) and the constant alpha: the
+        /// mask is a transparency group (DeviceGray) over the painted area that paints the alpha shading; outside the area and
+        /// where the shading does not extend, the group's black backdrop makes the mask 0. The mask's space is the page, the
+        /// space in effect when the state is set. The page gets its transparency group.
+        /// </summary>
+        private byte[] AddSoftMask(PdfDictionary alphaShading, PdfMatrix gradientToPage, byte alpha,
+            (double Left, double Bottom, double Right, double Top) area)
+        {
+            var writer = Writer;
+            var content = new PdfByteBuffer(128);
+            content.Append("q ");
+            AppendMatrix(content, gradientToPage);
+            content.Append(" cm /Sh1 sh Q\n");
+
+            var group = writer.WriteCompressedStream(new PdfDictionary()
+                .SetName("Type", "XObject")
+                .SetName("Subtype", "Form")
+                .Set("BBox", PdfArray.Reals(area.Left, area.Bottom, area.Right, area.Top))
+                .Set("Group", new PdfDictionary()
+                    .SetName("Type", "Group")
+                    .SetName("S", "Transparency")
+                    .SetName("CS", "DeviceGray"))
+                .Set("Resources", new PdfDictionary()
+                    .Set("Shading", new PdfDictionary().Set("Sh1", alphaShading))), content.Span);
+
+            var value = new PdfReal(alpha / 255.0, 4);
+            var state = writer.WriteObject(new PdfDictionary()
+                .SetName("Type", "ExtGState")
+                .Set("SMask", new PdfDictionary()
+                    .SetName("Type", "Mask")
+                    .SetName("S", "Luminosity")
+                    .Set("G", group))
+                .Set("ca", value)
+                .Set("CA", value));
+
+            var resource = new NamedResource(state, "M" + (++_softMaskCount).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            _pageSoftMasks.Add(resource);
+            _pageHasTransparency = true;
+            return resource.NameBytes;
+        }
+
+        private static PdfArray MatrixArray(PdfMatrix m) => new(
+            new PdfReal(m.A, ContentStreamBuilder.MatrixDecimals), new PdfReal(m.B, ContentStreamBuilder.MatrixDecimals),
+            new PdfReal(m.C, ContentStreamBuilder.MatrixDecimals), new PdfReal(m.D, ContentStreamBuilder.MatrixDecimals),
+            new PdfReal(m.E, ContentStreamBuilder.CoordinateDecimals), new PdfReal(m.F, ContentStreamBuilder.CoordinateDecimals));
+
+        private static void AppendMatrix(PdfByteBuffer buffer, PdfMatrix m) => buffer
+            .AppendReal(m.A, ContentStreamBuilder.MatrixDecimals).Space()
+            .AppendReal(m.B, ContentStreamBuilder.MatrixDecimals).Space()
+            .AppendReal(m.C, ContentStreamBuilder.MatrixDecimals).Space()
+            .AppendReal(m.D, ContentStreamBuilder.MatrixDecimals).Space()
+            .AppendReal(m.E, ContentStreamBuilder.CoordinateDecimals).Space()
+            .AppendReal(m.F, ContentStreamBuilder.CoordinateDecimals);
+
+        private readonly record struct SavedState(PdfMatrix Matrix, byte Alpha, float Opacity);
+
+        private sealed class NamedResource(PdfReference reference, string name)
+        {
+            public PdfReference Reference { get; } = reference;
+            public string Name { get; } = name;
+            public byte[] NameBytes { get; } = Encoding.ASCII.GetBytes(name);
         }
 
         #endregion

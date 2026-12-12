@@ -52,6 +52,10 @@ public static class GoldenCatalog
         "images", "Logo PNG with transparency, JPEG photo, JPEG with EXIF orientation, greyscale PNG, rotated image; Canvas chart on page 2",
         GoldenDocumentKind.Business, () => new ImagesDocument());
 
+    public static readonly GoldenDocument VectorPrimitives = new(
+        "vector-primitives", "Vector drawing: paths, fill rules, strokes, rounded rectangles, clip, linear and radial gradients, opacity",
+        GoldenDocumentKind.EdgeCase, () => new VectorPrimitives());
+
     public static readonly GoldenDocument LongWordNarrowColumn = new(
         "long-word-narrow-column", "Words, identifiers and URLs longer than their narrow table column or row item",
         GoldenDocumentKind.EdgeCase, () => new LongWordNarrowColumn());
@@ -103,6 +107,7 @@ public static class GoldenCatalog
         LongWordNarrowColumn,
         RightToLeft,
         EmptyTable,
+        VectorPrimitives,
         ThousandPages,
         PagingFeatures,
     ];

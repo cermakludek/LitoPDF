@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using LitoPDF.Drawing.Vector;
 using LitoPDF.Infrastructure;
 using SkiaSharp;
 
@@ -10,6 +12,7 @@ namespace LitoPDF.Drawing
     internal sealed class PositionCanvas : ICanvas, IRenderingCanvas
     {
         private SKMatrix _matrix = SKMatrix.Identity;
+        private readonly Stack<SKMatrix> _saved = new();
 
         public void BeginDocument()
         {
@@ -22,6 +25,7 @@ namespace LitoPDF.Drawing
         public void BeginPage(Size size)
         {
             _matrix = SKMatrix.Identity;
+            _saved.Clear();
         }
 
         public void EndPage()
@@ -34,6 +38,27 @@ namespace LitoPDF.Drawing
 
         public void Scale(float scaleX, float scaleY) => _matrix = _matrix.PreConcat(SKMatrix.CreateScale(scaleX, scaleY));
 
+        public void Save() => _saved.Push(_matrix);
+
+        public void Restore() => _matrix = _saved.Pop();
+
+        public void Transform(SKMatrix matrix) => _matrix = _matrix.PreConcat(matrix);
+
+        public void MultiplyOpacity(float opacity)
+        {
+        }
+
+        public void ClipPath(VectorPath path, FillRule rule)
+        {
+        }
+
+        public void FillPath(VectorPath path, VectorPaint paint, FillRule rule)
+        {
+        }
+
+        public void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke)
+        {
+        }
         public bool TryGetPageBounds(Size size, out Position topLeft, out Size boundsSize)
         {
             var bounds = _matrix.MapRect(new SKRect(0, 0, size.Width, size.Height));

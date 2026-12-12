@@ -1,4 +1,5 @@
 using LitoPDF.Drawing;
+using LitoPDF.Drawing.Vector;
 using SkiaSharp;
 
 namespace LitoPDF.Infrastructure
@@ -48,5 +49,44 @@ namespace LitoPDF.Infrastructure
             boundsSize = default;
             return false;
         }
+
+        #region Vector drawing (docs/adr/0004-vector-drawing.md)
+
+        /// <summary>
+        /// Saves the graphics state: the transformation, the clip and the opacity. Every <see cref="Save"/> needs its
+        /// <see cref="Restore"/> before the element that called it returns (and before the page ends).
+        /// </summary>
+        void Save();
+
+        /// <summary>Restores the graphics state of the matching <see cref="Save"/>.</summary>
+        void Restore();
+
+        /// <summary>
+        /// Applies an affine transformation before the current one (like <see cref="Translate"/>, <see cref="Rotate"/> and
+        /// <see cref="Scale"/>): a point p of the new space is drawn where the current space has <c>matrix · p</c>. The
+        /// perspective part of <paramref name="matrix"/> must be the identity.
+        /// </summary>
+        void Transform(SKMatrix matrix);
+
+        /// <summary>
+        /// Multiplies the current opacity (1 = opaque, 0 = invisible) by <paramref name="opacity"/>, clamped to 0…1. Everything
+        /// drawn afterwards — rectangles, text, images, paths — has its alpha multiplied by it, until <see cref="Restore"/>.
+        /// Each primitive is blended on its own (no group): overlapping shapes under one opacity show through each other.
+        /// </summary>
+        void MultiplyOpacity(float opacity);
+
+        /// <summary>
+        /// Intersects the current clip with the inside of <paramref name="path"/> by <paramref name="rule"/>; drawing outside it
+        /// is cut off until <see cref="Restore"/>. Call it only between <see cref="Save"/> and <see cref="Restore"/>.
+        /// </summary>
+        void ClipPath(VectorPath path, FillRule rule);
+
+        /// <summary>Fills the inside of <paramref name="path"/> (by <paramref name="rule"/>) with <paramref name="paint"/>.</summary>
+        void FillPath(VectorPath path, VectorPaint paint, FillRule rule);
+
+        /// <summary>Strokes <paramref name="path"/> with <paramref name="paint"/> as <paramref name="stroke"/> describes.</summary>
+        void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke);
+
+        #endregion
     }
 }

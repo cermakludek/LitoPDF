@@ -1,5 +1,6 @@
 using System;
 using LitoPDF.Drawing;
+using LitoPDF.Drawing.Vector;
 using LitoPDF.Infrastructure;
 using SkiaSharp;
 
@@ -29,5 +30,13 @@ namespace LitoPDF.UnitTests.TestEngine
         public void DrawSection(string sectionName) => throw new NotImplementedException();
         public void DrawBookmark(string title, int level, bool isHeading) => throw new NotImplementedException();
         public void DrawFormField(LitoPDF.Elements.FormFieldDefinition field, Size size) => throw new NotImplementedException();
+
+        public void Save() => throw new NotImplementedException();
+        public void Restore() => throw new NotImplementedException();
+        public void Transform(SKMatrix matrix) => throw new NotImplementedException();
+        public void MultiplyOpacity(float opacity) => throw new NotImplementedException();
+        public void ClipPath(VectorPath path, FillRule rule) => throw new NotImplementedException();
+        public void FillPath(VectorPath path, VectorPaint paint, FillRule rule) => throw new NotImplementedException();
+        public void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke) => throw new NotImplementedException();
     }
 }

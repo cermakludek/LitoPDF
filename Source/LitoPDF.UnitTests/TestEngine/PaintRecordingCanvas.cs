@@ -1,6 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 using LitoPDF.Drawing;
+using LitoPDF.Drawing.Vector;
 using LitoPDF.Infrastructure;
 using SkiaSharp;
 
@@ -13,6 +14,7 @@ namespace LitoPDF.UnitTests.TestEngine
     internal sealed class PaintRecordingCanvas : ICanvas, IRenderingCanvas
     {
         private SKMatrix _matrix = SKMatrix.Identity;
+        private readonly Stack<SKMatrix> _saved = new();
 
         public List<(int Page, string Color, SKRect Bounds)> Rectangles { get; } = new();
         public int Page { get; private set; }
@@ -47,6 +49,13 @@ namespace LitoPDF.UnitTests.TestEngine
         public void DrawBookmark(string title, int level, bool isHeading) { }
         public void DrawFormField(LitoPDF.Elements.FormFieldDefinition field, Size size) { }
 
+        public void Save() => _saved.Push(_matrix);
+        public void Restore() => _matrix = _saved.Pop();
+        public void Transform(SKMatrix matrix) => _matrix = _matrix.PreConcat(matrix);
+        public void MultiplyOpacity(float opacity) { }
+        public void ClipPath(VectorPath path, FillRule rule) { }
+        public void FillPath(VectorPath path, VectorPaint paint, FillRule rule) { }
+        public void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke) { }
         /// <summary>Lays the document out and paints it on a new recording canvas.</summary>
         public static PaintRecordingCanvas Paint(IDocument document)
         {
