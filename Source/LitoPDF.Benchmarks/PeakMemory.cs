@@ -21,7 +21,7 @@ public sealed record PeakSample(string Scenario, long PeakWorkingSetBytes, long?
 /// on the target machine; on Windows the affinity mask is also applied to the whole child.
 /// <para>
 /// GC configuration: the workstation GC sizes its gen0 budget (how much is allocated between two gen0 collections)
-/// from the CPU's largest cache. Measured (diag/peak-memory, WI-07358): 6 MB on a CPU with a 12 MB L3, 80 MB on a
+/// from the CPU's largest cache. Measured (diag/peak-memory): 6 MB on a CPU with a 12 MB L3, 80 MB on a
 /// GitHub runner's Xeon Platinum 8573C with a 260 MB L3. A one-shot process that allocates 125 MB then peaks at 129 MB
 /// or 205 MB for the same work, depending only on the runner's CPU. The gated peak is therefore measured with the
 /// <b>reference</b> gen0 budget <see cref="ReferenceGen0Size"/> (<c>DOTNET_GCgen0size</c>), the same on every

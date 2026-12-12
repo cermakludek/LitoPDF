@@ -8,11 +8,11 @@ using SkiaSharp.HarfBuzz;
 namespace LitoPDF.Pdf.Fonts
 {
     /// <summary>
-    /// Subsets a typeface with the HarfBuzz subsetter (hb-subset), keeping the original glyph IDs (WI-07352).
+    /// Subsets a typeface with the HarfBuzz subsetter (hb-subset), keeping the original glyph IDs.
     /// The native functions are those of the <c>libHarfBuzzSharp</c> library the core already loads for shaping.
     /// This is a small internal copy of the declarations of <c>LitoPDF.FontSubset</c>: the PDF writer needs subset
     /// flags and dropped tables, which the public API of that package does not offer, and the core package does not
-    /// take a dependency on it (see docs/sources-log.md and the WI-07352 commit message).
+    /// take a dependency on it (see docs/sources-log.md and the commit message that added the subsetter).
     /// </summary>
     internal static partial class HarfBuzzSubsetter
     {

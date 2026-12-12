@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace LitoPDF.Pdf.Fonts
 {
     /// <summary>
-    /// Everything the PDF writer needs to write one font of a document (WI-07352, see docs/adr/0001-own-pdf-writer.md):
+    /// Everything the PDF writer needs to write one font of a document (see docs/adr/0001-own-pdf-writer.md):
     /// a Type0 font with Identity-H encoding, one CIDFont descendant, its font descriptor, the embedded font program
     /// and the ToUnicode CMap. CID = glyph ID of the original font (glyph IDs are kept by subsetting), so the writer
     /// writes glyph IDs into content streams as two-byte codes and uses <c>/CIDToGIDMap /Identity</c> for TrueType.

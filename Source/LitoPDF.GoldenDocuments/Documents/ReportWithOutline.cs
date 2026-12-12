@@ -6,7 +6,7 @@ using LitoPDF.Infrastructure;
 namespace LitoPDF.GoldenDocuments.Documents;
 
 /// <summary>
-/// Annual project report over several pages with a document outline (WI-07355): chapters and sections marked as headings
+/// Annual project report over several pages with a document outline: chapters and sections marked as headings
 /// of levels 1 to 3 (one level-3 heading directly under a level-1 heading), an explicit bookmark for the appendix and
 /// one for a table, a heading with an explicit title, a repeated page header and "Strana X z Y".
 /// </summary>
@@ -48,7 +48,7 @@ public sealed class ReportWithOutline : IDocument
 
     private static readonly (string Code, string Name, decimal Costs, decimal Revenue)[] Projects =
     [
-        ("PRJ-00262", "Intercom – interní systém", 1_845_300m, 2_310_000m),
+        ("PRJ-00262", "Meridian – interní systém", 1_845_300m, 2_310_000m),
         ("PRJ-00187", "Portál zákazníka", 642_150.5m, 598_000m),
         ("PRJ-00301", "Účetní rozhraní", 318_900m, 405_500m),
         ("PRJ-00315", "Mobilní docházka", 127_400m, 0m),

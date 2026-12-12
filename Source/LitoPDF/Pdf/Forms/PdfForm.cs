@@ -12,7 +12,7 @@ using SkiaSharp;
 namespace LitoPDF.Pdf.Forms
 {
     /// <summary>
-    /// The interactive form (AcroForm, ISO 32000-1 section 12.7) of the own PDF writer (WI-07357): collects the widgets the
+    /// The interactive form (AcroForm, ISO 32000-1 section 12.7) of the own PDF writer: collects the widgets the
     /// layout draws and writes the fields, their widget annotations, the form font and the interactive form dictionary after
     /// the last page.
     /// </summary>
@@ -32,7 +32,7 @@ namespace LitoPDF.Pdf.Forms
     /// page's <c>/Annots</c> can name them. Fields are listed in the order they are first drawn: the output is deterministic.
     /// </para>
     /// <para>
-    /// The values follow what Intercom's form writer produced (WI-07087), so documents read the same: text fields
+    /// The values follow what the form writer of the first host application produced, so documents read the same: text fields
     /// <c>/FT /Tx</c> with <c>/V ()</c> when empty, single-line with DoNotScroll (<c>/Ff 8388608</c>), multi-line with
     /// <c>/Ff 4096</c>; radio groups <c>/FT /Btn /Ff 32768</c> with <c>/V /Off</c> until chosen; signature fields
     /// <c>/FT /Sig</c> without a value.
@@ -158,7 +158,7 @@ namespace LitoPDF.Pdf.Forms
         }
 
         /// <summary>
-        /// A check mark of two strokes with round caps and joins, black, scaled to the widget (the look of Intercom's form
+        /// A check mark of two strokes with round caps and joins, black, scaled to the widget (the look of that form
         /// writer): what a viewer shows for the on state.
         /// </summary>
         private static byte[] CheckMark(double width, double height)

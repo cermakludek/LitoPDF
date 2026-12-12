@@ -62,7 +62,7 @@ namespace LitoPDF.Pdf.Resources
         /// <param name="font">The embedded font data.</param>
         /// <param name="flateProgram">
         /// The font program already Flate-compressed at the writer's <see cref="PdfFileWriter.Compression"/> (a font written
-        /// into many documents, the form font of WI-07357), used instead of compressing it again; ignored without compression.
+        /// into many documents, the form font), used instead of compressing it again; ignored without compression.
         /// </param>
         public void Write(PdfFileWriter writer, EmbeddedFont font, byte[]? flateProgram = null)
         {

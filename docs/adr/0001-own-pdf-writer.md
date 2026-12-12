@@ -1,14 +1,14 @@
 # ADR 0001: LitoPDF writes PDF with its own managed writer
 
-- Status: accepted (2026-12-10, WI-07352)
-- Deciders: Intelis
+- Status: accepted (2026-12-10)
+- Deciders: LitoPDF maintainers
 
 ## Context
 
 LitoPDF (from FossPDF, from QuestPDF 2022.12) writes PDF through SkiaSharp's `SKDocument`. Its public API cannot
 produce tagged PDF (PDF/UA), bookmarks, attachments (PDF/A-3, ISDOC.PDF, ZUGFeRD), AcroForm fields, encryption,
 custom XMP or a chosen PDF version, and it controls neither compression nor object layout. Part of this is missing in
-Skia itself. Intercom needs PDF/A-2/3 and later PDF/UA, fillable fields and attachments.
+Skia itself. The business documents LitoPDF is used for (invoices, acceptance protocols, orders) need PDF/A-2/3 and later PDF/UA, fillable fields and attachments.
 
 Options:
 
@@ -20,8 +20,8 @@ Options:
 
 ## Decision
 
-Option **B**. Stages: B1 core writer (WI-07352), B2 PDF/A (WI-07355), B3 forms, attachments, merging (WI-07357),
-B4 tags and PDF/UA (WI-07356). Intercom migrates after B1 + B2.
+Option **B**. Stages: B1 core writer, B2 PDF/A, B3 forms, attachments, merging,
+B4 tags and PDF/UA. The first host application migrates after B1 + B2.
 
 ## Architecture
 
@@ -51,12 +51,12 @@ Fluent API → elements → layout (unchanged)
 - **Images**: an image whose encoded data is JPEG is embedded unchanged (`DCTDecode`); every other image is decoded by
   Skia and written as 8-bit RGB (or Gray) with `FlateDecode`, its alpha as an `SMask`. Identical images are embedded
   once (content hash).
-- **Colour**: DeviceRGB (and DeviceGray) with the sRGB output intent, which B2 (WI-07355) writes into every document together with the XMP metadata; PDF/A levels add their identification (see CONTRIBUTING.md, PDF/A).
+- **Colour**: DeviceRGB (and DeviceGray) with the sRGB output intent, which B2 writes into every document together with the XMP metadata; PDF/A levels add their identification (see CONTRIBUTING.md, PDF/A).
 - **Determinism**: no clock, no random, no hash-ordered output. Object numbers follow drawing order; dictionaries are
   written in a fixed key order; the document ID is derived from the content and the metadata.
 - **Streaming**: finished pages are written to the output stream as they complete; fonts and images whose content is
   known only at the end are written after the last page. The writer only appends, so the output stream needs no seeking
-  (WI-07358: `GeneratePdf(stream)` writes into the caller's stream directly).
+  (`GeneratePdf(stream)` writes into the caller's stream directly).
 - **`Canvas` element** (free drawing with SkiaSharp): rasterised into an image at `DocumentMetadata.RasterDpi`.
 - **Version**: header `%PDF-1.7`.
 - **Old path**: the `SKDocument` PDF canvas stays available (`Settings` switch) until B2, to compare output.
@@ -73,5 +73,5 @@ Fluent API → elements → layout (unchanged)
 ## Consequences
 
 - Full control over standards (PDF/A, PDF/UA), determinism, size and speed; no native build.
-- LitoPDF now owns correctness of the PDF syntax: validated in CI by qpdf, pdfcpu and veraPDF (WI-07351) and by
+- LitoPDF now owns correctness of the PDF syntax: validated in CI by qpdf, pdfcpu and veraPDF and by
   rendering comparisons.

@@ -16,7 +16,7 @@ using UglyToad.PdfPig.Tokens;
 
 namespace LitoPDF.UnitTests.Pdf
 {
-    /// <summary>Documents without text and images written by LitoPDF's own writer (WI-07352), read back with PdfPig.</summary>
+    /// <summary>Documents without text and images written by LitoPDF's own writer, read back with PdfPig.</summary>
     [TestFixture]
     public class PdfDocumentCanvasTests
     {
@@ -25,7 +25,7 @@ namespace LitoPDF.UnitTests.Pdf
         private static DocumentMetadata Metadata() => new()
         {
             Title = "Shapes – tvary",
-            Author = "Intelis",
+            Author = "Alfaris",
             Subject = "Writer test",
             Keywords = "pdf, writer",
             Creator = "LitoPDF tests",
@@ -177,7 +177,7 @@ namespace LitoPDF.UnitTests.Pdf
             var info = pdf.Information;
 
             info.Title.Should().Be("Shapes – tvary");
-            info.Author.Should().Be("Intelis");
+            info.Author.Should().Be("Alfaris");
             info.Subject.Should().Be("Writer test");
             info.Keywords.Should().Be("pdf, writer");
             info.Creator.Should().Be("LitoPDF tests");

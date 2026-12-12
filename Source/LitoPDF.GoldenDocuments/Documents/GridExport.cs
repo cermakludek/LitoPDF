@@ -7,7 +7,7 @@ namespace LitoPDF.GoldenDocuments.Documents;
 
 /// <summary>
 /// Export of a data grid to A4 landscape: title and filter in the header, a table with a repeated header row,
-/// rows kept whole across pages, "Strana X z Y" in the footer. Imitates the grid exports of Intercom.
+/// rows kept whole across pages, "Strana X z Y" in the footer. Imitates the grid exports of a business application.
 /// </summary>
 public sealed class GridExport(int rows) : IDocument
 {

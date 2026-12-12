@@ -1,7 +1,7 @@
 # Contributing to LitoPDF
 
-LitoPDF is an open-source (MIT) .NET library for PDF generation, developed by Intelis as the PDF
-engine of its Intercom application. It grew out of FossPDF, a fork of QuestPDF at its last
+LitoPDF is an open-source (MIT) .NET library for PDF generation, developed as the PDF
+engine of business applications (invoices, protocols, orders). It grew out of FossPDF, a fork of QuestPDF at its last
 MIT-licensed commit (2022.12). LitoPDF is developed on its own: nothing is sent back to FossPDF;
 FossPDF is only a source we may read and take MIT-licensed fixes from.
 ## Clean-room rule (mandatory, people and AI agents alike)
@@ -40,7 +40,7 @@ If you are unsure whether a source is allowed, do not use it and ask the maintai
 
 ## Branches and commits
 
-Work is trunk-based, as in Intercom: commits go straight to `main`, no pull requests.
+Work is trunk-based: commits go straight to `main`, no pull requests.
 Before a push the build and the tests pass locally; CI runs on every push to `main` and a red
 run is fixed at once. No force push. Short local branches are fine as scratch space; they are
 fast-forwarded into `main` and not pushed.
@@ -137,7 +137,7 @@ supports only PDF/A-2b and refuses the other levels.
 - **The XMP metadata stream** (uncompressed, equal to the Info dictionary: `dc:title`, `dc:creator`, `dc:description`,
   `pdf:Keywords`, `pdf:Producer`, `xmp:CreatorTool`, `xmp:CreateDate`, `xmp:ModifyDate`, `xmp:MetadataDate`, the dates
   with the same offset as the Info dates) is written only when something requires it: a PDF/A level, PDF/UA-1 (the
-  `pdfuaid` identification) or `XmpProperties` of the caller (WI-07360; before 2026.12.3 every document had it). A plain
+  `pdfuaid` identification) or `XmpProperties` of the caller (before 2026.12.3 every document had it). A plain
   document is about 3 kB smaller and is described by its Info dictionary alone, as ISO 32000-1 allows.
 - **A PDF/A level adds** the sRGB output intent (`GTS_PDFA1`, the CC0 profile
   `Source/LitoPDF/Resources/ColorProfiles/sRGB-v2-magic.icc`, 736 bytes), the identification (`pdfaid:part`,
@@ -180,12 +180,12 @@ whatever semantic calls the document makes.
   content, parent tree, writing), `ContentStreamBuilder` (`BDC`/`BMC`/`EMC`), `PdfFileWriter.WritePackedObject` (structure objects go into compressed object streams, and the file then ends with a cross-reference stream: the tagged 5 000-row export is 1.8 MB instead of 7 MB; untagged files keep the classic table), `PdfDocumentCanvas.StructureOf(canvas)`
   for elements. Tests: `LitoPDF.UnitTests/Pdf/TaggingTests.cs` with `TaggedPdfReader` (reads the tree of an
   uncompressed PDF); manual screen-reader check in `docs/manual-viewer-check.md`.
-- **Not yet**: per-element language, table row headers and `Headers`/`ID` associations, form fields (B3, WI-07357),
+- **Not yet**: per-element language, table row headers and `Headers`/`ID` associations, form fields (B3),
   `ActualText`/`Alt` for glyphs without characters, `Caption`/`Sect`/`TOC` structure.
 
 ### Attachments and e-invoices
 
-LitoPDF's own writer embeds files associated with the whole document (WI-07357, `Source/LitoPDF/Pdf/EmbeddedFiles.cs`):
+LitoPDF's own writer embeds files associated with the whole document (`Source/LitoPDF/Pdf/EmbeddedFiles.cs`):
 `DocumentMetadata.Attachments`, or `metadata.Attach(fileName, bytes, mimeType, relationship, description, creationDate,
 modifiedDate)`; `AttachmentRelationship` is `Source`, `Data`, `Alternative`, `Supplement` or `Unspecified`.
 
@@ -238,7 +238,7 @@ Features beyond what Skia can write go to `ICanvas` as calls the Skia canvases i
 
 ### Form fields
 
-Interactive form fields (AcroForm, ISO 32000-1 section 12.7; WI-07357) are elements of the fluent API
+Interactive form fields (AcroForm, ISO 32000-1 section 12.7) are elements of the fluent API
 (`Fluent/FormFieldExtensions.cs`): `TextField(name, TextFieldOptions)` (single-line or multi-line, default value, read-only,
 max length, font size, tooltip), `CheckBox(name, isChecked)`, `RadioButton(group, value, selected)` and
 `SignatureField(name)`. The field covers the space the parent gives the element; borders and labels are ordinary content.
@@ -250,7 +250,7 @@ content only); the own writer collects the widgets in `Pdf/Forms/PdfForm.cs` and
   several times (same name = same field, same kind required) and for every radio group. Widgets: `/F 4` (print), `/P`,
   `/Rect` (bounding box of the element), `/AP` with only `/N`; check boxes and radio buttons `/MK /CA (4)` (check style), a
   stroked check mark as the on state and an empty `/Off` state. No `NeedAppearances`, no actions, no JavaScript.
-- **Values and flags** follow Intercom's former post-processor (`docs/intercom-migration-forms.md`): text `/V ()` when empty,
+- **Values and flags** follow the former post-processor of the host application (`docs/forms-compatibility.md`): text `/V ()` when empty,
   single-line DoNotScroll (`/Ff 8388608`), multi-line `/Ff 4096`; radio groups `/Ff 32768` with `/V /Off` until chosen;
   check boxes `/Yes` / `/Off`; signature fields `/FT /Sig` without a value. A default value is written as `/V` and `/DV`.
 - **Form font**: text fields use `/DA (/Lato <size> Tf 0 g)` with `/DR` holding an embedded subset of Lato Regular
@@ -268,14 +268,14 @@ content only); the own writer collects the widgets in `Pdf/Forms/PdfForm.cs` and
   documents therefore keep their fields empty (appearance without marks), and the parity check passes unchanged. A golden
   document with a filled field would need either `annotationMode: ENABLE` in pdf.js plus `init_forms()` in PDFium, or a
   `KNOWN_DIFFERENCES` entry for its page.
-- **Tagged PDF** (WI-07356): every widget gets a `Form` structure element of its own in the current scope, whose only kid is an OBJR to the widget, and `/StructParent` on the widget (`StructureTree.AddWidgetAnnotation`); pages with widgets get `/Tabs /S`; the field's `/TU` (tooltip) is its accessible name, and PDF/UA-1 refuses a field without one. Labels next to fields stay ordinary tagged text. The golden `acceptance-protocol` passes veraPDF PDF/UA-1, 2a and 3a.
+- **Tagged PDF**: every widget gets a `Form` structure element of its own in the current scope, whose only kid is an OBJR to the widget, and `/StructParent` on the widget (`StructureTree.AddWidgetAnnotation`); pages with widgets get `/Tabs /S`; the field's `/TU` (tooltip) is its accessible name, and PDF/UA-1 refuses a field without one. Labels next to fields stay ordinary tagged text. The golden `acceptance-protocol` passes veraPDF PDF/UA-1, 2a and 3a.
 - **Encryption** (`DocumentMetadata.Encryption`): fields, widgets, the AcroForm and the appearance streams are written through the`n  writer like every object, so their strings (`/T`, `/TU`, `/V`, `/DV`, `/DA`) and streams are encrypted; the form font's`n  program, compressed once per process, is encrypted per document.`n- Tests: `LitoPDF.UnitTests/Pdf/FormFieldTests.cs` (fields read back with PdfPig, appearances, form font, PDF/A, tagging, encryption,
-  determinism) and the Intercom compatibility harness `IntercomAcceptanceForm.cs` (faithful copies of Intercom's reader of the signed
+  determinism) and the compatibility harness `ReferenceAcceptanceForm.cs` (faithful copies of the host application's reader of the signed
   protocol and of its form filler).
 
 ### Merging, layers and encryption
 
-`PdfMerge` (WI-07357) composes one PDF from LitoPDF documents and existing PDFs: whole documents or selected pages
+`PdfMerge` composes one PDF from LitoPDF documents and existing PDFs: whole documents or selected pages
 (`PageSelection`), optionally each part under a top-level bookmark; `Underlay`/`Overlay` draw pages of a PDF (a
 letterhead, a stamp) under or over the output pages as Form XObjects (`PdfLayer.Repeat` the same page, `PdfLayer.PerPage`
 page n on page n, `OnPages` to restrict). `Document.Merge(...)` is the short form.
@@ -328,7 +328,7 @@ pwsh scripts/render-compare.ps1 -PdfDir <dir>                    # existing PDFs
   - **pages**: page count, page size in points (within one reference pixel) and no renderer error or warning;
   - **raster**: each page against LitoPDF's own Skia raster (`LitoPDF.GoldenDocuments images <dir> --dpi 150`);
   - **parity**: each page against the same renderer's drawing of the Skia-writer PDF (`export --writer skia`). Same
-    rasterizer, so only the PDF content can differ. This check lives as long as the Skia writer (until WI-07355).
+    rasterizer, so only the PDF content can differ. This check lives as long as the Skia writer (until the Skia writer is removed).
 - Comparison (`scripts/render-compare/python/compare.py`): a pixel matches when every channel lies within the range of
   that channel in the (2r+1)² neighbourhood of the other image, checked both ways; it differs when it lies more than T
   outside. A differing pixel whose 2 × 2 block differs completely is a core pixel; the **blob** is the largest number of
@@ -366,7 +366,7 @@ pwsh scripts/render-compare.ps1 -PdfDir <dir>                    # existing PDFs
 
 ## Text layout: line breaking and alignment
 
-WI-07360 (code: `Drawing/LineBreaking.cs`, `Elements/Text/Items/TextBlockSpan.cs`, `Elements/Text/TextBlock.cs`):
+Line breaking (code: `Drawing/LineBreaking.cs`, `Elements/Text/Items/TextBlockSpan.cs`, `Elements/Text/TextBlock.cs`):
 
 - **Line breaking** follows Unicode UAX #14 for a documented subset of classes (pair rules, see `LineBreaking`): after
   a run of spaces (which hang at the end of the line and are not measured), after U+200B zero width space, after a
@@ -377,7 +377,7 @@ WI-07360 (code: `Drawing/LineBreaking.cs`, `Elements/Text/Items/TextBlockSpan.cs
   characters (never inside a cluster) only when no opportunity fits and it is the first item of the line, i.e. when it
   alone is wider than the line. Not covered: ideographic scripts and Thai (they break between characters only by that
   emergency rule), quotation and bracket classes. A full line-break class table (UCD `LineBreak.txt`) was not taken: the
-  pair rules above cover the business text of Intercom, and the table with the full rule set would be several times the
+  pair rules above cover business text, and the table with the full rule set would be several times the
   code. `WrapAnywhere()` still breaks anywhere.
 - **Soft hyphens and zero width spaces** are not drawn (HarfBuzz gives them the space glyph with no advance, which text
   extraction would read as a space); the hyphen drawn at a soft-hyphen break stands for no text, so copied text reads
@@ -395,7 +395,7 @@ WI-07360 (code: `Drawing/LineBreaking.cs`, `Elements/Text/Items/TextBlockSpan.cs
 
 ## Generation: passes, memory, settings and concurrency
 
-WI-07358 (code: Drawing/DocumentGenerator.cs, Drawing/DocumentSettings.cs, Elements/Text/TextBlock.cs):
+Performance and scalability (code: Drawing/DocumentGenerator.cs, Drawing/DocumentSettings.cs, Elements/Text/TextBlock.cs):
 
 - **Passes.** A document is laid out and drawn in **one pass** unless something on a page depends on later pages: a page
   number other than the current one (TotalPages, section page numbers; TextBlockPageNumber.DependsOnLaterPages) or a
@@ -441,7 +441,7 @@ and reads the operating system's peak counters (Windows peak working set and pea
 
 **Peak memory and the GC configuration.** The workstation GC lets a process allocate its *gen0 budget* before it
 collects, and .NET sizes that budget from the CPU's largest cache (about half of the L3), not from the work.
-Measured on .NET 10 (WI-07358, diagnostic runs on the diag/peak-memory branch): 6 MB on a notebook CPU with a 12 MB L3,
+Measured on .NET 10 (diagnostic runs on the diag/peak-memory branch): 6 MB on a notebook CPU with a 12 MB L3,
 80 MB on a GitHub runner's Xeon Platinum 8573C (260 MB L3). The 5 000-row grid export allocates 125 MB, so a one-shot
 process with an 80 MB budget collects only twice and holds the garbage: for the same code the peak was 204–216 MB on
 Xeon runners (8573C, 6975P-C), 138 MB on an AMD EPYC 9V74 runner and 129 MB on the notebook; with the gen0 budget
@@ -459,7 +459,7 @@ the GC's and native working memory.
   the runtime chose and the cache size of the runner) is **what an application with default GC settings sees on that
   machine**. It is informative and never gates.
 - **Production is not the reference.** The one-vCPU App Service plan (P0v3) very likely runs on server CPUs with a large
-  L3 as well, so Intercom with default GC settings sees roughly the host-default peak of a large-L3 runner, not the
+  L3 as well, so an application with default GC settings sees roughly the host-default peak of a large-L3 runner, not the
   reference peak. In a long-running service the gen0 budget is shared by all its requests (an export adds its own
   in-flight memory plus whatever of the budget is not yet used), but a burst of garbage up to the budget is normal.
 - **Bounding it in an application:** set the environment variable `DOTNET_GCgen0size` (hex bytes, e.g. `0x1000000` =
@@ -494,7 +494,7 @@ dotnet LitoPDF.Benchmarks/bin/Release/net10.0/LitoPDF.Benchmarks.dll gate       
 
 - Results: `benchmarks/results/results.json` (git-ignored; per scenario mean, allocated bytes, peak memory,
   environment) plus the BenchmarkDotNet reports in `benchmarks/results/bdn`.
-- Goals (`goals` in the baseline, WI-07358): absolute limits per scenario. The 5 000-row grid export may allocate and
+- Goals (`goals` in the baseline): absolute limits per scenario. The 5 000-row grid export may allocate and
   peak at most 150 MB (over **fails**; the peak with the reference gen0 budget, see above) and should take at most
   2.2 s (over warns); the acceptance protocol at most 100 ms (warns). `pwsh scripts/benchmarks-linux.ps1 -Cpus 1 -OutName linux-1cpu` runs the container on one CPU, like
   production.

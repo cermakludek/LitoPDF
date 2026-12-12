@@ -17,7 +17,7 @@ public static class Fixed
     {
         Title = title,
         Author = "LitoPDF golden documents",
-        Subject = "WI-07351",
+        Subject = "Golden document for tests and benchmarks",
         Creator = "LitoPDF.GoldenDocuments",
         CreationDate = Timestamp,
         ModifiedDate = Timestamp,

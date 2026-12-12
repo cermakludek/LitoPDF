@@ -27,7 +27,7 @@ public sealed class InvoiceRequest : IDocument
         var metadata = Fixed.Metadata("Požadavek na fakturaci IRQ-00017");
         metadata.XmpProperties.Add(new XmpProperty(Fixed.XmpNamespace, "lpgd", "DocumentCode", "IRQ-00017")
         {
-            Description = "Business code of the document in Intercom",
+            Description = "Business code of the document",
             SchemaDescription = "LitoPDF golden documents",
         });
         return metadata;
@@ -39,7 +39,7 @@ public sealed class InvoiceRequest : IDocument
         page.Margin(40);
         page.DefaultTextStyle(x => x.FontSize(9.5f));
 
-        page.Header().Element(c => Parts.Header(c, "Požadavek na fakturaci", "IRQ-00017", "Projekt PRJ-00262 · Informační systém Intercom"));
+        page.Header().Element(c => Parts.Header(c, "Požadavek na fakturaci", "IRQ-00017", "Projekt PRJ-00262 · Informační systém Meridian"));
 
         page.Content().PaddingVertical(12).Column(column =>
         {
@@ -48,7 +48,7 @@ public sealed class InvoiceRequest : IDocument
             column.Item().Row(row =>
             {
                 row.Spacing(20);
-                row.RelativeItem().Element(c => Parts.Party(c, "Dodavatel", "Intelis s.r.o.",
+                row.RelativeItem().Element(c => Parts.Party(c, "Dodavatel", "Alfaris s.r.o.",
                     "Vinohradská 1511/230, 100 00 Praha 10", "IČO 12345678, DIČ CZ12345678"));
                 row.RelativeItem().Element(c => Parts.Party(c, "Odběratel", "Zákazník a.s.",
                     "Žižkova 42, 602 00 Brno", "IČO 87654321, DIČ CZ87654321"));

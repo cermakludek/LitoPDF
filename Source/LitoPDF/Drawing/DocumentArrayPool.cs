@@ -5,7 +5,7 @@ using System.Numerics;
 namespace LitoPDF.Drawing
 {
     /// <summary>
-    /// Arrays reused within one document (WI-07358): the shaping results of the text still to be drawn. A document is
+    /// Arrays reused within one document: the shaping results of the text still to be drawn. A document is
     /// generated on one thread, and at any moment only the text of a few pages is shaped and not yet drawn, so a plain
     /// stack per power-of-two size keeps exactly as many arrays as that peak needs. <c>ArrayPool.Shared</c> is no good here:
     /// it keeps only a few arrays per size and core (on the one core of production most returns would be dropped, and

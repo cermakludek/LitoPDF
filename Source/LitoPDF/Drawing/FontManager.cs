@@ -121,7 +121,7 @@ namespace LitoPDF.Drawing
         /// The bytes of an embedded resource as SKData. A resource of an assembly that stays loaded for the life of the
         /// process (not collectible) is an UnmanagedMemoryStream over the mapped assembly image: the SKData then points
         /// at that memory instead of copying it, so the 18 default Lato styles (12 MB) cost neither a native copy nor
-        /// resident pages until a font is actually read (WI-07358, peak memory). Otherwise the bytes are copied.
+        /// resident pages until a font is actually read (peak memory). Otherwise the bytes are copied.
         /// </summary>
         private static unsafe SKData EmbeddedResourceData(Stream stream, Assembly assembly)
         {

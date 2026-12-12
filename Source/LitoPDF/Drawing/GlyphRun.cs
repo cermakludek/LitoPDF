@@ -4,7 +4,7 @@ using SkiaSharp;
 namespace LitoPDF.Drawing
 {
     /// <summary>
-    /// One line fragment of shaped text in one font, as a canvas draws it (WI-07352).
+    /// One line fragment of shaped text in one font, as a canvas draws it.
     /// Unlike an <see cref="SKTextBlob"/> it keeps the link between glyphs and the characters they stand for,
     /// which a PDF writer needs for the ToUnicode map (copy, search and accessibility of the text).
     /// </summary>
@@ -60,7 +60,7 @@ namespace LitoPDF.Drawing
         }
 
         /// <summary>
-        /// A run of <paramref name="count"/> glyphs in arrays from the shared pools (WI-07358): a run lives only while a
+        /// A run of <paramref name="count"/> glyphs in arrays from the shared pools: a run lives only while a
         /// canvas draws it, so the drawing code gives the arrays back with <see cref="Return"/> afterwards.
         /// </summary>
         internal static GlyphRun Rent(SKFont font, string text, int count) => new(font,

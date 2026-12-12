@@ -1,6 +1,6 @@
 # LitoPDF.RegressionTests
 
-Regression tests over the golden documents of `LitoPDF.GoldenDocuments` (WI-07351). Every document in
+Regression tests over the golden documents of `LitoPDF.GoldenDocuments`. Every document in
 `GoldenCatalog.All` is a test case of three fixtures (category `Regression`; heavy documents also `Slow`):
 
 | Fixture | What it checks |

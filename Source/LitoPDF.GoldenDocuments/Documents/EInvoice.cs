@@ -21,7 +21,7 @@ public enum EInvoiceFormat
 
 /// <summary>
 /// A tax invoice (faktura – daňový doklad) between two fictitious Czech companies, as a hybrid e-invoice: the visible
-/// PDF/A-3 document and the same data as structured XML embedded in it (WI-07357). The page and the XML come from one
+/// PDF/A-3 document and the same data as structured XML embedded in it. The page and the XML come from one
 /// model (<see cref="EInvoiceData"/>), so they always agree. The document is PDF/A-3 by nature: PDF/A-3a and PDF/UA-1
 /// (tagged, as ISDOC.PDF asks) unless the export asks for PDF/A-3b or 3u; PDF/A-2 cannot carry it
 /// (<see cref="GoldenDocument.PdfA3Only"/>).

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-    <!-- Performance benchmarks over the golden documents, peak memory measurement and the regression gate (WI-07351).
+    <!-- Performance benchmarks over the golden documents, peak memory measurement and the regression gate.
          Usage: Program.cs and CONTRIBUTING.md (section Benchmarks).
          Must run in Release: BenchmarkDotNet refuses non-optimized builds. -->
     <PropertyGroup>

@@ -63,7 +63,7 @@ namespace LitoPDF.Pdf.Objects
         /// <summary>How <see cref="WriteCompressedStream(PdfDictionary, ReadOnlySpan{byte})"/> compresses; <see cref="PdfCompression.None"/> writes the data as it is.</summary>
         public PdfCompression Compression { get; init; } = PdfCompression.Optimal;
 
-        /// <summary>Encrypts every string and stream written from now on (WI-07357); null writes them as they are.</summary>
+        /// <summary>Encrypts every string and stream written from now on; null writes them as they are.</summary>
         public Security.PdfEncryptor? Encryptor { get; init; }
 
         /// <summary>The zlib level of a compression setting other than <see cref="PdfCompression.None"/>.</summary>

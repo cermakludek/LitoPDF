@@ -5,7 +5,7 @@ using LitoPDF.Pdf.Tagging;
 namespace LitoPDF.Elements
 {
     /// <summary>
-    /// Gives its content a structure type in a tagged PDF (WI-07356): a list, list item, label, body, paragraph, table or a
+    /// Gives its content a structure type in a tagged PDF: a list, list item, label, body, paragraph, table or a
     /// figure with an alternative text. The element itself is the key of its structure element, so content continuing on
     /// the next page stays in the same element. Without tagging it only draws its child.
     /// </summary>

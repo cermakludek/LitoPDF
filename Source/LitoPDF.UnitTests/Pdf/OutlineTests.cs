@@ -18,7 +18,7 @@ using UglyToad.PdfPig.Outline.Destinations;
 namespace LitoPDF.UnitTests.Pdf
 {
     /// <summary>
-    /// Document outline (bookmarks) of LitoPDF's own writer (WI-07355): explicit bookmarks and headings, read back with
+    /// Document outline (bookmarks) of LitoPDF's own writer: explicit bookmarks and headings, read back with
     /// PdfPig and from the raw objects.
     /// </summary>
     [TestFixture]

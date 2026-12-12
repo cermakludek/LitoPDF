@@ -12,7 +12,7 @@ namespace LitoPDF.Helpers
             NativeDependencyCompatibilityChecker.Test();
         }
 
-        // thread-safe (WI-07358): documents with placeholders may be composed on several threads at once
+        // thread-safe: documents with placeholders may be composed on several threads at once
         public static readonly Random Random = System.Random.Shared;
 
         #region Word Cache

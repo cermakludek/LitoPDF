@@ -8,7 +8,7 @@ using SkiaSharp;
 namespace LitoPDF.Pdf.Fonts
 {
     /// <summary>
-    /// Turns a typeface and the glyphs a document draws with it into an <see cref="EmbeddedFont"/> (WI-07352):
+    /// Turns a typeface and the glyphs a document draws with it into an <see cref="EmbeddedFont"/>:
     /// a subset keeping the original glyph IDs, widths, the ToUnicode CMap and the font descriptor values.
     /// </summary>
     /// <remarks>

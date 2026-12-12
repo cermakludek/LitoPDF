@@ -1,4 +1,4 @@
-"""Page comparison of scripts/render-compare.ps1 (WI-07352).
+"""Page comparison of scripts/render-compare.ps1.
 
     python compare.py <reference raster dir> <renders dir> <parity renders dir> <output dir> <dpi> <renderer> ...
 

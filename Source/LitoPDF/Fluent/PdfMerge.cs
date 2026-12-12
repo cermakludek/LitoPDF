@@ -11,7 +11,7 @@ using LitoPDF.Pdf.Reading;
 namespace LitoPDF.Fluent
 {
     /// <summary>
-    /// Composes one PDF from LitoPDF documents and existing PDF files (WI-07357): whole documents or selected pages in the
+    /// Composes one PDF from LitoPDF documents and existing PDF files: whole documents or selected pages in the
     /// order they are added, layers (a letterhead, a watermark) drawn under or over the pages, form fields flattened,
     /// outlines kept, optional AES-256 encryption.
     /// </summary>

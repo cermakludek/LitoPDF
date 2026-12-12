@@ -23,7 +23,7 @@ public sealed class SmallDocument : IDocument
             column.Item().Text("Vážený zákazníku, oznamujeme Vám, že termín předání díla se posouvá na 15. 1. 2027. " +
                                "Důvodem je rozšíření rozsahu o modul Dovolené, který byl schválen změnovým řízením.");
             column.Item().Text("S pozdravem").Italic();
-            column.Item().Text("Intelis s.r.o.");
+            column.Item().Text("Alfaris s.r.o.");
         });
     });
 }

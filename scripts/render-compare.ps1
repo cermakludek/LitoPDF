@@ -2,7 +2,7 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-    Renders the golden documents with poppler, PDFium and pdf.js and compares every page with LitoPDF's own raster (WI-07352).
+    Renders the golden documents with poppler, PDFium and pdf.js and compares every page with LitoPDF's own raster.
 
 .DESCRIPTION
     Answers "does the PDF of LitoPDF's own writer look right in real viewers" the same way locally (Windows, Linux, macOS)

@@ -15,7 +15,7 @@ using UglyToad.PdfPig;
 
 namespace LitoPDF.UnitTests.Pdf
 {
-    /// <summary>Text and images written by LitoPDF's own writer (WI-07352): extraction, fonts, fake styles, image XObjects.</summary>
+    /// <summary>Text and images written by LitoPDF's own writer: extraction, fonts, fake styles, image XObjects.</summary>
     [TestFixture]
     [NonParallelizable]
     public class PdfWriterTextAndImageTests

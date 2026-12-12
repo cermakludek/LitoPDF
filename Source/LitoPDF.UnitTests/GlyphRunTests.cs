@@ -9,7 +9,7 @@ using NUnit.Framework;
 namespace LitoPDF.UnitTests
 {
     /// <summary>
-    /// The glyph run keeps the characters of every glyph, which the PDF writer turns into the ToUnicode map (WI-07352).
+    /// The glyph run keeps the characters of every glyph, which the PDF writer turns into the ToUnicode map.
     /// </summary>
     [TestFixture]
     public class GlyphRunTests

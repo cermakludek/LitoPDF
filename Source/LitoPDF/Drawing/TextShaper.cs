@@ -84,7 +84,7 @@ namespace LitoPDF.Drawing
             var lastCluster = length > 0 ? glyphInfos[length - 1].Cluster : 0;
             var letterSpacing = (TextStyle.LetterSpacing ?? 0) * (TextStyle.Size ?? 16);
 
-            // pooled per document (WI-07358): the result is given back when its text is drawn (TextShapingResult.Release)
+            // pooled per document: the result is given back when its text is drawn (TextShapingResult.Release)
             var glyphs = length == 0 ? [] : _fontManager.GlyphArrays.Rent(length);
 
             for (var i = 0; i < length; i++)
@@ -174,7 +174,7 @@ namespace LitoPDF.Drawing
 
         void PopulateBufferWithText(Buffer buffer, string text)
         {
-            // UTF-16, so the cluster of every glyph is an index into the .NET string (needed for ToUnicode, WI-07352);
+            // UTF-16, so the cluster of every glyph is an index into the .NET string (needed for ToUnicode);
             // the encoding does not change the shaping result
             buffer.AddUtf16(text);
         }
@@ -190,7 +190,7 @@ namespace LitoPDF.Drawing
     {
         public ushort Codepoint;
 
-        // which bearings are known: 32 bytes per glyph instead of 40 with two nullable floats (WI-07358); the shaping
+        // which bearings are known: 32 bytes per glyph instead of 40 with two nullable floats; the shaping
         // results of a document are kept until its text is drawn
         private byte _bearings;
         private const byte HasRBearing = 1, HasLBearing = 2;
@@ -310,7 +310,7 @@ namespace LitoPDF.Drawing
         private bool _released;
 
         /// <summary>
-        /// Gives the pooled arrays back (WI-07358). Called by the span that owns the result when its text is drawn for good;
+        /// Gives the pooled arrays back. Called by the span that owns the result when its text is drawn for good;
         /// the result must not be used afterwards.
         /// </summary>
         internal void Release()

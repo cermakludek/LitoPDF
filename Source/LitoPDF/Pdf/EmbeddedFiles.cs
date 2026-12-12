@@ -8,7 +8,7 @@ using LitoPDF.Pdf.Objects;
 namespace LitoPDF.Pdf
 {
     /// <summary>
-    /// Writes the document's attachments (<see cref="DocumentMetadata.Attachments"/>, WI-07357): for each file an embedded
+    /// Writes the document's attachments (<see cref="DocumentMetadata.Attachments"/>): for each file an embedded
     /// file stream (ISO 32000-1 section 7.11.4) and a file specification (7.11.3) with <c>/AFRelationship</c>
     /// (ISO 19005-3 annex E.3; ISO 32000-2 section 7.11.3); then the <c>EmbeddedFiles</c> name tree (7.7.4, 7.9.6) and
     /// the catalog's associated files <c>/AF</c> (ISO 19005-3 section 6.8). ISO 19005-3 6.8 asks for <c>/F</c> and

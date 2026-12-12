@@ -220,7 +220,7 @@ namespace LitoPDF.UnitTests.Pdf.Fonts
         }
 
         /// <summary>
-        /// Writes subsets for an independent check with fontTools (see docs/sources-log.md, WI-07352):
+        /// Writes subsets for an independent check with fontTools (see docs/sources-log.md):
         /// set LITOPDF_FONT_DUMP to a directory, run this test, then run <c>ttx</c> over the files.
         /// </summary>
         [Test, Explicit("writes files for external validation")]

@@ -9,7 +9,7 @@ namespace LitoPDF.GoldenDocuments.Documents;
 /// Edge case: right-to-left content direction (<c>ContentFromRightToLeft</c> on the page) with Latin text. Rows,
 /// tables and inline text mirror: the first row item and the first table column are on the right, text aligns right.
 /// The default font Lato has no Hebrew or Arabic glyphs (a missing glyph throws), so real right-to-left scripts
-/// come with the font fallback of WI-07353; until then this document covers the mirrored layout only.
+/// come with a font fallback; until then this document covers the mirrored layout only.
 /// </summary>
 public sealed class RightToLeftLayout : IDocument
 {

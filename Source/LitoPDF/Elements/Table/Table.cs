@@ -358,7 +358,7 @@ namespace LitoPDF.Elements.Table
 
             return Columns.Select(x => x.Width).ToArray();
         }
-        // Reused by every PlanLayout of this table (WI-07358): a plan is used before the next one is made (Measure, then
+        // Reused by every PlanLayout of this table: a plan is used before the next one is made (Measure, then
         // Draw), and a table never plans itself again while it measures or draws its cells. The command objects are
         // recycled too; nobody keeps them after the plan is used.
         private readonly List<TableCellRenderingCommand> _plan = [];

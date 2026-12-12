@@ -47,7 +47,7 @@ namespace LitoPDF.Drawing
         }
 
         /// <summary>
-        /// The document as a PDF of the own writer for a merge (WI-07357), whatever <see cref="Settings.PdfWriter"/> says;
+        /// The document as a PDF of the own writer for a merge, whatever <see cref="Settings.PdfWriter"/> says;
         /// without its encryption, which only the merged output may have.
         /// </summary>
         internal static byte[] GeneratePdfForImport(IDocument document)
@@ -503,7 +503,7 @@ namespace LitoPDF.Drawing
     }
 
     /// <summary>
-    /// Cancellation and limits of one generation (WI-07358): the caller's token, the time limit of the settings, and the
+    /// Cancellation and limits of one generation: the caller's token, the time limit of the settings, and the
     /// resolved settings themselves. Checked once per page.
     /// </summary>
     internal sealed class GenerationControl(CancellationToken stop, CancellationToken caller, CancellationToken timeout, ResolvedSettings settings)

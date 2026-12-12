@@ -1,5 +1,5 @@
 <Project>
-  <!-- Settings of the packable (shipped) libraries; a project opts in with IsPackable=true (WI-07348). -->
+  <!-- Settings of the packable (shipped) libraries; a project opts in with IsPackable=true. -->
   <PropertyGroup Condition="'$(IsPackable)' == 'true'">
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- Missing XML comments on public members are tracked as a separate cleanup, not a build break. -->

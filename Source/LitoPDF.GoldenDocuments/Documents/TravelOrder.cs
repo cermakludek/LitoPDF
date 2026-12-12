@@ -41,7 +41,7 @@ public sealed class TravelOrder : IDocument
                 fields.Item().Element(c => Parts.Field(c, "Místo jednání:", "ul. Świętego Wawrzyńca 22, 31-060 Kraków"));
                 fields.Item().Element(c => Parts.Field(c, "Doba cesty:", "7. 12. 2026 6:30 – 9. 12. 2026 19:45"));
                 fields.Item().Element(c => Parts.Field(c, "Spolucestující:", "Jiří Novotný"));
-                fields.Item().Element(c => Parts.Field(c, "Projekt:", "PRJ-00262 Intercom"));
+                fields.Item().Element(c => Parts.Field(c, "Projekt:", "PRJ-00262 Meridian"));
             });
 
             column.Item().Text("Průběh cesty").FontSize(12).SemiBold();

@@ -27,7 +27,7 @@ namespace LitoPDF.Fluent
         }
 
         /// <summary>
-        /// Starts a merge of whole documents into one PDF, in the given order (WI-07357). Add existing PDFs, page
+        /// Starts a merge of whole documents into one PDF, in the given order. Add existing PDFs, page
         /// selections, layers and encryption on the returned <see cref="PdfMerge"/>, then call <c>GeneratePdf</c>.
         /// </summary>
         public static PdfMerge Merge(params IDocument[] documents)
@@ -38,7 +38,7 @@ namespace LitoPDF.Fluent
             return merge;
         }
 
-        /// <summary>Starts a merge of whole existing PDFs into one, in the given order (WI-07357); see <see cref="PdfMerge"/>.</summary>
+        /// <summary>Starts a merge of whole existing PDFs into one, in the given order; see <see cref="PdfMerge"/>.</summary>
         public static PdfMerge Merge(params PdfSource[] sources)
         {
             var merge = PdfMerge.Create();

@@ -15,7 +15,7 @@ using UglyToad.PdfPig;
 namespace LitoPDF.UnitTests.Pdf
 {
     /// <summary>
-    /// Tagged PDF and PDF/UA-1 of LitoPDF's own writer (WI-07356): the structure tree read back from the objects, marked
+    /// Tagged PDF and PDF/UA-1 of LitoPDF's own writer: the structure tree read back from the objects, marked
     /// content against the parent tree, artifacts, links, figures, lists, tables over several pages, and the output of
     /// untagged documents unchanged by the semantic calls.
     /// </summary>

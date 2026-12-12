@@ -1,16 +1,16 @@
 # ADR 0002: LitoPDF reads existing PDFs with its own managed parser
 
-- Status: accepted (2026-12-10, WI-07357)
-- Deciders: Intelis
+- Status: accepted (2026-12-10)
+- Deciders: LitoPDF maintainers
 
 ## Context
 
-Stage B3 (WI-07357) merges documents: whole PDFs and selected pages of existing files and of LitoPDF documents are
+Stage B3 merges documents: whole PDFs and selected pages of existing files and of LitoPDF documents are
 concatenated into one output, and pages of a PDF (a letterhead) are drawn under or over generated pages. That needs a
 reader of existing PDFs that hands the writer (ADR 0001) the objects of a page: its dictionary, its resources (fonts,
 images, Form XObjects), its content streams and annotations, as they are in the file.
 
-Inputs Intercom will see: scanned contracts (big JPEG/JBIG2/CCITT images, often a single page per object), PDFs saved
+Inputs a business application will see: scanned contracts (big JPEG/JBIG2/CCITT images, often a single page per object), PDFs saved
 from Word and Excel (PDF 1.7 with cross-reference streams and object streams), PDF/A from other tools (LibreOffice,
 Adobe, scanners), LitoPDF's own output, and "protected" PDFs that open without a password but carry an owner password
 and permission flags (RC4-128, AES-128 or AES-256).
@@ -78,7 +78,7 @@ file length, the page offset hint table and the shared object hint table (bit-pa
 a second cross-reference section; all offsets in the hints are known only after the whole file is laid out. LitoPDF's
 writer streams pages to the output as they finish, so linearization means buffering the whole document, ordering objects
 by page, writing twice with fixed-width placeholders and checking against `qpdf --check-linearization`. Estimate 5–8
-days including tests and viewer checks. Benefit for Intercom is small: documents are generated on request and
+days including tests and viewer checks. The benefit is small: documents are generated on request and
 downloaded whole (tens to hundreds of kB), not streamed page by page from a web server. Post-processing with
 `qpdf --linearize` is not acceptable either (no native dependency in the package). Revisit if large documents are served
 for in-browser viewing with HTTP range requests.

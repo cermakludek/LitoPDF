@@ -1,6 +1,6 @@
 using LitoPDF.Benchmarks;
 
-// LitoPDF benchmarks (WI-07351). Run from Source/ in Release:
+// LitoPDF benchmarks. Run from Source/ in Release:
 //   dotnet run -c Release --project LitoPDF.Benchmarks -- run [--ci] [--out <dir>] [--scenario <name> ...]
 //       BenchmarkDotNet (time, allocations) + peak memory in fresh processes -> <out>/results.json
 //       --ci: short tuned job for CI; without it BenchmarkDotNet's full default job.

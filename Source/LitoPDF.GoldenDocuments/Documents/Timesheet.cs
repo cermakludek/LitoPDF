@@ -12,7 +12,7 @@ namespace LitoPDF.GoldenDocuments.Documents;
 /// </summary>
 public sealed class Timesheet : IDocument
 {
-    private static readonly string[] Projects = ["PRJ-00262 Intercom", "PRJ-00187 Portál zákazníka", "PRJ-00301 Účetní rozhraní"];
+    private static readonly string[] Projects = ["PRJ-00262 Meridian", "PRJ-00187 Portál zákazníka", "PRJ-00301 Účetní rozhraní"];
 
     private static readonly string[] Tasks =
     [

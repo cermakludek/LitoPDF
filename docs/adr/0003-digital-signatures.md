@@ -1,12 +1,12 @@
 # ADR 0003: PAdES digital signatures (design, not implemented)
 
-- Status: proposed (2026-12-10, WI-07357 analysis; implementation is a separate work item)
-- Deciders: Intelis
+- Status: proposed (2026-12-10, analysis only; implementation is a separate piece of work)
+- Deciders: LitoPDF maintainers
 
 ## Context
 
-Intercom documents (acceptance protocols, contracts, orders) are to be signed electronically, by a person (a qualified
-certificate or a remote signing service) or by Intercom itself (an electronic seal). The forms stage (WI-07357, AcroForm)
+Business documents (acceptance protocols, contracts, orders) are to be signed electronically, by a person (a qualified
+certificate or a remote signing service) or by the issuing organisation itself (an electronic seal). The forms stage (AcroForm)
 adds empty signature fields (`/FT /Sig` widgets) to generated documents. A signature must be a PAdES signature
 (ETSI EN 319 142-1, baseline profiles B-B, B-T, B-LT, B-LTA) so that Adobe Acrobat, the EU DSS validator and Czech
 authorities accept it, and it must keep PDF/A-2/3 conformance (ISO 19005-2 section 6.4.3: CAdES-based signatures only).

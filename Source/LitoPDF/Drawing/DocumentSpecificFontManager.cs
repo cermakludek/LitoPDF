@@ -29,7 +29,7 @@ namespace LitoPDF.Drawing
 
         private readonly Dictionary<SKFont, Dictionary<int, bool>> _glyphAvailability = new();
 
-        /// <summary>Glyph arrays of the shaping results of this document, reused once a text is drawn (WI-07358).</summary>
+        /// <summary>Glyph arrays of the shaping results of this document, reused once a text is drawn.</summary>
         internal DocumentArrayPool<ShapedGlyph> GlyphArrays { get; } = new();
 
         /// <summary>Cluster-end arrays of the shaping results of this document.</summary>
@@ -303,7 +303,7 @@ namespace LitoPDF.Drawing
         }
 
         // Each of these is asked for every span measured or drawn: look the value up first, so the factory lambda (which
-        // captures this manager) is allocated only when the value is created (WI-07358).
+        // captures this manager) is allocated only when the value is created.
 
         internal FontMetrics ToFontMetrics(TextStyle style)
         {
@@ -375,7 +375,7 @@ namespace LitoPDF.Drawing
                 SafeToDisposeAtSubsetTime.Add(face);
                 SafeToDisposeAtSubsetTime.Add(harfBuzzBlob);
                 SafeToDisposeAtSubsetTime.Add(typefaceStream);
-                // shaping in the font's own design units: advances and kerning are exact (WI-07360). A scale of 512 per em
+                // shaping in the font's own design units: advances and kerning are exact. A scale of 512 per em
                 // rounded every advance to 1/512 em, up to 0.01 pt per glyph at 10 pt, which added up along a line
                 var unitsPerEm = typeface.UnitsPerEm > 0 ? typeface.UnitsPerEm : TextShaper.FontShapingScale;
                 font.SetScale(unitsPerEm, unitsPerEm);

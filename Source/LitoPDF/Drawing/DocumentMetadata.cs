@@ -162,7 +162,7 @@ namespace LitoPDF.Drawing
         }
 
         /// <summary>
-        /// How this document is generated (WI-07358): page and time limits, glyph check, caching, PDF writer, font subsetting
+        /// How this document is generated: page and time limits, glyph check, caching, PDF writer, font subsetting
         /// and fonts of its own. Null (default) or a property left at null takes the process-wide default of
         /// <see cref="LitoPDF.Settings"/>. Settings given to a <c>GeneratePdf</c> call replace these.
         /// </summary>

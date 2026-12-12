@@ -10,7 +10,7 @@ using SkiaSharp;
 namespace LitoPDF.Pdf.Images
 {
     /// <summary>
-    /// Implementation of <see cref="ImageEncoder.Encode(SKImage)"/> (WI-07352, docs/adr/0001-own-pdf-writer.md).
+    /// Implementation of <see cref="ImageEncoder.Encode(SKImage)"/> (docs/adr/0001-own-pdf-writer.md).
     /// <list type="bullet">
     /// <item>JPEG data is embedded unchanged with <c>DCTDecode</c> when a PDF reader decodes it the way Skia draws it
     /// (<see cref="CanPassThrough"/>).</item>

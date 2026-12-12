@@ -13,7 +13,7 @@ using UglyToad.PdfPig;
 namespace LitoPDF.RegressionTests;
 
 /// <summary>
-/// Every golden document generated as a tagged PDF/A-3a with PDF/UA-1 (WI-07356): generation succeeds with the semantic
+/// Every golden document generated as a tagged PDF/A-3a with PDF/UA-1: generation succeeds with the semantic
 /// calls the documents make, the output is byte-deterministic, the text is unchanged, the page count is that of the
 /// untagged document, and the structure tree has the expected shape (one table per table however many pages it spans).
 /// veraPDF checks PDF/UA-1, PDF/A-2a and 3a in scripts/validate-pdfs.ps1.

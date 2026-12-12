@@ -79,7 +79,7 @@ public sealed class ImagesDocument : IDocument
         {
             column.Spacing(6);
             column.Item().Text(caption).FontSize(8).FontColor(Colors.Grey.Darken2);
-            // tagged PDF and PDF/UA (WI-07356): the image or drawing is a figure described by its caption
+            // tagged PDF and PDF/UA: the image or drawing is a figure described by its caption
             column.Item().AlternativeText(caption).Element(content);
         });
 

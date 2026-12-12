@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace LitoPDF.Drawing
 {
     /// <summary>
-    /// How one document is generated (WI-07358): the page and time limits, the glyph check, caching and debugging, the PDF
+    /// How one document is generated: the page and time limits, the glyph check, caching and debugging, the PDF
     /// writer, the font subset callback and fonts of this document only. Every property left at null falls back to the
     /// process-wide default in <see cref="Settings"/> (or <see cref="FontManager"/>), read once when the generation starts,
     /// so a generation is not affected by another thread changing those defaults, nor by another document's settings.

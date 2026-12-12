@@ -18,7 +18,7 @@ using NUnit.Framework;
 namespace LitoPDF.UnitTests
 {
     /// <summary>
-    /// Per-document settings, cancellation, the time limit and output to a stream without seeking (WI-07358).
+    /// Per-document settings, cancellation, the time limit and output to a stream without seeking.
     /// </summary>
     public class GenerationSettingsTests
     {

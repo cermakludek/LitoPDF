@@ -17,15 +17,15 @@ using SkiaSharp;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Annotations;
 using UglyToad.PdfPig.Tokens;
-using static LitoPDF.UnitTests.Pdf.IntercomAcceptanceForm;
+using static LitoPDF.UnitTests.Pdf.ReferenceAcceptanceForm;
 
 namespace LitoPDF.UnitTests.Pdf
 {
     /// <summary>
-    /// Native AcroForm fields of LitoPDF's own writer (WI-07357): field and widget dictionaries read back with PdfPig, the
-    /// same names, types, flags and values Intercom's form writer produced, appearance streams, check box and radio states,
-    /// the form font, Czech default values, and the compatibility with Intercom's reader of the signed protocol
-    /// (<see cref="IntercomAcceptanceForm"/>). The external validation (veraPDF, qpdf, pdfcpu) runs over the golden
+    /// Native AcroForm fields of LitoPDF's own writer: field and widget dictionaries read back with PdfPig, the
+    /// same names, types, flags and values the former form writer of the host application produced, appearance streams, check box and radio states,
+    /// the form font, Czech default values, and the compatibility with the host application's reader of the signed protocol
+    /// (<see cref="ReferenceAcceptanceForm"/>). The external validation (veraPDF, qpdf, pdfcpu) runs over the golden
     /// acceptance protocol and over the PDFs these tests keep (<c>litopdf-writer/forms-*.pdf</c>).
     /// </summary>
     [TestFixture]
@@ -54,7 +54,7 @@ namespace LitoPDF.UnitTests.Pdf
         };
 
         private static byte[] Protocol(PdfConformance conformance = PdfConformance.None, PdfCompression compression = PdfCompression.Optimal) =>
-            PdfWriterScope.GenerateWithLitoPdf(IntercomAcceptanceForm.Protocol(Metadata(conformance, compression)));
+            PdfWriterScope.GenerateWithLitoPdf(ReferenceAcceptanceForm.Protocol(Metadata(conformance, compression)));
 
         private static IDocument Create(Action<ColumnDescriptor> content, DocumentMetadata? metadata = null) =>
             Document.Create(document => document.Page(page =>
@@ -96,10 +96,10 @@ namespace LitoPDF.UnitTests.Pdf
         #region Field dictionaries
 
         [Test]
-        public void Fields_HaveTheNamesTypesFlagsAndValuesOfIntercomsFormWriter()
+        public void Fields_HaveTheNamesTypesFlagsAndValuesOfTheFormerFormWriter()
         {
             var pdf = Protocol();
-            PdfWriterScope.Keep("forms-intercom-protocol", pdf);
+            PdfWriterScope.Keep("forms-reference-protocol", pdf);
             PdfFileChecks.CheckCrossReferenceTable(pdf);
 
             using var document = PdfDocument.Open(pdf);
@@ -120,7 +120,7 @@ namespace LitoPDF.UnitTests.Pdf
             foreach (var date in new[] { Fields.CustomerDate, Fields.SupplierDate })
             {
                 Get<NameToken>(document, fields[date], NameToken.Ft).Data.Should().Be("Tx");
-                Flags(document, fields[date]).Should().Be(DoNotScroll, "a single-line field does not scroll, as in Intercom");
+                Flags(document, fields[date]).Should().Be(DoNotScroll, "a single-line field does not scroll, as in the host application");
                 Get<StringToken>(document, fields[date], NameToken.Da).Data.Should().Be("/Lato 10 Tf 0 g");
             }
 
@@ -131,7 +131,7 @@ namespace LitoPDF.UnitTests.Pdf
                 Flags(document, fields[signature]).Should().BeNull();
             }
 
-            foreach (var (name, tooltip) in IntercomAcceptanceForm.Tooltips)
+            foreach (var (name, tooltip) in ReferenceAcceptanceForm.Tooltips)
             {
                 var token = fields[name].Data[Tu.Data];
                 (token as StringToken)?.Data.Should().Be(tooltip, name);
@@ -152,7 +152,7 @@ namespace LitoPDF.UnitTests.Pdf
                     .Data.Keys.Single(k => k != "Off"))
                 .Should().BeEquivalentTo(Fields.AcceptedWithout, Fields.AcceptedWith);
             options.Should().AllSatisfy(o => Get<StringToken>(document, Get<DictionaryToken>(document, o.AnnotationDictionary, Mk), NameToken.Ca)
-                .Data.Should().Be("4", "the check style, like Intercom's check mark"));
+                .Data.Should().Be("4", "the check style, like the host application's check mark"));
 
             // both options are 10 × 10 pt boxes in one row
             options.Should().AllSatisfy(o =>
@@ -510,7 +510,7 @@ namespace LitoPDF.UnitTests.Pdf
 
         #endregion
 
-        #region Intercom's reader of the signed protocol
+        #region The host application's reader of the signed protocol
 
         [Test]
         public void Reader_UnfilledForm_ReadsNothing()
@@ -527,7 +527,7 @@ namespace LitoPDF.UnitTests.Pdf
                 [Fields.ReservationsText] = Filler.Text("  Chybí školení správců.  "),
                 [Fields.CustomerDate] = Filler.Text("5. 11. 2026"),
             });
-            PdfWriterScope.Keep("forms-intercom-protocol-filled", filled);
+            PdfWriterScope.Keep("forms-reference-protocol-filled", filled);
 
             Reader.Read(filled).Should().Be(new Values(true, "Chybí školení správců.", new DateTime(2026, 11, 5)));
         }
@@ -596,7 +596,7 @@ namespace LitoPDF.UnitTests.Pdf
         [Test]
         public void Tagged_EveryWidgetIsAFormElementWithAnObjectReferenceAndStructParent()
         {
-            var bytes = PdfWriterScope.GenerateWithLitoPdf(IntercomAcceptanceForm.Protocol(TaggedMetadata(PdfConformance.PdfA3a)));
+            var bytes = PdfWriterScope.GenerateWithLitoPdf(ReferenceAcceptanceForm.Protocol(TaggedMetadata(PdfConformance.PdfA3a)));
             PdfWriterScope.Keep("forms-tagged-pdfa-3a-ua1", bytes);
             var pdf = new TaggedPdfReader(bytes);
             pdf.CheckCrossReferenceStream();
@@ -714,7 +714,7 @@ namespace LitoPDF.UnitTests.Pdf
         [Test]
         public void OtherCanvases_DrawTheContentOnly()
         {
-            var document = IntercomAcceptanceForm.Protocol(Metadata());
+            var document = ReferenceAcceptanceForm.Protocol(Metadata());
 
             document.GenerateImages().Should().ContainSingle();
 

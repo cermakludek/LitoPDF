@@ -25,7 +25,7 @@ namespace LitoPDF.Elements.Text
 
         private bool FontFallbackApplied { get; set; } = false;
 
-        // Line breaking per width and position in the text (WI-07358). Measure and Draw ask for the lines several times per
+        // Line breaking per width and position in the text. Measure and Draw ask for the lines several times per
         // page, with different heights (a table measures a cell against the space left below the rows above it), and every
         // layout pass asks again. The lines do not depend on the height, which only decides how many of them fit, so a
         // cache entry keeps the lines broken so far from one start position at one width and breaks more only when a larger
@@ -256,7 +256,7 @@ namespace LitoPDF.Elements.Text
             {
                 ResetState();
 
-                // drawn completely (WI-07358): the shaped glyphs and the lines are not needed until the text is drawn again
+                // drawn completely: the shaped glyphs and the lines are not needed until the text is drawn again
                 // (the next pass, a repeated page header or table header), which shapes it again with the same result. So
                 // a pass holds the layout only of the text still to be drawn, not of every page done; memory stays flat
                 // however long the document is. A font subset callback needs the glyphs of the whole first pass.

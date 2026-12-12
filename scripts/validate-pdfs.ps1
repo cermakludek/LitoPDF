@@ -2,7 +2,7 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-    Exports the golden documents and checks them with external PDF validators (WI-07351).
+    Exports the golden documents and checks them with external PDF validators.
 
 .DESCRIPTION
     Runs the same checks locally (Windows, Linux, macOS) and in CI (job validate-pdf in
@@ -28,7 +28,7 @@
     The golden documents are exported once without a PDF/A declaration (pdf/: qpdf, pdfcpu) and once per PDF/A level
     (pdf-a/2b, 2u, 2a, 3b, 3u, 3a: each checked by the veraPDF profile of its own level; qpdf and pdfcpu also check
     pdf-a/3u and pdf-a/3a). A file declares exactly one PDF/A part and level, so it is checked only against that profile.
-    The level A exports are tagged and declare PDF/UA-1 as well (--conformance pdfa2a,pdfua1 and pdfa3a,pdfua1, WI-07356);
+    The level A exports are tagged and declare PDF/UA-1 as well (--conformance pdfa2a,pdfua1 and pdfa3a,pdfua1);
     the PDF/UA-1 profile checks pdf-a/3a.
 
     qpdf and pdfcpu are the projects' Linux x86_64 release binaries, downloaded once into the tool cache,
@@ -58,7 +58,7 @@
 
 .PARAMETER VeraPdfGatingProfiles
     GATING SWITCH for veraPDF: the profiles every document must pass. Default '2b','2u','2a','3b','3u','3a','ua1'
-    (PDF/A, WI-07355; level A and PDF/UA-1, WI-07356).
+    (PDF/A; level A and PDF/UA-1).
 
 .PARAMETER PdfcpuStrictGating
     Make pdfcpu strict mode gating; on by default (LitoPDF's writer writes %PDF-1.7). Turn it off with
@@ -77,7 +77,7 @@ param(
     [string] $OutputDir,
     [string] $PdfDir,
     [string[]] $Document = @(),
-    # GATING SWITCH (veraPDF): PDF/A since WI-07355; level A and PDF/UA-1 since WI-07356.
+    # GATING SWITCH (veraPDF): PDF/A, level A and PDF/UA-1 all gate.
     [string[]] $VeraPdfGatingProfiles = @('2b', '2u', '2a', '3b', '3u', '3a', 'ua1'),
     [switch] $PdfcpuStrictGating = $true,
     [string] $ToolCache
@@ -104,7 +104,7 @@ $Pdfcpu = @{
     Sha256  = '3271fdd66f4ec32f5a6282f85630f83b92e98d4db7e407cc0f56d9b543f63ecd'
     Archive = 'pdfcpu_0.16.4_Linux_x86_64.tar.xz'
 }
-# E-invoices (WI-07357): Mustang (Apache-2.0) validates Factur-X / ZUGFeRD PDFs (PDF/A-3 with its bundled veraPDF, the
+# E-invoices: Mustang (Apache-2.0) validates Factur-X / ZUGFeRD PDFs (PDF/A-3 with its bundled veraPDF, the
 # embedded CII XML against the XSD and the EN 16931 / Factur-X Schematron, the fx: XMP metadata); it runs from the
 # Maven Central jar in a pinned Java image without network. The embedded ISDOC XML is checked against the ISDOC 6.0.2
 # XSD (vendored from the official distribution) by .NET's XSD 1.0 validator in this script.
@@ -331,7 +331,7 @@ foreach ($suffix in $structureSets.Keys) {
         $name = $pdf.BaseName
         Write-Step "qpdf / pdfcpu$(if ($suffix) { " ($($suffix.TrimStart('-')))" }): $($pdf.Name)"
 
-        # An encrypted file with a user password names it: <name>.password-<user password>.pdf (WI-07357).
+        # An encrypted file with a user password names it: <name>.password-<user password>.pdf.
         $password = if ($pdf.Name -match '\.password-([^.]+)\.pdf$') { $Matches[1] } else { $null }
         $qpdfPassword = if ($password) { @("--password=$password") } else { @() }
         $pdfcpuPassword = if ($password) { @('--upw', $password) } else { @() }
@@ -345,7 +345,7 @@ foreach ($suffix in $structureSets.Keys) {
         if ($run.ExitCode -eq 0 -and $problems.Count -eq 0) { Add-Result $qpdfCheck $name $true 'pass' 'No syntax or stream encoding errors' $log }
         else { Add-Result $qpdfCheck $name $true 'fail' "exit $($run.ExitCode): $($problems | Select-Object -First 3)" $log }
 
-        # Encryption (WI-07357): LitoPDF writes only AES-256, standard security handler revision 6.
+        # Encryption: LitoPDF writes only AES-256, standard security handler revision 6.
         if ($run.ExitCode -eq 0 -and $qpdfOutput -notmatch 'File is not encrypted') {
             $encryptionCheck = "qpdf-encryption$suffix"
             New-Item -ItemType Directory -Force (Join-Path $OutputDir $encryptionCheck) | Out-Null

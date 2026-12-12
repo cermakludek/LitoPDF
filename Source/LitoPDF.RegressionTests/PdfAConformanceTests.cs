@@ -12,7 +12,7 @@ using UglyToad.PdfPig;
 namespace LitoPDF.RegressionTests;
 
 /// <summary>
-/// Golden documents generated as PDF/A-3u (WI-07355): the text read back with PdfPig equals the source text (Czech,
+/// Golden documents generated as PDF/A-3u: the text read back with PdfPig equals the source text (Czech,
 /// Polish, Slovak), the XMP identification is there, and the output is byte-deterministic. veraPDF checks every golden
 /// document at every PDF/A level in scripts/validate-pdfs.ps1.
 /// </summary>

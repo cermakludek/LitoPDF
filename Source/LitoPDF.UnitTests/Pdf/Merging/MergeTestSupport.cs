@@ -13,7 +13,7 @@ using SkiaSharp;
 
 namespace LitoPDF.UnitTests.Pdf.Merging
 {
-    /// <summary>Documents, fixtures and helpers of the merge and encryption tests (WI-07357).</summary>
+    /// <summary>Documents, fixtures and helpers of the merge and encryption tests.</summary>
     internal static class MergeTestSupport
     {
         public static readonly DateTime Date = new(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);

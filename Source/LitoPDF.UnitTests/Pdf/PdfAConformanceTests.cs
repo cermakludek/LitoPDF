@@ -20,7 +20,7 @@ using UglyToad.PdfPig.Tokens;
 namespace LitoPDF.UnitTests.Pdf
 {
     /// <summary>
-    /// PDF/A-2b/2u/3b/3u of LitoPDF's own writer (WI-07355): XMP metadata equal to the Info dictionary, the sRGB output
+    /// PDF/A-2b/2u/3b/3u of LitoPDF's own writer: XMP metadata equal to the Info dictionary, the sRGB output
     /// intent, page transparency groups, caller-defined XMP properties, language, compression, the compatibility of the
     /// PdfA flag and the SkiaSharp path. The external validation (veraPDF) runs over the golden documents in
     /// scripts/validate-pdfs.ps1.
@@ -41,7 +41,7 @@ namespace LitoPDF.UnitTests.Pdf
         private static DocumentMetadata Metadata(PdfConformance conformance = PdfConformance.None) => new()
         {
             Title = "Faktura – zkouška <&> \"PDF/A\"",
-            Author = "Intelis s.r.o.",
+            Author = "Alfaris s.r.o.",
             Subject = "Zkouška PDF/A",
             Keywords = "pdf, archiv",
             Creator = "LitoPDF tests",
@@ -185,13 +185,13 @@ namespace LitoPDF.UnitTests.Pdf
                 Description = "Number of the invoice",
                 SchemaDescription = "Invoice data",
             });
-            metadata.XmpProperties.Add(new XmpProperty(ns, "inv", "Supplier", "Intelis s.r.o."));
+            metadata.XmpProperties.Add(new XmpProperty(ns, "inv", "Supplier", "Alfaris s.r.o."));
 
             var xmp = Xmp(PdfWriterScope.GenerateWithLitoPdf(TextDocument(metadata)));
             XNamespace inv = ns;
 
             Value(xmp, inv + "InvoiceNumber").Should().Be("FV-2026/0042 <&>");
-            Value(xmp, inv + "Supplier").Should().Be("Intelis s.r.o.");
+            Value(xmp, inv + "Supplier").Should().Be("Alfaris s.r.o.");
 
             var schema = xmp.Descendants(PdfASchema + "namespaceURI").Single(x => x.Value == ns).Parent!;
             schema.Element(PdfASchema + "prefix")!.Value.Should().Be("inv");

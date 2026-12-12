@@ -1,6 +1,6 @@
 name: Release
 
-# Packs the libraries from a version tag and publishes them to nuget.org (WI-07347).
+# Packs the libraries from a version tag and publishes them to nuget.org.
 # Tag format: vYYYY.M.patch on a commit of main (e.g. v2026.12.0). Tags are signed and pushed by a person.
 #
 # Publishing uses nuget.org Trusted Publishing: the GitHub OIDC token is exchanged for a short-lived

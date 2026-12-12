@@ -14,7 +14,7 @@ namespace LitoPDF.Infrastructure
 
         public required DocumentSpecificFontManager FontManager { get; set; }
 
-        /// <summary>The settings of the generation (WI-07358); the process-wide defaults unless the document gives its own.</summary>
+        /// <summary>The settings of the generation; the process-wide defaults unless the document gives its own.</summary>
         public ResolvedSettings Settings { get; init; } = ResolvedSettings.Defaults;
 
         internal void SetPageNumber(int number)

@@ -84,7 +84,7 @@ internal sealed record Expectation(
 
         [GoldenCatalog.RightToLeft.Name] = new(Pages: 1, A4,
             ["Rozvržení zprava doleva", "První položka řádku je vpravo, poslední vlevo:"],
-            // the spans of the footer are ordered right to left as well ("1 z 1Strana"); a bidi run over spans comes with WI-07353
+            // the spans of the footer are ordered right to left as well ("1 z 1Strana"); a bidi run over spans is not implemented yet
             PageXOfY: false,
             Extra: RightToLeftRowIsMirrored),
 

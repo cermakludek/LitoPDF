@@ -20,7 +20,7 @@ using UglyToad.PdfPig.Tokens;
 namespace LitoPDF.UnitTests.Pdf
 {
     /// <summary>
-    /// Attachments of LitoPDF's own writer (WI-07357): embedded file streams, file specifications, the EmbeddedFiles name
+    /// Attachments of LitoPDF's own writer: embedded file streams, file specifications, the EmbeddedFiles name
     /// tree and the catalog's /AF, read back from the PDF; the conformance rules (PDF/A-2 refuses attachments, e-invoices
     /// need PDF/A-3); the Factur-X and ISDOC.PDF profiles. veraPDF and Mustang check the golden e-invoices in
     /// scripts/validate-pdfs.ps1.
@@ -440,7 +440,7 @@ namespace LitoPDF.UnitTests.Pdf
 
         #endregion
 
-        #region Tagged PDF (WI-07356)
+        #region Tagged PDF
 
         [Test]
         public void PdfA3aAndPdfUa1_CarryEInvoices_AndDescribeEveryFile()
@@ -477,7 +477,7 @@ namespace LitoPDF.UnitTests.Pdf
 
         #endregion
 
-        #region Encryption (WI-07357)
+        #region Encryption
 
         [Test]
         public void EncryptedDocument_EncryptsTheEmbeddedFiles_AndOpensWithTheUserPassword()

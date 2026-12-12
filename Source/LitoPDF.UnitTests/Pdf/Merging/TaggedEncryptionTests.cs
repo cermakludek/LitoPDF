@@ -16,7 +16,7 @@ using static LitoPDF.UnitTests.Pdf.Merging.MergeTestSupport;
 namespace LitoPDF.UnitTests.Pdf.Merging
 {
     /// <summary>
-    /// Encryption of tagged documents (WI-07357 with WI-07356): the structure objects are packed into object streams, which
+    /// Encryption of tagged documents: the structure objects are packed into object streams, which
     /// are encrypted as whole streams while the objects in them are written plain (ISO 32000-1 sections 7.5.7, 7.6.2); the
     /// cross-reference stream and the encryption dictionary are never encrypted. PDF/UA allows encryption (PDF/A does not).
     /// </summary>

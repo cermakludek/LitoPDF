@@ -1,6 +1,6 @@
 name: CI
 
-# Build and test on every push to main (WI-07348). Trunk-based, no pull requests.
+# Build and test on every push to main. Trunk-based, no pull requests.
 
 on:
   push:
@@ -98,12 +98,12 @@ jobs:
 
 
   validate-pdf:
-    # Exports the golden documents and checks them with external validators (WI-07351), the same way as
+    # Exports the golden documents and checks them with external validators, the same way as
     # scripts/validate-pdfs.ps1 locally: qpdf --check and pdfcpu (relaxed and strict) gate the build, and so does
-    # veraPDF for PDF/A-2b, 2u, 2a, 3b, 3u, 3a and PDF/UA-1 (WI-07355, WI-07356: the documents are exported once per
+    # veraPDF for PDF/A-2b, 2u, 2a, 3b, 3u, 3a and PDF/UA-1 (the documents are exported once per
     # PDF/A level, each checked by its own profile; the level A exports are tagged and declare PDF/UA-1, which is
     # checked on pdf-a/3a). The gating switch for veraPDF is the default of -VeraPdfGatingProfiles in the script.
-    # E-invoices (WI-07357) gate too: Mustang validates every PDF with factur-x.xml, the embedded invoice.isdoc is
+    # E-invoices gate too: Mustang validates every PDF with factur-x.xml, the embedded invoice.isdoc is
     # validated against the ISDOC 6.0.2 XSD (vendored). Validator versions are pinned in the script (images by digest,
     # binaries and the Mustang jar by SHA-256).
     name: validate-pdf
@@ -147,7 +147,7 @@ jobs:
 
   render-compare:
     # Renders the golden documents of the own PDF writer with poppler, PDFium (Chrome) and pdf.js (Firefox) and compares
-    # every page with LitoPDF's Skia raster and with the same renderer's drawing of the Skia-writer PDF (WI-07352), the
+    # every page with LitoPDF's Skia raster and with the same renderer's drawing of the Skia-writer PDF, the
     # same way as scripts/render-compare.ps1 locally. Gating, including the self-test that deliberately broken PDFs fail.
     # Renderer versions are pinned in scripts/render-compare/ (images by digest, packages by version and hash).
     name: render-compare
@@ -190,7 +190,7 @@ jobs:
           include-hidden-files: false
           if-no-files-found: warn
 
-  # Performance benchmarks and the allocation gate (WI-07351). Separate from build-and-test so it neither slows nor
+  # Performance benchmarks and the allocation gate. Separate from build-and-test so it neither slows nor
   # blocks it. Allocations over the baseline fail; time and peak memory only warn (see CONTRIBUTING.md, Benchmarks).
   benchmarks:
     name: benchmarks (ubuntu-latest)

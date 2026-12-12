@@ -12,7 +12,7 @@ using static LitoPDF.UnitTests.Pdf.Merging.MergeTestSupport;
 
 namespace LitoPDF.UnitTests.Pdf.Merging
 {
-    /// <summary>The own reader of existing PDFs (WI-07357, docs/adr/0002-importing-existing-pdfs.md).</summary>
+    /// <summary>The own reader of existing PDFs (docs/adr/0002-importing-existing-pdfs.md).</summary>
     [TestFixture]
     public class PdfFileReaderTests
     {

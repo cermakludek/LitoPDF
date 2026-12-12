@@ -21,7 +21,7 @@ using SkiaSharp;
 namespace LitoPDF.Pdf
 {
     /// <summary>
-    /// The canvas of LitoPDF's own PDF writer (WI-07352, docs/adr/0001-own-pdf-writer.md). It turns the drawing commands of
+    /// The canvas of LitoPDF's own PDF writer (docs/adr/0001-own-pdf-writer.md). It turns the drawing commands of
     /// the layout into PDF content streams and writes the document as it goes: every page (content stream, link annotations,
     /// page object) is written when it ends and not kept; images are written when first drawn; fonts, named destinations, the
     /// page tree, the catalog and the Info dictionary follow the last page.
@@ -65,7 +65,7 @@ namespace LitoPDF.Pdf
         private readonly List<PdfReference> _pageWidgets = [];
         private readonly List<(PdfDictionary Annotation, PdfReference? Reference)> _pageAnnotations = [];
 
-        // the logical structure of a tagged PDF (WI-07356, Tagging/StructureTree.cs); null when the document is not tagged
+        // the logical structure of a tagged PDF (Tagging/StructureTree.cs); null when the document is not tagged
         private StructureTree? _structure;
         private bool _pageHasTransparency;
 
@@ -92,11 +92,11 @@ namespace LitoPDF.Pdf
             // a conflict among the caller's XMP properties fails before the first page, not after the last
             XmpPacket.GroupSchemas([.. metadata.XmpProperties ?? []]);
 
-            // encryption (WI-07357): PDF/A forbids it (ISO 19005-2 section 6.1.3), so the combination fails before drawing
+            // encryption: PDF/A forbids it (ISO 19005-2 section 6.1.3), so the combination fails before drawing
             if (metadata.Encryption != null && _conformance != PdfConformance.None)
                 throw EncryptionWithPdfA(_conformance);
 
-            // attachments (WI-07357): unique names, no PDF/A-2, PDF/A-3 for the e-invoice profiles
+            // attachments: unique names, no PDF/A-2, PDF/A-3 for the e-invoice profiles
             EmbeddedFiles.Validate([.. metadata.Attachments ?? []], _conformance);
         }
 
@@ -185,7 +185,7 @@ namespace LitoPDF.Pdf
                 }
             }
 
-            // form field widgets (WI-07357) after the links, in drawing order; their objects are written with the form
+            // form field widgets after the links, in drawing order; their objects are written with the form
             if (_pageWidgets.Count > 0)
             {
                 annotations ??= new PdfArray();
@@ -289,7 +289,7 @@ namespace LitoPDF.Pdf
             if (_destinations.Count > 0)
                 names.Set("Dests", writer.WriteObject(BuildDestinationNameTree()));
 
-            // embedded files of the whole document (WI-07357): the name tree for viewers, /AF for PDF/A-3
+            // embedded files of the whole document: the name tree for viewers, /AF for PDF/A-3
             if (EmbeddedFiles.Write(writer, [.. _metadata.Attachments ?? []], info.CreationDate, info.ModifiedDate, tagged: _structure != null) is var (embeddedFiles, associatedFiles))
             {
                 names.Set("EmbeddedFiles", writer.WriteObject(embeddedFiles));
@@ -299,11 +299,11 @@ namespace LitoPDF.Pdf
             if (names.Count > 0)
                 catalog.Set("Names", names);
 
-            // document outline (WI-07355): the navigation pane opens with the bookmarks, the reason a document has them
+            // document outline: the navigation pane opens with the bookmarks, the reason a document has them
             if (!_outline.IsEmpty)
                 catalog.Set("Outlines", _outline.Write(writer)).SetName("PageMode", "UseOutlines");
 
-            // interactive form (WI-07357): fields, widgets, the form font and the AcroForm dictionary
+            // interactive form: fields, widgets, the form font and the AcroForm dictionary
             if (!_form.IsEmpty)
                 catalog.Set("AcroForm", _form.Write(writer));
             if (_structure != null)
@@ -791,7 +791,7 @@ namespace LitoPDF.Pdf
             var widget = _form.AddWidget(Writer, field, pageReference, left, bottom, right, top);
             _pageWidgets.Add(widget.Reference);
 
-            // tagged PDF (WI-07356): a Form structure element with the widget as its object reference; the page gets
+            // tagged PDF: a Form structure element with the widget as its object reference; the page gets
             // /Tabs /S in EndPage, as for every page with annotations
             if (_structure != null)
                 widget.Dictionary.Set("StructParent", new PdfInteger(_structure.AddWidgetAnnotation(widget.Reference)));

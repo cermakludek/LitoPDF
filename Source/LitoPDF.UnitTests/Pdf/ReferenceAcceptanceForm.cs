@@ -15,22 +15,22 @@ using UglyToad.PdfPig.Tokens;
 namespace LitoPDF.UnitTests.Pdf
 {
     /// <summary>
-    /// The client acceptance form of Intercom (Intelis, WI-07087) as the compatibility harness of LitoPDF's native form fields
-    /// (WI-07357): the field names, a protocol laid out like Intercom's <c>ClientAcceptancePdfRenderer</c> but with native
-    /// fields instead of hyperlink placeholders, and <b>faithful copies</b> of Intercom's reader of the signed PDF and of the
-    /// form filler of its tests. Copied from the Intercom repository at commit 4921c274c (2026-12-10), Intelis code:
+    /// A client acceptance form of a host application as the compatibility harness of LitoPDF's native form fields: the field
+    /// names, a protocol laid out like the application's renderer but with native fields instead of hyperlink placeholders,
+    /// and <b>faithful copies</b> of the application's reader of the signed PDF and of the form filler of its tests, taken
+    /// from the application's repository on 2026-12-10:
     /// <list type="bullet">
-    /// <item><see cref="Fields"/>: <c>src/Modules/ProjectsAndServices/…/ClientAcceptanceFormFields.cs</c>, unchanged.</item>
-    /// <item><see cref="Reader"/>: <c>…/ClientAcceptanceSignedFormReader.cs</c>, method <c>Read</c> and its helpers, unchanged
-    /// except that the logger is left out (a PDF it cannot read gives the empty values, as in Intercom).</item>
-    /// <item><see cref="Filler"/>: <c>tests/Intercom.Tests/Acceptances/ClientAcceptanceFormTests.cs</c>, class
-    /// <c>PdfFormFiller</c>, unchanged: it fills the form as a viewer saves it, in one incremental update.</item>
+    /// <item><see cref="Fields"/>: the class of the form field names, unchanged.</item>
+    /// <item><see cref="Reader"/>: the reader of the signed form, method <c>Read</c> and its helpers, unchanged
+    /// except that the logger is left out (a PDF it cannot read gives the empty values, as in the application).</item>
+    /// <item><see cref="Filler"/>: the <c>PdfFormFiller</c> class of the application's form tests, unchanged: it fills the
+    /// form as a viewer saves it, in one incremental update.</item>
     /// </list>
-    /// If Intercom changes its reader, update the copy; the migration note is <c>docs/intercom-migration-forms.md</c>.
+    /// If the application changes its reader, update the copy; the migration note is <c>docs/forms-compatibility.md</c>.
     /// </summary>
-    internal static class IntercomAcceptanceForm
+    internal static class ReferenceAcceptanceForm
     {
-        /// <summary>The field names (Intercom's <c>ClientAcceptanceFormFields</c>).</summary>
+        /// <summary>The field names (the application's field names).</summary>
         public static class Fields
         {
             public const string Reservations = "reservations";
@@ -45,7 +45,7 @@ namespace LitoPDF.UnitTests.Pdf
             public const string SupplierSignature = "supplierSignature";
         }
 
-        /// <summary>The tooltips of Intercom's Czech protocol.</summary>
+        /// <summary>The tooltips of the Czech protocol.</summary>
         public static readonly IReadOnlyDictionary<string, string> Tooltips = new Dictionary<string, string>
         {
             [Fields.Reservations] = "Výhrady",
@@ -57,7 +57,7 @@ namespace LitoPDF.UnitTests.Pdf
         };
 
         /// <summary>
-        /// A protocol laid out like Intercom's: the statement as a radio group, the reservations box, and for both parties the
+        /// A protocol laid out like the application's: the statement as a radio group, the reservations box, and for both parties the
         /// printed name, an empty date line and a signature line, each empty line a native field.
         /// </summary>
         public static IDocument Protocol(LitoPDF.Drawing.DocumentMetadata metadata) => Document.Create(document => document.Page(page =>
@@ -106,7 +106,7 @@ namespace LitoPDF.UnitTests.Pdf
                 column.Item().Element(c => Line(c, "Podpis", null, 40, x => x.SignatureField(signatureField, Tooltips[signatureField])));
             });
 
-        /// <summary>"Label: value" on a line to sign on; an empty line is a form field (Intercom's <c>SignatureField</c> helper).</summary>
+        /// <summary>"Label: value" on a line to sign on; an empty line is a form field (the application's signature field helper).</summary>
         private static void Line(IContainer container, string label, string? value, float height, Func<IContainer, IContainer>? field) =>
             container.Height(height).Row(row =>
             {
@@ -117,13 +117,13 @@ namespace LitoPDF.UnitTests.Pdf
                 line.AlignBottom().PaddingBottom(2).Text(value ?? string.Empty);
             });
 
-        /// <summary>The values Intercom reads (its <c>ClientAcceptanceSignedFormValues</c>).</summary>
+        /// <summary>The values the application reads.</summary>
         public sealed record Values(bool? HasReservations, string? ReservationsText, DateTime? SignedOn)
         {
             public static Values Empty { get; } = new(null, null, null);
         }
 
-        /// <summary>Faithful copy of Intercom's <c>ClientAcceptanceSignedFormReader.Read</c> (see the class remarks).</summary>
+        /// <summary>Faithful copy of the application's reader of the signed form (see the class remarks).</summary>
         public static class Reader
         {
             private static readonly CultureInfo[] DateCultures =
@@ -216,7 +216,7 @@ namespace LitoPDF.UnitTests.Pdf
             }
         }
 
-        /// <summary>Faithful copy of the <c>PdfFormFiller</c> of Intercom's form tests (see the class remarks).</summary>
+        /// <summary>Faithful copy of the <c>PdfFormFiller</c> of the application's form tests (see the class remarks).</summary>
         public static class Filler
         {
             public static string Text(string value) => "<FEFF" + Convert.ToHexString(Encoding.BigEndianUnicode.GetBytes(value)) + ">";

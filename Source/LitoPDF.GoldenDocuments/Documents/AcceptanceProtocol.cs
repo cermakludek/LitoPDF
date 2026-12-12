@@ -7,9 +7,9 @@ namespace LitoPDF.GoldenDocuments.Documents;
 
 /// <summary>
 /// Client acceptance protocol: parties, a table of delivered items with totals, a box for the client's remarks and two
-/// signature areas, all of them native form fields (WI-07357): a multi-line text field and two empty signature fields over
+/// signature areas, all of them native form fields: a multi-line text field and two empty signature fields over
 /// the boxes, which stay ordinary content (borders), so the page looks as before. Imitates the acceptance protocol of
-/// Intercom, which drew hyperlink placeholders and turned them into fields afterwards.
+/// the host application, which drew hyperlink placeholders and turned them into fields afterwards.
 /// </summary>
 public sealed class AcceptanceProtocol : IDocument
 {
@@ -41,7 +41,7 @@ public sealed class AcceptanceProtocol : IDocument
             row.RelativeItem().Column(column =>
             {
                 column.Item().Text("Akceptační protokol").FontSize(18).Bold();
-                column.Item().Text("ACP-00042 · projekt PRJ-00262 Intercom").FontColor(Colors.Grey.Darken2);
+                column.Item().Text("ACP-00042 · projekt PRJ-00262 Meridian").FontColor(Colors.Grey.Darken2);
             });
             row.ConstantItem(140).AlignRight().Text($"Datum: {Fixed.Timestamp.ToString("d. M. yyyy", Fixed.Culture)}");
         });
@@ -53,7 +53,7 @@ public sealed class AcceptanceProtocol : IDocument
             column.Item().Row(row =>
             {
                 row.Spacing(20);
-                row.RelativeItem().Element(c => Party(c, "Dodavatel", "Intelis s.r.o.", "Vinohradská 1511/230, 100 00 Praha 10", "IČO 12345678"));
+                row.RelativeItem().Element(c => Party(c, "Dodavatel", "Alfaris s.r.o.", "Vinohradská 1511/230, 100 00 Praha 10", "IČO 12345678"));
                 row.RelativeItem().Element(c => Party(c, "Odběratel", "Zákazník a.s.", "Žižkova 42, 602 00 Brno", "IČO 87654321"));
             });
 

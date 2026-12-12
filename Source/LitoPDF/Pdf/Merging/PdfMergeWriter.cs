@@ -16,7 +16,7 @@ using LitoPDF.Pdf.Security;
 namespace LitoPDF.Pdf.Merging
 {
     /// <summary>
-    /// Writes the output of a <see cref="PdfMerge"/> (WI-07357, docs/adr/0002-importing-existing-pdfs.md): the selected
+    /// Writes the output of a <see cref="PdfMerge"/> (docs/adr/0002-importing-existing-pdfs.md): the selected
     /// pages of every part in order, each with its boxes, rotation, resources, contents and (optionally) annotations;
     /// layers drawn under or over pages as Form XObjects; form fields flattened; the outlines of the parts; a new Info
     /// dictionary and XMP metadata. Pages are written as they are copied; the page tree and the catalog come last.

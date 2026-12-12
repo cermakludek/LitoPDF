@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-    <!-- Regression tests over the golden documents (WI-07351): visual comparison with per-platform baseline PNGs,
+    <!-- Regression tests over the golden documents: visual comparison with per-platform baseline PNGs,
          structural checks of the PDF with PdfPig, and byte determinism. See README.md in this folder. -->
     <PropertyGroup>
         <IsTestProject>true</IsTestProject>

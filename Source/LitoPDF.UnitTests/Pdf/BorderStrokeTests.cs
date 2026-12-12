@@ -13,9 +13,9 @@ using NUnit.Framework;
 namespace LitoPDF.UnitTests.Pdf
 {
     /// <summary>
-    /// WI-07360: a border of the same width and colour on all four sides is one stroked rectangle (<c>re S</c>, line
+    /// A border of the same width and colour on all four sides is one stroked rectangle (<c>re S</c>, line
     /// width = border width, path along the edge of the box, so the outer edge stays half the width outside it), as the
-    /// previous output Intercom compared to; other borders stay four filled bars.
+    /// previous output of the host application; other borders stay four filled bars.
     /// </summary>
     public class BorderStrokeTests
     {

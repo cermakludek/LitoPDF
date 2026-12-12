@@ -15,7 +15,7 @@ using Letter = UglyToad.PdfPig.Content.Letter;
 namespace LitoPDF.UnitTests
 {
     /// <summary>
-    /// WI-07360: library gaps found by the parity check of Intercom's documents (QuestPDF reference against LitoPDF):
+    /// Library gaps found by the parity check of an application's documents (QuestPDF reference against LitoPDF):
     /// line breaking, alignment by advance widths, page sizes, column spacing after a page break, rotation around the
     /// centre, ShowEntire with content taller than a page, Row height.
     /// </summary>

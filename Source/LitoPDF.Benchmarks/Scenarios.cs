@@ -29,7 +29,7 @@ public static class Scenarios
 
     public static long Generate(GoldenDocument document) => document.Create().GeneratePdf().LongLength;
 
-    /// <summary>The document as a tagged PDF/A-3a that declares PDF/UA-1 (WI-07356), to measure the cost of tagging.</summary>
+    /// <summary>The document as a tagged PDF/A-3a that declares PDF/UA-1, to measure the cost of tagging.</summary>
     public static long GenerateTagged(GoldenDocument document) => new Tagged(document.Create()).GeneratePdf().LongLength;
 
     public const string GridExportTaggedName = "grid-export-5000-pdfua";

@@ -39,11 +39,11 @@ public sealed class PurchaseOrder : IDocument
             column.Item().Row(row =>
             {
                 row.Spacing(12);
-                row.RelativeItem().Element(c => Parts.Party(c, "Objednatel", "Intelis s.r.o.",
+                row.RelativeItem().Element(c => Parts.Party(c, "Objednatel", "Alfaris s.r.o.",
                     "Vinohradská 1511/230, 100 00 Praha 10", "IČO 12345678, DIČ CZ12345678"));
                 row.RelativeItem().Element(c => Parts.Party(c, "Dodavatel", "Výpočetní technika Řehoř s.r.o.",
                     "Křižíkova 148/34, 186 00 Praha 8", "IČO 24681357, DIČ CZ24681357"));
-                row.RelativeItem().Element(c => Parts.Party(c, "Místo dodání", "Intelis s.r.o. – kancelář Brno",
+                row.RelativeItem().Element(c => Parts.Party(c, "Místo dodání", "Alfaris s.r.o. – kancelář Brno",
                     "Šumavská 416/15, 602 00 Brno", "Kontakt: Lucie Černá, +420 601 234 567"));
             });
 

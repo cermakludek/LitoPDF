@@ -14,7 +14,7 @@ public sealed class LongWordNarrowColumn : IDocument
 {
     public const string CzechWord = "Nejneobhospodařovávatelnějšími";
     public const string Identifier = "INV_REQ_2026_11_PRJ00262_ZAKAZNIK_AS_BRNO_KOREKCE_DPH_DRUHA_VERZE_FINALNI";
-    public const string Url = "https://intercom.example/projekty/PRJ-00262/pozadavky-na-fakturaci/IRQ-00017/prilohy/vykaz";
+    public const string Url = "https://meridian.example/projekty/PRJ-00262/pozadavky-na-fakturaci/IRQ-00017/prilohy/vykaz";
 
     public DocumentMetadata GetMetadata() => Fixed.Metadata("Dlouhé slovo v úzkém sloupci");
 

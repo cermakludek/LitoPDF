@@ -220,6 +220,6 @@ _Pvt_Extensions
 # Project Rider
 *.iml
 .idea
-# Benchmark results (WI-07351); the baseline benchmarks/baseline.json is committed
+# Benchmark results; the baseline benchmarks/baseline.json is committed
 benchmarks/results/
 BenchmarkDotNet.Artifacts/

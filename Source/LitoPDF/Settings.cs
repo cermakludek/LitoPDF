@@ -6,7 +6,7 @@ namespace LitoPDF
 {
     /// <summary>
     /// Process-wide defaults. Each generation reads them once when it starts; a document overrides any of them with
-    /// <see cref="Drawing.DocumentSettings"/> (WI-07358), so prefer that over changing these while documents are generated.
+    /// <see cref="Drawing.DocumentSettings"/>, so prefer that over changing these while documents are generated.
     /// </summary>
     public static class Settings
     {
@@ -47,8 +47,7 @@ namespace LitoPDF
 
         /// <summary>
         /// Which writer produces PDF output (<c>GeneratePdf</c>): <see cref="LitoPDF.PdfWriter.Skia"/> (SkiaSharp's
-        /// <c>SKDocument</c>, the former output) or <see cref="LitoPDF.PdfWriter.LitoPdf"/> (LitoPDF's own managed writer,
-        /// WI-07352). Applies to the whole process; the other outputs (images, SVG, XPS) always use Skia.
+        /// <c>SKDocument</c>, the former output) or <see cref="LitoPDF.PdfWriter.LitoPdf"/> (LitoPDF's own managed writer). Applies to the whole process; the other outputs (images, SVG, XPS) always use Skia.
         /// </summary>
         /// <remarks>
         /// The default is <see cref="LitoPDF.PdfWriter.LitoPdf"/>, or the value of the environment variable

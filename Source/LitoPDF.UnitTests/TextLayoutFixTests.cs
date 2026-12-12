@@ -10,7 +10,7 @@ using NUnit.Framework;
 
 namespace LitoPDF.UnitTests
 {
-    /// <summary>WI-07353: text layout bugs found while building the golden documents.</summary>
+    /// <summary>Text layout bugs found while building the golden documents.</summary>
     public class TextLayoutFixTests
     {
         [Test]

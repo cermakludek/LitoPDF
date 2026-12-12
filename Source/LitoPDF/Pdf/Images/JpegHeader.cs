@@ -5,7 +5,7 @@ namespace LitoPDF.Pdf.Images
 {
     /// <summary>
     /// The parts of a JPEG header that decide whether the file can be embedded unchanged with the PDF
-    /// <c>DCTDecode</c> filter (WI-07352). Parsed from the marker segments before the first scan
+    /// <c>DCTDecode</c> filter. Parsed from the marker segments before the first scan
     /// (ITU-T T.81 annex B, JFIF 1.02, Adobe technical note 5116 for APP14, Exif 2.3 / TIFF 6.0 for the orientation).
     /// </summary>
     internal sealed class JpegHeader

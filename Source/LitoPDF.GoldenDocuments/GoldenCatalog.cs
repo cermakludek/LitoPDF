@@ -57,7 +57,7 @@ public static class GoldenCatalog
         GoldenDocumentKind.EdgeCase, () => new LongWordNarrowColumn());
 
     public static readonly GoldenDocument RightToLeft = new(
-        "right-to-left", "Right-to-left content direction with Latin text (real RTL scripts need WI-07353)",
+        "right-to-left", "Right-to-left content direction with Latin text (real RTL scripts need a font fallback)",
         GoldenDocumentKind.EdgeCase, () => new RightToLeftLayout());
 
     public static readonly GoldenDocument EmptyTable = new(

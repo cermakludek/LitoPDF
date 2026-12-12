@@ -14,7 +14,7 @@ using SkiaSharp;
 
 namespace LitoPDF.UnitTests
 {
-    /// <summary>Image encoding of the own PDF writer (WI-07352): JPEG pass-through, Flate + SoftMask, hashes.</summary>
+    /// <summary>Image encoding of the own PDF writer: JPEG pass-through, Flate + SoftMask, hashes.</summary>
     [TestFixture]
     public class PdfImageEncoderTests
     {

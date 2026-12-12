@@ -12,7 +12,7 @@ using SkiaSharp;
 namespace LitoPDF.Pdf.Forms
 {
     /// <summary>
-    /// The font of the text in form fields (WI-07357): Lato Regular, the library's default font, loaded from its own embedded
+    /// The font of the text in form fields: Lato Regular, the library's default font, loaded from its own embedded
     /// resource so it does not depend on the fonts a document registers. The writer embeds a subset of it into every
     /// document with a text field: the <see cref="Charset"/> plus the glyphs of the default values.
     /// </summary>

@@ -4,7 +4,7 @@ using SkiaSharp;
 namespace LitoPDF.Pdf.Images
 {
     /// <summary>
-    /// An image XObject ready to write (WI-07352, see docs/adr/0001-own-pdf-writer.md). Pure data: produced by
+    /// An image XObject ready to write (see docs/adr/0001-own-pdf-writer.md). Pure data: produced by
     /// <see cref="ImageEncoder"/>, serialised by the writer. <see cref="Data"/> is already encoded with
     /// <see cref="Filter"/>; the writer copies it into the stream unchanged.
     /// </summary>
@@ -57,7 +57,7 @@ namespace LitoPDF.Pdf.Images
             return ImageEncoding.Encode(image, allowCmyk, compression);
         }
 
-        // The encoded form of every image instance drawn into a PDF, while the instance lives (WI-07358): an image shared
+        // The encoded form of every image instance drawn into a PDF, while the instance lives: an image shared
         // by many documents (a logo in a static field, documents generated in parallel) is decoded, compressed and hashed
         // once, and only that first encoding passes the process-wide gate around SKImage.EncodedData. PdfImage is
         // immutable, so documents on any thread share it.

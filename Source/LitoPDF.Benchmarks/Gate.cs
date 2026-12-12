@@ -13,7 +13,7 @@ namespace LitoPDF.Benchmarks;
 /// failing gate that nobody trusts would be ignored. A time regression shows in the job summary and as an annotation.</item>
 /// </list>
 /// Output: a markdown table to stdout and to <c>$GITHUB_STEP_SUMMARY</c> when that variable is set.
-/// <item>Goals (<c>goals</c> in the baseline, WI-07358) are absolute limits per scenario: allocations and peak memory over
+/// <item>Goals (<c>goals</c> in the baseline) are absolute limits per scenario: allocations and peak memory over
 /// their goal FAIL, a mean time over its goal only WARNS (machine dependent). The gated peak is measured with the
 /// reference GC gen0 budget (<see cref="PeakMemory.ReferenceGen0Size"/>), which makes it stable to a few percent on any
 /// runner; the peak with the machine's default GC is shown beside it and never gates (it follows the CPU cache size).</item>

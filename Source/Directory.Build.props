@@ -1,5 +1,5 @@
 <Project>
-  <!-- Shared build settings of every project in Source/ (WI-07348). -->
+  <!-- Shared build settings of every project in Source/. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -19,9 +19,8 @@
     <NuGetAuditLevel>low</NuGetAuditLevel>
 
     <!-- Package metadata shared by the packable projects. -->
-    <Authors>Intelis; FossPDF and QuestPDF contributors</Authors>
-    <Company>Intelis</Company>
-    <Copyright>Copyright (c) 2021-2022 QuestPDF (Marcin Ziąbek); FossPDF contributors; Intelis</Copyright>
+    <Authors>LitoPDF, FossPDF and QuestPDF contributors</Authors>
+    <Copyright>Copyright (c) 2021-2022 QuestPDF (Marcin Ziąbek); FossPDF contributors; LitoPDF contributors</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/cermakludek/LitoPDF</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

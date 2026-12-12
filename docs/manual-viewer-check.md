@@ -2,7 +2,7 @@
 
 The CI job `render-compare` checks every golden document automatically in poppler, PDFium (Chrome, Edge) and pdf.js
 (Firefox), see `CONTRIBUTING.md`, Rendering comparison. Adobe Acrobat Reader and macOS Preview cannot run in CI, so a
-person checks them by hand: once for stage B1 of the own PDF writer (WI-07352), then after every change of the writer
+person checks them by hand: once for stage B1 of the own PDF writer, then after every change of the writer
 (`Source/LitoPDF/Pdf/**`) that a release contains. It takes about 15 minutes per viewer.
 
 ## Get the documents

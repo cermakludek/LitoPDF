@@ -17,7 +17,7 @@ using static LitoPDF.UnitTests.Pdf.Merging.MergeTestSupport;
 namespace LitoPDF.UnitTests.Pdf.Merging
 {
     /// <summary>
-    /// Merging of LitoPDF documents and existing PDFs (WI-07357), read back with PdfPig as an independent reader. The outputs
+    /// Merging of LitoPDF documents and existing PDFs, read back with PdfPig as an independent reader. The outputs
     /// are kept in <c>litopdf-writer/merge-*.pdf</c> for <c>scripts/validate-pdfs.ps1 -PdfDir</c> (qpdf, pdfcpu).
     /// </summary>
     [TestFixture]
