@@ -36,6 +36,11 @@
       <Content Include="Resources\Pdf\*.pdf">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- Unicode Character Database files (Unicode License v3, NOTICE.md), written by scripts/unicode/generate-bidi-data.ps1:
+           the bidi conformance tests (gzip) and BidiMirroring.txt -->
+      <Content Include="Resources\Unicode\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <EmbeddedResource Include="Resources\FontEmbeddedResource.ttf">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </EmbeddedResource>

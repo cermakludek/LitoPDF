@@ -42,6 +42,8 @@
 
       <None Include="Resources\PackageReadme.md" Pack="true" PackagePath="\" />
       <None Include="Resources\DefaultFont\OFL.txt" Pack="true" PackagePath="licenses\Lato-OFL.txt" />
+      <!-- the bidi tables (Drawing/Bidi/BidiData.Generated.cs) are derived from the Unicode Character Database -->
+      <None Include="Resources\Unicode-License-v3.txt" Pack="true" PackagePath="licenses\Unicode-License-v3.txt" />
 
     </ItemGroup>
 </Project>
