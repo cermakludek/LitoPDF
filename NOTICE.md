@@ -35,6 +35,11 @@ These are used by projects of this repository that are never packed or published
   assembly references them, and they are not a dependency of any package.
 - The Libre Barcode 39 font (OFL 1.1) and the Source Sans 3 font by Adobe (OFL 1.1,
   `Source/LitoPDF.UnitTests/Resources/Fonts/SourceSans3-OFL.md`; the CFF font of the font embedding tests, unmodified).
+- **Golden documents and tests only:** Noto Sans Arabic 2.013 and Noto Sans Hebrew 3.001 (The Noto Project Authors,
+  SIL Open Font License 1.1; unhinted static TTF from notofonts.github.io, unmodified, not subset) in
+  `Source/LitoPDF.GoldenDocuments/Resources/Fonts` with their licences (`NotoSansArabic-OFL.txt`,
+  `NotoSansHebrew-OFL.txt`). They are embedded in the golden documents program and linked into the unit tests, for
+  right-to-left text; no shipped package contains them.
 - **Unit tests only:** the Unicode conformance test files `BidiTest.txt` and `BidiCharacterTest.txt` (gzip) and
   `BidiMirroring.txt` of the Unicode Character Database 18.0.0 in `Source/LitoPDF.UnitTests/Resources/Unicode`
   (Unicode License v3, `Source/LitoPDF/Resources/Unicode-License-v3.txt`), unmodified apart from the compression.

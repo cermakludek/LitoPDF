@@ -49,7 +49,7 @@ namespace LitoPDF.Elements.Text
         {
             foreach (var item in items)
             {
-                if (item is TextBlockSpan and not TextBlockPageNumber && item is TextBlockSpan span && HasBidiCharacters(span.Text))
+                if (item is TextBlockSpan span and not TextBlockPageNumber && HasBidiCharacters(span.Text))
                     return true;
             }
 

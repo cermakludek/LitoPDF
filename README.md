@@ -197,9 +197,16 @@ A box without these features produces the same output as in earlier versions.
 - **Default font:** Lato 2.015 (18 styles), embedded in `LitoPDF.dll`. It covers Latin (including Czech, Polish,
   Slovak, Vietnamese), Greek and Cyrillic. It does not cover Hebrew, Arabic, Thai, Devanagari or CJK: those need a
   font you register (`FontManager.RegisterFont(stream)`, or `DocumentSettings.Fonts` for one document).
-- **Missing glyphs are an error by default:** a character that neither the font nor its fallbacks
-  (`TextStyle.Fallback`) contain throws `DocumentDrawingException`, naming the character and the installed fonts that
-  have it. With `Settings.CheckIfAllTextGlyphsAreAvailable = false` (or
+- **Automatic font fallback:** a character that the font of the text and its `TextStyle.Fallback` chain lack is drawn
+  with the first **registered** font that has it: the fonts of the document (`DocumentSettings.Fonts`) in their order,
+  then the fonts registered with `FontManager` in the order of registration (Lato first). Fonts installed in the
+  operating system are never used for this. The font is chosen per grapheme cluster (a letter keeps its combining
+  marks), and spaces, digits and punctuation between two characters of the same fallback font stay in it, so a phrase
+  of Arabic or Hebrew is shaped as one run (Arabic joining forms). `Settings.AutomaticFontFallback = false` (or
+  `DocumentSettings.AutomaticFontFallback`) turns it off.
+- **Missing glyphs are an error by default:** a character that no font of the text (its font, its fallbacks and, with
+  the automatic fallback, every registered font) contains throws `DocumentDrawingException`, naming the character and
+  the installed fonts that have it. With `Settings.CheckIfAllTextGlyphsAreAvailable = false` (or
   `DocumentSettings.CheckIfAllTextGlyphsAreAvailable`) a placeholder box is drawn instead, without warning.
 - **Shaping:** HarfBuzz, in the font's design units (exact advances and kerning). Standard and contextual ligatures
   (`liga`, `clig`) are turned off so that text copied or extracted from the PDF stays intact; required ligatures
@@ -211,8 +218,22 @@ A box without these features produces the same output as in earlier versions.
   than the line is split between two characters, never inside a cluster. Not covered: CJK and Thai (they break only by
   that last rule), quotation and bracket classes. `WrapAnywhere()` breaks anywhere. Details: CONTRIBUTING.md,
   [Text layout](CONTRIBUTING.md#text-layout-line-breaking-and-alignment).
-- **Right-to-left:** `ContentFromRightToLeft()` lays out from the right; left-to-right runs inside keep their order.
-  This is **not** the full Unicode bidirectional algorithm.
+- **Bidirectional text:** the Unicode Bidirectional Algorithm (UAX #9, Unicode 18.0.0; the official conformance files
+  `BidiTest.txt` and `BidiCharacterTest.txt` pass in full) lays out Hebrew, Arabic and other right-to-left text,
+  including Hebrew or Arabic inside a Czech sentence and Latin text and numbers inside a right-to-left paragraph. A text
+  block is one paragraph; its direction is the content direction (`ContentFromRightToLeft()`), or with
+  `text.ParagraphDirectionFromText()` its first strong character (rules P2, P3; without one the content direction).
+  Explicit embeddings, overrides and isolates (U+202A–U+202E, U+2066–U+2069) and the marks LRM, RLM and ALM work and
+  are not drawn; a span with `DirectionFromLeftToRight()` / `DirectionFromRightToLeft()` is an isolated override.
+  Brackets are paired (rule N0) and mirrored in right-to-left runs; each run is shaped by HarfBuzz in its direction
+  and script. Lines are broken first and then reordered (rules L1, L2; spaces at the end of a line hang).
+- **Copy and search of right-to-left text:** the content stream keeps the logical order (runs in reading order, the
+  glyphs of a right-to-left run in the order of their characters), and every right-to-left run carries `/ActualText`
+  with its characters in logical order, so extracted text reads as it was written.
+- **Fast path:** a text without right-to-left characters (bidi classes R, AL, AN) and without bidi controls is laid out
+  exactly as before (byte-identical output). This includes Latin text in a right-to-left block: its spans keep their
+  order and punctuation stays with its span (the earlier run-level layout); add an RLM (U+200F) to get the full
+  algorithm.
 - Alignment uses advance widths; `RemoveExtents()` measures and places a span by its ink instead.
 - Tabs are drawn as spaces.
 
@@ -330,15 +351,21 @@ Xeon with 260 MB L3). An application can bound it with the environment variable 
 - No linearization (fast web view); see [ADR 0002](docs/adr/0002-importing-existing-pdfs.md).
 - No digital signatures: `SignatureField` creates an empty field only. PAdES signing is a design, not implemented
   ([ADR 0003](docs/adr/0003-digital-signatures.md)).
-- Tagged PDF: no per-element language, no table row headers or `Headers`/`ID` associations, no `ActualText` for glyphs
-  without characters, no `Caption`/`Sect`/`TOC` structure.
+- Tagged PDF: no per-element language (a Hebrew or Arabic phrase in a Czech document is not marked with its own
+  `/Lang`), no table row headers or `Headers`/`ID` associations, no `ActualText` for glyphs without characters, no
+  `Caption`/`Sect`/`TOC` structure.
 - The `Canvas` element is rasterised in PDF output.
 - SVG: a documented subset ([ADR 0005](docs/adr/0005-svg.md)); no masks, filters, patterns, markers, text on paths or
   per-glyph text positions; SVG text uses one font per run (no fallback fonts).
 - Box appearance: no inset shadows, no shadows of text, no blend modes; dashed and dotted borders need one width on every
   side; no gradient per border side and no radial border gradient; corner radii are circular in the public API. A shadow's
   blur is a raster (the colour is vector).
-- No full Unicode bidirectional algorithm and no full UAX #14 line-break table (see Text).
+- No full UAX #14 line-break table (see Text).
+- Bidirectional text: a text block is one paragraph (a paragraph separator U+2029 inside it starts a new bidi
+  paragraph, but every line is reordered with the level of the first one); no vertical text; combining marks are
+  placed by HarfBuzz (rule L3 is not applied separately); SVG text is not reordered (one run per text element, no
+  fallback fonts); a right-to-left block of Latin text only keeps the run-level layout (Text, fast path). Line breaking
+  works on the runs in logical order, as for left-to-right text.
 - Standard ligatures cannot be turned on.
 - E-invoice XML is not validated against its schema or business rules by the library.
 - Paging: `PreventPageBreak()` judges "an empty page" by the content area of the current page, so content that fits
@@ -361,6 +388,8 @@ If you port code written for QuestPDF 2022.12 or FossPDF, change the namespaces 
   default.
 - Text is aligned by advance widths, and line breaking follows UAX #14 (above), so text can wrap and move slightly
   differently.
+- Right-to-left text follows the Unicode bidirectional algorithm, and a character missing in the fonts of a text is
+  drawn with another registered font (automatic font fallback) instead of failing.
 - Text reaches canvases as glyph runs; `DrawTextCommand` and `TextShapingResult.PositionText` were removed.
 - The default PDF output comes from LitoPDF's own writer, not from SkiaSharp.
 - `GenerateXps()` and the obsolete `Grid` element (`Grid(...)`, `GridDescriptor`) were removed; use `GeneratePdf`,
