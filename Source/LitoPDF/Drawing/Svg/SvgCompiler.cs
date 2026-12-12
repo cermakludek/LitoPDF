@@ -519,7 +519,10 @@ namespace LitoPDF.Drawing.Svg
             using var skPath = path.ToSkPath();
             var bounds = skPath.TightBounds;
 
-            var fill = ResolvePaint(style.Fill, style.FillOpacity, bounds, style, viewport);
+            // a line has no interior (SVG 1.1 section 9.5), nor has any path without width or height: such a fill paints
+            // nothing in SVG, but some PDF viewers draw a zero-area fill as a hairline, so it is not written at all
+            var hasInterior = node.Name != "line" && bounds.Width > 0 && bounds.Height > 0;
+            var fill = hasInterior ? ResolvePaint(style.Fill, style.FillOpacity, bounds, style, viewport) : null;
             var stroke = style.StrokeWidth > 0 ? ResolvePaint(style.Stroke, style.StrokeOpacity, bounds, style, viewport) : null;
 
             if (fill == null && stroke == null)

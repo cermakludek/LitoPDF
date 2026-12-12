@@ -268,6 +268,19 @@ namespace LitoPDF.UnitTests.SvgGraphics
         }
 
         [Test]
+        public void LinesAndPathsWithoutArea_AreNeverFilled_OnlyStroked()
+        {
+            // the default fill is black: a zero-area fill must not reach the PDF (PDFium draws it as a hairline)
+            var line = Shape("<line x1='0' y1='5' x2='50' y2='5' stroke='red'/>");
+            line.Fill.Should().BeNull();
+            line.Stroke.Should().NotBeNull();
+
+            Shape("<path d='M0 5 H50' stroke='red'/>").Fill.Should().BeNull();
+            Shapes("<line x1='0' y1='5' x2='50' y2='5'/>").Should().BeEmpty("a line without a stroke paints nothing");
+            Shape("<polyline points='0,0 10,10 20,0'/>").Fill.Should().NotBeNull("an open polyline with area is filled");
+        }
+
+        [Test]
         public void Gradient_InheritsStopsAndAttributesThroughHref_AndUsesTheBoundingBox()
         {
             var shape = Shape("""
