@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -47,7 +47,7 @@ namespace LitoPDF.UnitTests.TestEngine
             for (var i = 0; i < glyphRun.Count; i++)
             {
                 var point = _matrix.MapPoint(position.X + glyphRun.Positions[i].X, position.Y + glyphRun.Positions[i].Y);
-                Glyphs.Add(new RecordedGlyph(Page, point.X, point.Y, advances[i], glyphRun.Glyphs[i], glyphRun.CharactersOf(i).ToString()));
+                Glyphs.Add(new RecordedGlyph(Page, point.X, point.Y, advances[i], glyphRun.Glyphs[i], glyphRun.CharactersOf(i).ToString()) { Style = style });
             }
         }
 
@@ -88,6 +88,9 @@ namespace LitoPDF.UnitTests.TestEngine
     internal sealed record RecordedGlyph(int Page, float X, float Y, float Advance, ushort Glyph, string Characters)
     {
         public float Right => X + Advance;
+
+        /// <summary>The text style the glyph was drawn with.</summary>
+        public TextStyle? Style { get; init; }
     }
 
     internal sealed record RecordedLine(int Page, double Y, IReadOnlyList<RecordedGlyph> Glyphs)

@@ -721,17 +721,37 @@ namespace LitoPDF.Elements.Text
             return TextStyle.LibraryDefault;
         }
 
+        /// <summary>The first character of <paramref name="text"/> the font of <paramref name="style"/> lacks, or null.</summary>
+        private int? FirstMissing(TextStyle style, string text)
+        {
+            var fontManager = PageContext.FontManager;
+            var font = fontManager.ToFont(style);
+
+            for (var i = 0; i < text.Length; i++)
+            {
+                var codepoint = text.ConvertToUtf32IfValid(ref i);
+
+                if (!fontManager.ContainsGlyph(font, codepoint))
+                    return codepoint;
+            }
+
+            return null;
+        }
+
         private TextBlockSpan EllipsisSpan(TextStyle style)
         {
             var text = Clamp!.Ellipsis;
+            var fontManager = PageContext.FontManager;
 
-            // the ellipsis character only when the font has it, three full stops otherwise
-            if (text == "…")
+            if (FirstMissing(style, text) is { } missing)
             {
-                var fontManager = PageContext.FontManager;
-
-                if (!fontManager.ContainsGlyph(fontManager.ToFont(style), 0x2026))
+                // the ellipsis character only when the font has it, three full stops otherwise; a font with neither (a
+                // font of one script, as a Hebrew or Arabic font drawing the fallback piece of a span) gives way to the
+                // first font that has the ellipsis, as the automatic font fallback would choose it
+                if (text == "…" && FirstMissing(style, "...") == null)
                     text = "...";
+                else if (FontFallback.StyleWithGlyph(style, fontManager, PageContext.Settings.AutomaticFontFallback, missing) is { } other)
+                    style = other;
             }
 
             var spans = Clamp.EllipsisSpans;

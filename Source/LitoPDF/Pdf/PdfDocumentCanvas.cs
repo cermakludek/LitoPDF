@@ -626,14 +626,16 @@ namespace LitoPDF.Pdf
             _structure?.MarkContent(_content, ContentKind.Text);
 
             // One replacement text (/ActualText, ISO 32000-1 section 14.9.4) per run, which text extraction reads instead of
-            // the glyphs, for two reasons (never nested: one marked-content span covers both):
+            // the glyphs, for these reasons (never nested: one marked-content span covers all of them):
             // - a right-to-left run: its characters in logical order, so copied and searched text reads as stored in every
             //   extractor (by position or by content order, also when a mirrored glyph, e.g. ')' drawn for '(', has the
             //   ToUnicode text of another use);
             // - a glyph that stands for other characters elsewhere in the document has the wrong ToUnicode entry here. Only
-            //   text with its own OpenType features can produce such a glyph (small capitals of both cases, say).
+            //   text with its own OpenType features can produce such a glyph (small capitals of both cases, say);
+            // - a line that ends with the hyphen of a soft hyphen or a hyphenation point: the hyphen is not text, but its
+            //   glyph has the ToUnicode text "-" wherever the document also draws a real hyphen-minus.
             // Other text keeps its bytes.
-            var actualText = glyphRun.IsRightToLeft || unmapped ? glyphRun.LogicalText() : null;
+            var actualText = glyphRun.IsRightToLeft || unmapped || glyphRun.EndsWithBreakHyphen ? glyphRun.LogicalText() : null;
 
             if (actualText != null)
                 _content.BeginActualText(actualText);

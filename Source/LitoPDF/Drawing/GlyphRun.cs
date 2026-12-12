@@ -47,6 +47,13 @@ namespace LitoPDF.Drawing
         public bool IsRightToLeft { get; set; }
 
         /// <summary>
+        /// Whether the last glyph is the hyphen of a line broken at a soft hyphen or a hyphenation point: it stands for no
+        /// character. A PDF writer adds the logical text (<c>ActualText</c>, without the hyphen): the hyphen glyph is also
+        /// the glyph of a real hyphen-minus, whose ToUnicode text it would otherwise share wherever the document draws one.
+        /// </summary>
+        public bool EndsWithBreakHyphen { get; set; }
+
+        /// <summary>
         /// The characters glyph <paramref name="index"/> shows, for the ToUnicode map: in a right-to-left run a mirrored
         /// character (rule L4, e.g. '(') drawn with the glyph of its Bidi_Mirroring_Glyph (')') shows that mirror, so the
         /// glyph keeps the same text as in left-to-right text; the logical character is in the ActualText of the run.

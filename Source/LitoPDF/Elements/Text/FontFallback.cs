@@ -121,6 +121,13 @@ namespace LitoPDF.Elements.Text
         }
 
         /// <summary>
+        /// The style of the first font that has <paramref name="codepoint"/>: the font of <paramref name="textStyle"/>, its
+        /// fallback chain and, with <paramref name="automatic"/>, the registered families; null when none has it.
+        /// </summary>
+        public static TextStyle? StyleWithGlyph(TextStyle textStyle, DocumentSpecificFontManager fontManager, bool automatic, int codepoint) =>
+            new FallbackOptions(textStyle, fontManager, automatic).Match(codepoint)?.Style;
+
+        /// <summary>
         /// Splits a text into runs of one font each. The font is chosen per grapheme cluster (UAX #29, so a letter keeps
         /// its combining marks): the first font of the style, its fallback chain and (automatic fallback) the registered
         /// families that has every visible character of the cluster. A cluster of the scripts Common or Inherited (spaces,

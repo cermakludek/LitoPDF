@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
@@ -352,7 +352,7 @@ namespace LitoPDF.Drawing
 
     public class TextShapingResult : IEnumerable<ShapedGlyph>
     {
-        private Direction Direction { get; }
+        internal Direction Direction { get; }
         private ShapedGlyph[] Glyphs { get; }
         public float ScaleX { get; }
         public float ScaleY { get; }
@@ -784,6 +784,7 @@ namespace LitoPDF.Drawing
             // pooled: TextBlockSpan.Draw gives the arrays back once the canvas has drawn the run
             var run = GlyphRun.Rent(FontManager.ToFont(textStyle), Text, count);
             run.IsRightToLeft = Direction == Direction.RightToLeft;
+            run.EndsWithBreakHyphen = hyphen != null;
             var glyphIds = run.Glyphs;
             var positions = run.Positions;
             var characterStarts = run.CharacterStarts;
