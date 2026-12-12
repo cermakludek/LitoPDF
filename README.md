@@ -204,13 +204,21 @@ A box without these features produces the same output as in earlier versions.
 - **Shaping:** HarfBuzz, in the font's design units (exact advances and kerning). Standard and contextual ligatures
   (`liga`, `clig`) are turned off so that text copied or extracted from the PDF stays intact; required ligatures
   (e.g. Arabic `rlig`) stay on. There is no option to turn ligatures back on.
-- **Line breaking** follows a documented subset of Unicode UAX #14: breaks after spaces (trailing spaces hang and are
-  not measured), after U+200B, after a hyphen-minus (not before a digit, so `ABC-123`, dates and minus signs stay
-  whole), after a soft hyphen (a hyphen is shown; left-to-right text only), after U+2010, U+2012 and U+2013, around
-  U+2014, after a slash (not between digits). No break at U+00A0, U+202F, U+2007, U+2011, U+2060, U+FEFF. A word wider
-  than the line is split between two characters, never inside a cluster. Not covered: CJK and Thai (they break only by
-  that last rule), quotation and bracket classes. `WrapAnywhere()` breaks anywhere. Details: CONTRIBUTING.md,
-  [Text layout](CONTRIBUTING.md#text-layout-line-breaking-and-alignment).
+- **Line breaking** implements the full Unicode Line Breaking Algorithm (UAX #14, revision 57, Unicode 18.0) with the
+  default rules, driven by tables generated from the Unicode Character Database and checked by the official
+  `LineBreakTest.txt` (all cases pass). Spaces at the end of a line hang and are not measured; a soft hyphen shows a
+  hyphen where the line breaks (left-to-right text only); no break at U+00A0, U+202F, U+2007, U+2011, U+2060, U+FEFF;
+  no break inside `ABC-123`, dates, minus signs, `100%` or `osoba(y)`, after an opening bracket or before a closing one,
+  next to quotation marks (outside East Asian text); ideographs (CJK) and Hangul syllables break between characters.
+  Thai, Lao, Khmer and Myanmar (class SA) are resolved by the rule's default (as letters): they break only at spaces,
+  there is no dictionary segmentation. The text of each span is one unit of the algorithm; the boundary between two spans is an opportunity.
+  A word wider than the line is split between two characters, never inside a cluster. `WrapAnywhere()` breaks
+  anywhere. Details: CONTRIBUTING.md, [Text layout](CONTRIBUTING.md#text-layout-line-breaking-and-alignment).
+- **Hyphenation** (opt-in): `Hyphenate("sk")` on a text style or span breaks words at hyphenation points (Liang's
+  algorithm, TeX patterns) and shows a hyphen there; the hyphen is not text (copied text reads the word whole, unless
+  the document also draws a real hyphen-minus with the same glyph). Built in: Polish and Slovak (hyph-utf8 patterns, MIT).
+  No Czech patterns are shipped (the hyph-utf8 Czech patterns are GPL 2): register any patterns with
+  `Hyphenation.RegisterPatterns(language, patterns, exceptions, leftMin, rightMin)`.
 - **Right-to-left:** `ContentFromRightToLeft()` lays out from the right; left-to-right runs inside keep their order.
   This is **not** the full Unicode bidirectional algorithm.
 - Alignment uses advance widths; `RemoveExtents()` measures and places a span by its ink instead.
@@ -338,7 +346,8 @@ Xeon with 260 MB L3). An application can bound it with the environment variable 
 - Box appearance: no inset shadows, no shadows of text, no blend modes; dashed and dotted borders need one width on every
   side; no gradient per border side and no radial border gradient; corner radii are circular in the public API. A shadow's
   blur is a raster (the colour is vector).
-- No full Unicode bidirectional algorithm and no full UAX #14 line-break table (see Text).
+- No full Unicode bidirectional algorithm (see Text). Line breaking has no dictionary segmentation of Thai, Lao, Khmer
+  and Myanmar; hyphenation ships Polish and Slovak patterns only.
 - Standard ligatures cannot be turned on.
 - E-invoice XML is not validated against its schema or business rules by the library.
 - Paging: `PreventPageBreak()` judges "an empty page" by the content area of the current page, so content that fits

@@ -40,6 +40,13 @@
       <EmbeddedResource Include="Resources\ColorProfiles\sRGB-v2-magic.icc" LogicalName="LitoPDF.Resources.ColorProfiles.sRGB-v2-magic.icc" />
       <None Include="Resources\ColorProfiles\CC0-1.0.txt" Pack="true" PackagePath="licenses\sRGB-profile-CC0-1.0.txt" />
 
+      <!-- hyphenation patterns of hyph-utf8 (MIT): Polish and Slovak, unmodified -->
+      <EmbeddedResource Include="Resources\Hyphenation\hyph-pl.tex" LogicalName="LitoPDF.Resources.Hyphenation.hyph-pl.tex" />
+      <EmbeddedResource Include="Resources\Hyphenation\hyph-sk.tex" LogicalName="LitoPDF.Resources.Hyphenation.hyph-sk.tex" />
+      <None Include="Resources\Hyphenation\LICENSE-patterns.txt" Pack="true" PackagePath="licenses\hyphenation-patterns-MIT.txt" />
+      <!-- the line-break table (Drawing/LineBreakData.g.cs) is generated from the Unicode Character Database -->
+      <None Include="Resources\Unicode-License-v3.txt" Pack="true" PackagePath="licenses\Unicode-License-v3.txt" />
+
       <None Include="Resources\PackageReadme.md" Pack="true" PackagePath="\" />
       <None Include="Resources\DefaultFont\OFL.txt" Pack="true" PackagePath="licenses\Lato-OFL.txt" />
 

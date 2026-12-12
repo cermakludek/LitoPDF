@@ -2,6 +2,7 @@ using System;
 using System.Buffers;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using HarfBuzzSharp;
 using LitoPDF.Infrastructure;
@@ -149,19 +150,25 @@ namespace LitoPDF.Drawing
                 }
             }
 
+            // automatic hyphenation: left-to-right text only (the hyphen is drawn at the right end of the line)
+            var hyphenation = buffer.Direction == Direction.LeftToRight ? Hyphenation.Resolve(TextStyle.HyphenationLanguage) : null;
+
             return new TextShapingResult(buffer.Direction, glyphs, length, scaleX, scaleY, _fontManager, text, pooled: length > 0)
             {
-                // a line broken at a soft hyphen shows a hyphen (left-to-right text only)
-                BreakHyphen = buffer.Direction == Direction.LeftToRight && text.Contains(LineBreaking.SoftHyphenCharacter)
-                    ? Hyphen(shaperFont, scaleX, letterSpacing)
+                // a line broken at a soft hyphen or a hyphenation point shows a hyphen (left-to-right text only)
+                BreakHyphen = buffer.Direction == Direction.LeftToRight && (hyphenation != null || text.Contains(LineBreaking.SoftHyphenCharacter))
+                    ? Hyphen(shaperFont, scaleX, letterSpacing, hyphenation)
                     : null
             };
         }
 
         private BreakHyphenGlyph? _hyphen;
 
-        /// <summary>The glyph of U+002D (else U+2010) with its advance and the letter spacing before it.</summary>
-        private BreakHyphenGlyph? Hyphen(Font shaperFont, float scaleX, float letterSpacing)
+        /// <summary>
+        /// The glyph of U+002D (else U+2010) with its advance and the letter spacing before it, and the hyphenation
+        /// patterns of this shaper's style (one style per shaper, so both are the same for every text).
+        /// </summary>
+        private BreakHyphenGlyph? Hyphen(Font shaperFont, float scaleX, float letterSpacing, HyphenationPatternSet? hyphenation)
         {
             if (_hyphen != null)
                 return _hyphen;
@@ -169,7 +176,7 @@ namespace LitoPDF.Drawing
             if (!shaperFont.TryGetNominalGlyph('-', out var glyph) && !shaperFont.TryGetNominalGlyph('\u2010', out glyph))
                 return null;
 
-            return _hyphen = new BreakHyphenGlyph((ushort)glyph, shaperFont.GetHorizontalGlyphAdvance(glyph) * scaleX, letterSpacing);
+            return _hyphen = new BreakHyphenGlyph((ushort)glyph, shaperFont.GetHorizontalGlyphAdvance(glyph) * scaleX, letterSpacing, hyphenation);
         }
 
         void PopulateBufferWithText(Buffer buffer, string text)
@@ -180,8 +187,11 @@ namespace LitoPDF.Drawing
         }
     }
 
-    /// <summary>The hyphen drawn at the end of a line broken at a soft hyphen: glyph, advance and letter spacing before it.</summary>
-    internal sealed record BreakHyphenGlyph(ushort Glyph, float Advance, float SpacingBefore)
+    /// <summary>
+    /// The hyphen drawn at the end of a line broken at a soft hyphen or a hyphenation point: glyph, advance and letter
+    /// spacing before it; with the patterns of automatic hyphenation of the style (null: none).
+    /// </summary>
+    internal sealed record BreakHyphenGlyph(ushort Glyph, float Advance, float SpacingBefore, HyphenationPatternSet? Hyphenation)
     {
         public float Width => SpacingBefore + Advance;
     }
@@ -251,7 +261,7 @@ namespace LitoPDF.Drawing
         /// <summary>The text that was shaped; glyph clusters are UTF-16 indexes into it.</summary>
         private string Text { get; }
 
-        /// <summary>The hyphen shown when a line breaks at a soft hyphen; null when the text has none (or is right to left).</summary>
+        /// <summary>The hyphen shown when a line breaks at a soft hyphen or a hyphenation point; null when the text has none (or is right to left).</summary>
         internal BreakHyphenGlyph? BreakHyphen { get; init; }
 
         /// <summary>The first character of the cluster of the glyph at the logical <paramref name="index"/>.</summary>
@@ -264,27 +274,100 @@ namespace LitoPDF.Drawing
         internal bool IsSpace(int index) => CharacterAt(index) == ' ';
 
         /// <summary>
-        /// Whether a line may break in front of the glyph at the logical <paramref name="index"/> (UAX #14 subset,
-        /// <see cref="LineBreaking"/>); never inside a cluster.
+        /// Whether a line may break in front of the glyph at the logical <paramref name="index"/> (UAX #14,
+        /// <see cref="LineBreaking"/>, or a hyphenation point); never inside a cluster.
         /// </summary>
         internal bool IsBreakBefore(int index)
         {
             if (index <= 0 || index >= Length || IsSameCluster(index - 1, index))
                 return false;
 
-            char? beforeBefore = null;
+            return Breaks()[(int)this[index].Cluster] != LineBreaking.NoBreak;
+        }
 
-            // the character in front of the one before the break, skipping the further glyphs of its cluster
-            for (var i = index - 2; i >= 0; i--)
+        /// <summary>
+        /// Whether a break in front of the glyph at the logical <paramref name="index"/> shows a hyphen: after a soft
+        /// hyphen or at a hyphenation point.
+        /// </summary>
+        internal bool IsHyphenatedBreakBefore(int index)
+        {
+            if (index <= 0 || index >= Length)
+                return false;
+
+            return CharacterAt(index - 1) == LineBreaking.SoftHyphenCharacter ||
+                   (BreakHyphen?.Hyphenation != null && Breaks()[(int)this[index].Cluster] == HyphenationPoint);
+        }
+
+        // a break opportunity of automatic hyphenation (with a hyphen), next to the values of LineBreaking
+        private const byte HyphenationPoint = 3;
+
+        // per UTF-16 index of the text: the break before it; computed when a line of this text is broken first (a text
+        // that fits its line never needs it), from the document's pool and given back by Release
+        private byte[]? _breaks;
+
+        private byte[] Breaks()
+        {
+            if (_breaks != null)
+                return _breaks;
+
+            var breaks = _pooled ? FontManager.BreakArrays.Rent(Text.Length) : new byte[Text.Length];
+            LineBreaking.FindBreaks(Text, breaks);
+
+            if (BreakHyphen?.Hyphenation is { } hyphenation)
+                AddHyphenationPoints(hyphenation, Text, breaks);
+
+            return _breaks = breaks;
+        }
+
+        /// <summary>
+        /// Marks the hyphenation points of every word: a run of letters (and combining marks) not touching a digit, without
+        /// a soft hyphen (a word with soft hyphens breaks only there), where UAX #14 gives no opportunity.
+        /// </summary>
+        private static void AddHyphenationPoints(HyphenationPatternSet patterns, string text, byte[] breaks)
+        {
+            var index = 0;
+
+            while (index < text.Length)
             {
-                if (!IsSameCluster(i, index - 1))
+                if (!IsWordCharacter(text[index]))
                 {
-                    beforeBefore = CharacterAt(i);
-                    break;
+                    index++;
+                    continue;
                 }
+
+                var start = index;
+                var hasSoftHyphen = false;
+
+                while (index < text.Length && (IsWordCharacter(text[index]) || text[index] == LineBreaking.SoftHyphenCharacter))
+                {
+                    hasSoftHyphen |= text[index] == LineBreaking.SoftHyphenCharacter;
+                    index++;
+                }
+
+                var touchesDigit = (start > 0 && char.IsDigit(text[start - 1])) || (index < text.Length && char.IsDigit(text[index]));
+
+                if (hasSoftHyphen || touchesDigit || index - start < patterns.LeftMin + patterns.RightMin)
+                    continue;
+
+                HyphenateWord(patterns, text.AsSpan(start, index - start), breaks.AsSpan(start));
             }
 
-            return LineBreaking.IsBreakBetween(beforeBefore, CharacterAt(index - 1), CharacterAt(index));
+            static bool IsWordCharacter(char c) => char.IsLetter(c) || CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
+        }
+
+        private static void HyphenateWord(HyphenationPatternSet patterns, ReadOnlySpan<char> word, Span<byte> breaks)
+        {
+            Span<char> lower = word.Length <= 64 ? stackalloc char[word.Length] : new char[word.Length];
+            Span<bool> points = word.Length <= 64 ? stackalloc bool[word.Length] : new bool[word.Length];
+            word.ToLowerInvariant(lower);
+            patterns.Hyphenate(lower, points);
+
+            for (var p = 1; p < word.Length; p++)
+            {
+                // never between a letter and its combining mark
+                if (points[p] && breaks[p] == LineBreaking.NoBreak && char.IsLetter(word[p]))
+                    breaks[p] = HyphenationPoint;
+            }
         }
 
         // per glyph (buffer order): UTF-16 end of its cluster; computed on the first PositionText call
@@ -320,6 +403,12 @@ namespace LitoPDF.Drawing
 
             _released = true;
             FontManager.GlyphArrays.Return(Glyphs);
+
+            if (_breaks != null)
+            {
+                FontManager.BreakArrays.Return(_breaks);
+                _breaks = null;
+            }
 
             if (_clusterEnds != null)
             {

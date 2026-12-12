@@ -20,6 +20,9 @@ namespace LitoPDF.Infrastructure
         internal bool? RemoveExtents { get; set; }
         internal TextDirection? Direction { get; set; }
 
+        /// <summary>Language of automatic hyphenation (<see cref="LitoPDF.Drawing.Hyphenation"/>); empty: none.</summary>
+        internal string? HyphenationLanguage { get; set; }
+
         internal TextStyle? Fallback { get; set; }
 
         internal static TextStyle LibraryDefault { get; } = new()
@@ -38,7 +41,8 @@ namespace LitoPDF.Infrastructure
             WrapAnywhere = false,
             Direction = TextDirection.Auto,
             Fallback = null,
-            RemoveExtents = false
+            RemoveExtents = false,
+            HyphenationLanguage = string.Empty
         };
 
         public static TextStyle Default { get; } = new();

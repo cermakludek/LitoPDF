@@ -21,7 +21,7 @@ namespace LitoPDF.UnitTests
     /// </summary>
     public class ParityGapTests
     {
-        #region Line breaking (UAX #14 subset)
+        #region Line breaking (UAX #14)
 
         [TestCase('a', 'b', ' ', false, TestName = "No break before a space")]
         [TestCase('a', ' ', 'b', true, TestName = "Break after a space")]
@@ -45,8 +45,8 @@ namespace LitoPDF.UnitTests
         [TestCase('a', 'b', 'c', false, TestName = "No break between letters")]
         public void LineBreakOpportunities(object beforeBefore, char before, char after, bool expected)
         {
-            char? previous = beforeBefore is char c ? c : null;
-            LineBreaking.IsBreakBetween(previous, before, after).Should().Be(expected);
+            var text = $"{beforeBefore}{before}{after}";
+            LineBreaking.IsBreakBefore(text, text.Length - 1).Should().Be(expected);
         }
 
         private static IReadOnlyList<string> Lines(string text, float width, float fontSize = 10)

@@ -212,9 +212,19 @@ namespace LitoPDF.Elements.Text.Items
             if (Style.WrapAnywhere ?? false)
                 return new LineWrap(endIndex, endIndex, endIndex + 1, false);
 
-            // the next glyph is a space: the line ends after the spaces, which hang beyond its end
+            // the next glyph is a space: the line ends after the spaces, which hang beyond its end, when UAX #14 allows a
+            // break after them (not after an opening bracket, LB14, or before a closing one, LB13 …); the end of the span
+            // is always an opportunity
             if (text.IsSpace(endIndex + 1))
-                return AfterSpaces(endIndex + 1);
+            {
+                var afterSpaces = endIndex + 1;
+
+                while (afterSpaces < length && text.IsSpace(afterSpaces))
+                    afterSpaces++;
+
+                if (afterSpaces == length || text.IsBreakBefore(afterSpaces))
+                    return AfterSpaces(endIndex + 1);
+            }
 
             // the last break opportunity within the part that fits (UAX #14), the latest first
             for (var next = endIndex + 1; next > startIndex; next--)
@@ -225,8 +235,8 @@ namespace LitoPDF.Elements.Text.Items
                 if (text.IsSpace(next - 1))
                     return AfterSpaces(next - 1);
 
-                // a soft hyphen shows a hyphen at the end of the line, which must fit too
-                if (text.CharacterAt(next - 1) == LineBreaking.SoftHyphenCharacter && text.BreakHyphen is { } hyphen)
+                // a soft hyphen or a hyphenation point shows a hyphen at the end of the line, which must fit too
+                if (text.IsHyphenatedBreakBefore(next) && text.BreakHyphen is { } hyphen)
                 {
                     if (text.MeasureWidth(startIndex, next - 1).Width + hyphen.Width > availableWidth + Size.Epsilon)
                         continue;

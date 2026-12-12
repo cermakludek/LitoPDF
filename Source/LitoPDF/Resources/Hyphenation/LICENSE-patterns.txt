@@ -1,0 +1,34 @@
+Hyphenation patterns built into LitoPDF
+
+The files hyph-pl.tex and hyph-sk.tex are taken unmodified from the hyph-utf8 package
+(https://github.com/hyphenation/tex-hyphen, commit 5684c0f51c0b81133db2efbe60a408b4155a3ff5,
+hyph-utf8/tex/generic/hyph-utf8/patterns/tex/). Both are under the MIT licence, as stated in
+their headers. The Czech patterns of hyph-utf8 (hyph-cs.tex) are under the GPL 2 and are not
+included.
+
+hyph-pl.tex - Hyphenation patterns for Polish, version 3.0a (1995)
+Copyright (C) 1987-1995 Hanna Kołodziejska, Bogusław Jackowski, Marek Ryćko
+(made available under the MIT licence or as public domain, at the user's choice; used under MIT)
+
+hyph-sk.tex - Hyphenation patterns for Slovak, version 2.0 (1992-04-24)
+Copyright (C) 1992 Jana Chlebíková
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

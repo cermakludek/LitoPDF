@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Runtime.CompilerServices;
+using LitoPDF.Drawing;
 using LitoPDF.Helpers;
 using LitoPDF.Infrastructure;
 
@@ -91,6 +92,13 @@ namespace LitoPDF.Fluent
         public static T WrapAnywhere<T>(this T descriptor, bool value = true) where T : TextSpanDescriptor
         {
             descriptor.MutateTextStyle(x => x.WrapAnywhere(value));
+            return descriptor;
+        }
+
+        /// <inheritdoc cref="TextStyleExtensions.Hyphenate"/>
+        public static T Hyphenate<T>(this T descriptor, string? language) where T : TextSpanDescriptor
+        {
+            descriptor.MutateTextStyle(x => x.Hyphenate(language));
             return descriptor;
         }
 
