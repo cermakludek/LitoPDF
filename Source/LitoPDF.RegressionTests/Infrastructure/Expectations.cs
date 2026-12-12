@@ -96,6 +96,11 @@ internal sealed record Expectation(
              "Opakované a zrcadlené přechody"],
             Extra: GradientsAreVectorGraphics),
 
+        [GoldenCatalog.SvgGraphics.Name] = new(Pages: 1, A4,
+            ["SVG grafika", "Modrý Kámen", "SOFTWARE A SLUŽBY ŘEHOŘ", SvgGraphics.ChartTitle, "Červenec", "Marže (relativně)",
+             "Ikony nakreslené jako SVG (barva přes currentColor)"],
+            Extra: SvgIsVectorGraphics),
+
         [GoldenCatalog.ThousandPages.Name] = new(Pages: ThousandPages.PageCount, A5,
             ["Sborník záznamů – zkušební dokument", "Oddíl 1"]),
     };
@@ -130,6 +135,12 @@ internal sealed record Expectation(
     {
         if (pdf.GetPage(2).GetImages().Any())
             throw new InvalidOperationException("The gradients of page 2 must be shadings, not images.");
+    }
+
+    private static void SvgIsVectorGraphics(PdfDocument pdf)
+    {
+        if (pdf.GetPage(1).GetImages().Any())
+            throw new InvalidOperationException("The SVG images must be drawn as vector graphics, not as images.");
     }
 
     private static void RightToLeftRowIsMirrored(PdfDocument pdf)
