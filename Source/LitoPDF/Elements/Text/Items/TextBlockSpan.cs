@@ -59,7 +59,14 @@ namespace LitoPDF.Elements.Text.Items
         /// The direction the span is shaped in when its text block is laid out by the Unicode bidirectional algorithm
         /// (the parity of its embedding level, see <see cref="BidiLayout"/>); null otherwise (the text style decides).
         /// </summary>
-        internal TextDirection? BidiDirection { get; set; }
+        internal TextDirection? BidiDirection
+        {
+            get => _bidiDirection == 0 ? null : (TextDirection)(_bidiDirection - 1);
+            set => _bidiDirection = value is { } direction ? (byte)(1 + (int)direction) : (byte)0;
+        }
+
+        // one byte (0 none, else 1 + TextDirection), not a nullable enum: there is a span per table cell
+        private byte _bidiDirection;
 
         /// <summary>
         /// The span is a piece of a span split by font (fallback) or direction (bidi), and its text continues in the next

@@ -32,9 +32,16 @@ namespace LitoPDF.Elements.Text
         internal bool AutoParagraphDirection { get; set; }
 
         // the text resolved by the Unicode bidirectional algorithm; null on the fast path (no right-to-left text)
+        // (a bool and a byte instead of a nullable enum: a document has a text block per table cell, so every field counts)
         private bool BidiApplied { get; set; }
         private BidiLayout? Bidi { get; set; }
-        private ContentDirection? ResolvedDirection { get; set; }
+        private byte _resolvedDirection; // 0 none, else 1 + ContentDirection
+
+        private ContentDirection? ResolvedDirection
+        {
+            get => _resolvedDirection == 0 ? null : (ContentDirection)(_resolvedDirection - 1);
+            set => _resolvedDirection = value is { } direction ? (byte)(1 + (int)direction) : (byte)0;
+        }
 
         /// <summary>The direction of the paragraph: the content direction, or the one resolved from the text.</summary>
         private ContentDirection Direction => ResolvedDirection ?? ContentDirection;
