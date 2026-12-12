@@ -108,6 +108,18 @@ namespace LitoPDF.UnitTests.SvgGraphics
                 <rect x='150' y='100' width='40' height='50' fill='rgba(245,124,0,0.5)'/>
                 """);
 
+            yield return Case("group-opacity", """
+                <g opacity='0.5'>
+                  <rect x='10' y='10' width='70' height='60' fill='#1e88e5'/>
+                  <circle cx='75' cy='65' r='35' fill='#d81b60'/>
+                </g>
+                <rect x='110' y='15' width='70' height='55' fill='#ffd54f' stroke='#5d4037' stroke-width='10' opacity='0.6'/>
+                <g opacity='0.7' transform='translate(20 100)'>
+                  <g opacity='0.6'><rect width='60' height='40' fill='#388e3c'/><rect x='30' y='15' width='60' height='40' fill='#6a1b9a'/></g>
+                  <circle cx='130' cy='25' r='22' fill='#f57c00'/>
+                  <circle cx='150' cy='30' r='22' fill='#0d47a1'/>
+                </g>
+                """);
             yield return Case("clip-paths", """
                 <defs>
                   <clipPath id='circle'><circle cx='50' cy='50' r='35'/></clipPath>

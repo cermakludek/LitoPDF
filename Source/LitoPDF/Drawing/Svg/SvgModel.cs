@@ -31,8 +31,19 @@ namespace LitoPDF.Drawing.Svg
         /// <summary>The element's transformation (its <c>transform</c>, and what places a viewport), null for none.</summary>
         public SKMatrix? Transform { get; set; }
 
-        /// <summary>The element's <c>opacity</c>, applied to each primitive it draws (no group compositing).</summary>
+        /// <summary>
+        /// The element's <c>opacity</c> (group opacity): content that paints more than once is composited as one layer
+        /// (<see cref="ICanvas.SaveLayer"/>) and blended with what lies under it, so overlapping children (and the fill under
+        /// a stroke) do not show through each other; content of one paint operation gets the opacity multiplied in, which
+        /// looks the same and needs no layer.
+        /// </summary>
         public float Opacity { get; set; } = 1;
+
+        /// <summary>
+        /// Whether the element paints with at most one operation (one fill, one stroke or one image), so multiplying its alpha
+        /// equals compositing it as a group.
+        /// </summary>
+        internal virtual bool PaintsOnce => false;
 
         /// <summary>The clip of the element (<c>clip-path</c>, a viewport) in its space after <see cref="Transform"/>.</summary>
         public SvgClip? Clip { get; set; }
@@ -47,10 +58,14 @@ namespace LitoPDF.Drawing.Svg
         {
             var canvas = context.Canvas;
             var saved = Transform != null || Clip != null || Opacity < 1;
+            var layer = Opacity < 1 && !PaintsOnce;
 
             if (saved)
             {
-                canvas.Save();
+                if (layer)
+                    canvas.SaveLayer(Opacity);
+                else
+                    canvas.Save();
 
                 if (Transform is { } matrix)
                     canvas.Transform(matrix);
@@ -58,7 +73,7 @@ namespace LitoPDF.Drawing.Svg
                 if (Clip is { } clip)
                     canvas.ClipPath(clip.Path, clip.Rule);
 
-                if (Opacity < 1)
+                if (Opacity < 1 && !layer)
                     canvas.MultiplyOpacity(Opacity);
             }
 
@@ -77,6 +92,8 @@ namespace LitoPDF.Drawing.Svg
     internal sealed class SvgGroup(IReadOnlyList<SvgDrawable> children) : SvgDrawable
     {
         public IReadOnlyList<SvgDrawable> Children { get; } = children;
+
+        internal override bool PaintsOnce => Children.Count == 0 || Children.Count == 1 && Children[0].PaintsOnce;
 
         protected override void DrawContent(SvgRenderContext context)
         {
@@ -100,6 +117,8 @@ namespace LitoPDF.Drawing.Svg
 
         /// <summary><c>paint-order: stroke</c>: the stroke is painted below the fill.</summary>
         public bool StrokeFirst { get; init; }
+
+        internal override bool PaintsOnce => Fill == null || Stroke == null || StrokeStyle == null;
 
         protected override void DrawContent(SvgRenderContext context)
         {
@@ -126,6 +145,8 @@ namespace LitoPDF.Drawing.Svg
         public SKImage Image { get; } = image;
 
         public SKRect Destination { get; } = destination;
+
+        internal override bool PaintsOnce => true;
 
         protected override void DrawContent(SvgRenderContext context) =>
             context.Canvas.DrawImage(Image, new Position(Destination.Left, Destination.Top), new Size(Destination.Width, Destination.Height));

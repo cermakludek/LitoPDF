@@ -227,12 +227,12 @@ A box without these features produces the same output as in earlier versions.
   1 px = 0.75 pt). Paths, shapes, gradients and clips stay vectors in the PDF; SVG text is drawn with the document's
   fonts and stays searchable text. Supported: path data with every command, basic shapes, groups and transforms, nested
   `svg`, viewBox and preserveAspectRatio, `use`/`symbol`/`defs`, fill and stroke with every stroke property, fill rules,
-  opacity, linear and radial gradients (units, transform, spread, href), `clipPath`, presentation attributes, `style`
-  attributes and `<style>` rules with type, class and id selectors, `currentColor`, `text`/`tspan` (first x/y/dx/dy,
-  font family, size, weight, style, text-anchor, baselines), raster images as `data:` URIs. Ignored: masks, filters,
-  patterns, markers, `foreignObject`, animation, scripts and every external reference (nothing is loaded from files or
-  the network; no DTD processing). An SVG is a figure in tagged PDF (alternative text or `Decorative()`) and keeps
-  PDF/A-2/3. Details and limits: [ADR 0005](docs/adr/0005-svg.md).
+  opacity (group opacity, as in a browser), linear and radial gradients (units, transform, spread, href), `clipPath`,
+  presentation attributes, `style` attributes and `<style>` rules with type, class and id selectors, `currentColor`,
+  `text`/`tspan` (first x/y/dx/dy, font family, size, weight, style, text-anchor, baselines), raster images as `data:`
+  URIs. Ignored: masks, filters, patterns, markers, `foreignObject`, animation, scripts and every external reference
+  (nothing is loaded from files or the network; no DTD processing). An SVG is a figure in tagged PDF (alternative text
+  or `Decorative()`) and keeps PDF/A-2/3. Details and limits: [ADR 0005](docs/adr/0005-svg.md).
 - The `Canvas` element (free drawing with SkiaSharp) becomes a **raster image** in the PDF, at
   `DocumentMetadata.RasterDpi` (default 72).
 
@@ -334,8 +334,7 @@ Xeon with 260 MB L3). An application can bound it with the environment variable 
   without characters, no `Caption`/`Sect`/`TOC` structure.
 - The `Canvas` element is rasterised in PDF output.
 - SVG: a documented subset ([ADR 0005](docs/adr/0005-svg.md)); no masks, filters, patterns, markers, text on paths or
-  per-glyph text positions; `opacity` on a group applies to each shape (overlapping children show through each other);
-  SVG text uses one font per run (no fallback fonts).
+  per-glyph text positions; SVG text uses one font per run (no fallback fonts).
 - Box appearance: no inset shadows, no shadows of text, no blend modes; dashed and dotted borders need one width on every
   side; no gradient per border side and no radial border gradient; corner radii are circular in the public API. A shadow's
   blur is a raster (the colour is vector).

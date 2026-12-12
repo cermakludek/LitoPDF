@@ -100,6 +100,54 @@ namespace LitoPDF.UnitTests.SvgGraphics
         }
 
         [Test]
+        public void GroupOpacity_OfOverlappingContent_IsOneTransparencyGroup_ASingleFillIsAConstantAlpha()
+        {
+            const string overlapping = """
+                <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+                  <g opacity="0.5"><rect width="80" height="60" fill="#ff0000"/><rect x="40" y="30" width="80" height="60" fill="#0000ff"/></g>
+                </svg>
+                """;
+            const string fillAndStroke = """
+                <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+                  <rect x="10" y="10" width="80" height="60" fill="#ff0000" stroke="#0000ff" stroke-width="8" opacity="0.5"/>
+                </svg>
+                """;
+            const string singleFill = """
+                <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+                  <g opacity="0.5"><rect width="80" height="60" fill="#ff0000"/></g>
+                </svg>
+                """;
+
+            static int Forms(byte[] pdf) => Regex.Matches(Encoding.Latin1.GetString(pdf), @"/Subtype /Form /BBox [^/]*/Group <</Type /Group /S /Transparency /I true").Count;
+
+            var group = Pdf(c => c.Svg(overlapping));
+            Forms(group).Should().Be(1, "the overlapping children are composited as one layer");
+            PageContent(group).Should().MatchRegex(@"q\n/G\d+ gs\n/Fm\d+ Do\nQ\n", "the layer is painted with the group's alpha");
+            Regex.Matches(PageContent(group), " rg\n").Count.Should().Be(0, "the shapes are inside the form, not on the page");
+
+            Forms(Pdf(c => c.Svg(fillAndStroke))).Should().Be(1, "the fill must not show through the translucent stroke");
+
+            var single = Pdf(c => c.Svg(singleFill));
+            Forms(single).Should().Be(0, "one fill under an opacity looks the same with a constant alpha");
+            PageContent(single).Should().Contain("1 0 0 rg\n").And.MatchRegex(@"/G\d+ gs\n");
+        }
+
+        [Test]
+        public void GroupOpacity_WithText_KeepsTheTextExtractable_AndTaggedPdfUa()
+        {
+            const string svg = """
+                <svg xmlns="http://www.w3.org/2000/svg" width="200" height="60">
+                  <g opacity="0.6"><rect width="200" height="60" fill="#1e88e5"/><text x="10" y="35" font-size="16" fill="#ffffff">Průhledná skupina</text></g>
+                </svg>
+                """;
+
+            var pdf = Pdf(c => c.AlternativeText("Průhledná skupina").Svg(svg), Metadata(PdfAccessibility.PdfUA1), height: 100);
+
+            using var document = PdfDocument.Open(pdf);
+            document.GetPage(1).Text.Should().Contain("Průhledná skupina");
+            Encoding.Latin1.GetString(pdf).Should().Contain("/Stm ", "the figure's content inside the layer is referenced in its form");
+        }
+        [Test]
         public void SvgText_StaysText_InTheDocumentFonts()
         {
             var pdf = Pdf(c => c.Svg(Chart));
