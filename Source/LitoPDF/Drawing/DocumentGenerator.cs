@@ -59,16 +59,6 @@ namespace LitoPDF.Drawing
             return stream.ToArray();
         }
 
-        internal static void GenerateXps(Stream stream, IDocument document)
-        {
-            CheckIfStreamIsWritable(stream);
-            CheckIfStreamIsSeekable(stream);
-
-            var metadata = document.GetMetadata();
-            var canvas = new XpsCanvas(stream, metadata);
-            RenderDocument(canvas, document, metadata);
-        }
-
         private static void CheckIfStreamIsWritable(Stream stream)
         {
             ArgumentNullException.ThrowIfNull(stream);
@@ -77,7 +67,7 @@ namespace LitoPDF.Drawing
                 throw new ArgumentException("The library requires a Stream object with the 'write' capability available (the CanWrite flag). Please consider using the MemoryStream class.");
         }
 
-        // the SkiaSharp writers (PDF, XPS) may seek in their output
+        // the SkiaSharp writers (PDF) may seek in their output
         private static void CheckIfStreamIsSeekable(Stream stream)
         {
             if (!stream.CanSeek)

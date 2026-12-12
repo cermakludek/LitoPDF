@@ -1,5 +1,3 @@
-﻿// The Grid element is obsolete but still shipped; this file keeps it covered until it is removed.
-#pragma warning disable CS0618
 using System.Drawing;
 using System.Globalization;
 using System.Linq;
@@ -32,7 +30,7 @@ namespace LitoPDF.Examples
                             column.Item().Text("Default style applies to all children");
                             column.Item().Text("You can override certain styles").Underline(false).FontColor(Colors.Green.Darken2);
                             
-                            column.Item().PaddingTop(10).Border(1).Grid(grid =>
+                            column.Item().PaddingTop(10).Border(1).FlowGrid(grid =>
                             {
                                 grid.Columns(4);
 

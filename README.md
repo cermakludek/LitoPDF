@@ -97,7 +97,7 @@ Document properties, PDF/A level, accessibility, attachments and encryption are 
 
 ### Layout
 
-Elements inherited from QuestPDF 2022.12 and FossPDF: page with header, content and footer; column, row, grid, table
+Elements inherited from QuestPDF 2022.12 and FossPDF: page with header, content and footer; column, row, table
 (column definitions, row and column spans, header and footer repeated on every page), layers, decoration, padding,
 alignment, borders, background, lines, scaling and scale-to-fit, translation, rotation, aspect ratio, constraints,
 page break, `ShowOnce`, `SkipOnce`, `ShowEntire`, `EnsureSpace`, `StopPaging`, inlined content, sections, hyperlinks
@@ -149,8 +149,8 @@ Added by LitoPDF:
 
 ### Output
 
-- `GeneratePdf()` to a byte array, a file or a stream; `GenerateImages()` (PNG per page), `GenerateSvg()` and
-  `GenerateXps()` are rendered by SkiaSharp.
+- `GeneratePdf()` to a byte array, a file or a stream; `GenerateImages()` (PNG per page) and `GenerateSvg()`
+  are rendered by SkiaSharp.
 - PDF writer: `PdfWriter.LitoPdf` (default, PDF 1.7) or `PdfWriter.Skia` (SkiaSharp's `SKDocument`, the output before
   2026.12.1, kept for comparison; it supports none of the features below except PDF/A-2b), chosen by
   `Settings.PdfWriter`, `DocumentSettings.PdfWriter` or the environment variable `LITOPDF_PDF_WRITER`.
@@ -248,7 +248,7 @@ Xeon with 260 MB L3). An application can bound it with the environment variable 
 - Standard ligatures cannot be turned on.
 - E-invoice XML is not validated against its schema or business rules by the library.
 - Bookmarks, tagging, form fields, attachments, encryption, PDF/A levels other than 2b and language/XMP settings exist
-  only in the default writer, not with `PdfWriter.Skia` or in image, SVG and XPS output.
+  only in the default writer, not with `PdfWriter.Skia` or in image and SVG output.
 
 ## Differences from QuestPDF 2022.12 code
 

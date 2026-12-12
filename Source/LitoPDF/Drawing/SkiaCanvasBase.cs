@@ -77,7 +77,7 @@ namespace LitoPDF.Drawing
         }
 
         /// <summary>
-        /// No-op: SkiaSharp's canvases (raster images, SVG, XPS and the <c>SKDocument</c> PDF of <see cref="PdfWriter.Skia"/>)
+        /// No-op: SkiaSharp's canvases (raster images, SVG and the <c>SKDocument</c> PDF of <see cref="PdfWriter.Skia"/>)
         /// cannot write a document outline, so documents from these canvases have no bookmarks.
         /// </summary>
         public void DrawBookmark(string title, int level, bool isHeading)

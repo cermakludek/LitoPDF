@@ -20,7 +20,7 @@ namespace LitoPDF.Fluent
     /// </para>
     /// <para>
     /// Outlines are written by LitoPDF's own PDF writer (<see cref="PdfWriter.LitoPdf"/>, the default). The SkiaSharp writer
-    /// (<see cref="PdfWriter.Skia"/>), images, SVG and XPS ignore bookmarks and headings; the content is drawn unchanged.
+    /// (<see cref="PdfWriter.Skia"/>), images and SVG ignore bookmarks and headings; the content is drawn unchanged.
     /// </para>
     /// </remarks>
     public static class OutlineExtensions

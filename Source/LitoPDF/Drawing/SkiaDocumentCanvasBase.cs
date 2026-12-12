@@ -1,4 +1,4 @@
-﻿using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using LitoPDF.Infrastructure;
 using SkiaSharp;
@@ -22,7 +22,7 @@ namespace LitoPDF.Drawing
         }
 
         [SuppressMessage("IDisposableAnalyzers.Correctness", "IDISP007:Don't dispose injected",
-            Justification = "Ownership transfer: the document is not injected from outside, the derived PdfCanvas/XpsCanvas create it in their constructor solely for this canvas, which is its only owner.")]
+            Justification = "Ownership transfer: the document is not injected from outside, the derived PdfCanvas creates it in its constructor solely for this canvas, which is its only owner.")]
         public override void EndDocument()
         {
             Canvas?.Dispose();

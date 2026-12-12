@@ -242,7 +242,7 @@ Interactive form fields (AcroForm, ISO 32000-1 section 12.7) are elements of the
 (`Fluent/FormFieldExtensions.cs`): `TextField(name, TextFieldOptions)` (single-line or multi-line, default value, read-only,
 max length, font size, tooltip), `CheckBox(name, isChecked)`, `RadioButton(group, value, selected)` and
 `SignatureField(name)`. The field covers the space the parent gives the element; borders and labels are ordinary content.
-The element calls `ICanvas.DrawFormField`, which the Skia canvases ignore (images, SVG, XPS and the Skia PDF show the
+The element calls `ICanvas.DrawFormField`, which the Skia canvases ignore (images, SVG and the Skia PDF show the
 content only); the own writer collects the widgets in `Pdf/Forms/PdfForm.cs` and writes fields, widgets and the
 `/AcroForm` dictionary after the last page.
 

@@ -58,7 +58,7 @@ namespace LitoPDF.Fluent
     /// </para>
     /// <para>
     /// Fields are written by LitoPDF's own PDF writer (<see cref="PdfWriter.LitoPdf"/>, the default). The SkiaSharp writer
-    /// (<see cref="PdfWriter.Skia"/>), images, SVG and XPS draw the content of the element only.
+    /// (<see cref="PdfWriter.Skia"/>), images and SVG draw the content of the element only.
     /// </para>
     /// </remarks>
     public static class FormFieldExtensions
