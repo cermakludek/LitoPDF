@@ -7,3 +7,8 @@ scripts/validators/isdoc/*.xsd -text
 
 # PDF test fixtures are binary: byte offsets must survive every checkout.
 Source/LitoPDF.UnitTests/Resources/Pdf/*.pdf binary
+
+# Vendored Unicode and hyphenation data files stay byte for byte as published (the generator and the tests read them).
+Source/LitoPDF.UnitTests/Resources/Unicode/*.txt -text
+Source/LitoPDF/Resources/Hyphenation/*.tex -text
+Source/LitoPDF/Resources/Unicode-License-v3.txt -text

@@ -19,6 +19,8 @@ section *Clean-room rule*.
 | HarfBuzzSharp and SkiaSharp.HarfBuzz | text shaping, font subsetting | MIT |
 | HarfBuzz, native part of HarfBuzzSharp | text shaping, font subsetting | MIT ("Old MIT") |
 | sRGB ICC profile `sRGB-v2-magic.icc` (Compact ICC Profiles by Clinton Ingram, github.com/saucecontrol/Compact-ICC-Profiles), unmodified | destination profile of the sRGB output intent of every PDF (PDF/A), embedded in `LitoPDF.dll` (`Source/LitoPDF/Resources/ColorProfiles`) | CC0 1.0 Universal, public domain dedication (`Source/LitoPDF/Resources/ColorProfiles/CC0-1.0.txt`) |
+| Unicode Character Database 18.0.0 (Unicode, Inc.): `LineBreak.txt`, `EastAsianWidth.txt`, `emoji-data.txt`, `DerivedGeneralCategory.txt` | line-break table generated from them (`Source/LitoPDF/Drawing/LineBreakData.g.cs`, generator `scripts/unicode/GenerateLineBreakData.cs`), compiled into `LitoPDF.dll` | Unicode License v3 (`Source/LitoPDF/Resources/Unicode-License-v3.txt`, packed as `licenses/Unicode-License-v3.txt`) |
+| Hyphenation patterns of the hyph-utf8 project: Polish `hyph-pl.tex` 3.0a (© 1987–1995 Hanna Kołodziejska, Bogusław Jackowski, Marek Ryćko) and Slovak `hyph-sk.tex` 2.0 (© 1992 Jana Chlebíková), unmodified | built-in patterns of `Hyphenate("pl")` and `Hyphenate("sk")`, embedded in `LitoPDF.dll` (`Source/LitoPDF/Resources/Hyphenation`) | MIT (`Source/LitoPDF/Resources/Hyphenation/LICENSE-patterns.txt`, packed as `licenses/hyphenation-patterns-MIT.txt`; the Polish file is also offered as public domain). The Czech hyph-utf8 patterns (GPL 2) are not included |
 
 The shipped packages (`LitoPDF`, `LitoPDF.FontSubset`, `LitoPDF.FontSubset.Glue`) depend on nothing else. They parse
 and draw SVG with their own code and have no dependency on any SVG library.
@@ -27,6 +29,8 @@ and draw SVG with their own code and have no dependency on any SVG library.
 
 These are used by projects of this repository that are never packed or published:
 
+- The Unicode 18.0.0 conformance test `LineBreakTest.txt` (Unicode License v3,
+  `Source/LitoPDF.UnitTests/Resources/Unicode`), unmodified.
 - NUnit (MIT), AwesomeAssertions (MIT), PdfPig (Apache-2.0), BenchmarkDotNet (MIT) and Microcharts (MIT).
 - **Unit tests only:** Svg.Skia with Svg.Model, Svg.SceneGraph, Svg.Animation and ShimSkiaSharp (MIT) and their
   dependencies **Svg.Custom (MS-PL)** and **ExCSS (MIT)**. `LitoPDF.UnitTests` uses them as an independent reference

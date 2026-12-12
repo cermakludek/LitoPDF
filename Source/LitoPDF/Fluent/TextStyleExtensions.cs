@@ -1,5 +1,6 @@
 ﻿using System;
 using System.ComponentModel;
+using LitoPDF.Drawing;
 using LitoPDF.Helpers;
 using LitoPDF.Infrastructure;
 
@@ -80,6 +81,24 @@ namespace LitoPDF.Fluent
         public static TextStyle WrapAnywhere(this TextStyle style, bool value = true)
         {
             return style.Mutate(TextStyleProperty.WrapAnywhere, value);
+        }
+
+        /// <summary>
+        /// Hyphenates words automatically in <paramref name="language"/> (a BCP 47 tag such as <c>sk</c> or <c>pl-PL</c>) with the
+        /// patterns of <see cref="Hyphenation"/>: a line may break inside a word at a hyphenation point and then ends with a
+        /// hyphen, which is not part of the text (copied text reads the word whole). Null or empty turns hyphenation off.
+        /// Left-to-right text only.
+        /// </summary>
+        /// <exception cref="ArgumentException">No patterns are built in or registered for the language.</exception>
+        public static TextStyle Hyphenate(this TextStyle style, string? language)
+        {
+            if (string.IsNullOrWhiteSpace(language))
+                return style.Mutate(TextStyleProperty.HyphenationLanguage, string.Empty);
+
+            if (!Hyphenation.IsAvailable(language))
+                throw new ArgumentException($"No hyphenation patterns for the language '{language}': register them with Hyphenation.RegisterPatterns.", nameof(language));
+
+            return style.Mutate(TextStyleProperty.HyphenationLanguage, language.Trim());
         }
 
         #region Weight

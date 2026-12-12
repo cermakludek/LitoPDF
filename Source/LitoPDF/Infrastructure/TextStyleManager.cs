@@ -20,7 +20,8 @@ namespace LitoPDF.Infrastructure
         WrapAnywhere,
         Fallback,
         Direction,
-        RemoveExtents
+        RemoveExtents,
+        HyphenationLanguage
     }
 
     internal static class TextStyleManager
@@ -236,6 +237,19 @@ namespace LitoPDF.Infrastructure
                 return origin with { RemoveExtents = castedValue };
             }
 
+            if (property == TextStyleProperty.HyphenationLanguage)
+            {
+                if (!overrideValue && origin.HyphenationLanguage != null)
+                    return origin;
+
+                var castedValue = (string?)value;
+
+                if (origin.HyphenationLanguage == castedValue)
+                    return origin;
+
+                return origin with { HyphenationLanguage = castedValue };
+            }
+
             throw new ArgumentOutOfRangeException(nameof(property), property, "Expected to mutate the TextStyle object. Provided property type is not supported.");
         }
 
@@ -286,6 +300,7 @@ namespace LitoPDF.Infrastructure
             result = MutateStyle(result, TextStyleProperty.WrapAnywhere, parent.WrapAnywhere, overrideStyle);
             result = MutateStyle(result, TextStyleProperty.Direction, parent.Direction, overrideStyle);
             result = MutateStyle(result, TextStyleProperty.RemoveExtents, parent.RemoveExtents, overrideStyle);
+            result = MutateStyle(result, TextStyleProperty.HyphenationLanguage, parent.HyphenationLanguage, overrideStyle);
 
             if (applyFallback)
                 result = MutateStyle(result, TextStyleProperty.Fallback, parent.Fallback, overrideStyle);

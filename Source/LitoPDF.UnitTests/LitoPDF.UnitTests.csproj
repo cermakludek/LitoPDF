@@ -36,6 +36,11 @@
       <Content Include="Resources\Pdf\*.pdf">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- Unicode 18.0.0 LineBreakTest.txt, unmodified (Unicode License v3, Resources/Unicode/Unicode-License-v3.txt):
+           the conformance suite of the UAX #14 implementation -->
+      <Content Include="Resources\Unicode\LineBreakTest.txt">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
       <EmbeddedResource Include="Resources\FontEmbeddedResource.ttf">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </EmbeddedResource>

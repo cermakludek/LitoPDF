@@ -35,6 +35,9 @@ namespace LitoPDF.Drawing
         /// <summary>Cluster-end arrays of the shaping results of this document.</summary>
         internal DocumentArrayPool<int> ClusterArrays { get; } = new();
 
+        /// <summary>Line-break arrays (UAX #14 opportunities per character) of the shaping results of this document.</summary>
+        internal DocumentArrayPool<byte> BreakArrays { get; } = new();
+
         internal bool ContainsGlyph(SKFont font, int codepoint)
         {
             if (!_glyphAvailability.TryGetValue(font, out var known))
