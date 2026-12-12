@@ -45,7 +45,8 @@ public class TaggedPdfTests
             expectation.Texts.Where(x => !NormalizeSpaces(text).Contains(NormalizeSpaces(x), StringComparison.Ordinal))
                 .Should().BeEmpty("tagging does not change the text");
             raw.Should().Contain("/MarkInfo <</Marked true>>").And.MatchRegex(@"/StructTreeRoot \d+ 0 R");
-            Regex.Matches(raw, @"/StructParents \d+").Count.Should().Be(expectation.Pages, "every page has tagged content");
+            // pages only: a transparency group form XObject with tagged content has a /StructParents of its own
+            Regex.Matches(raw, @"/Type /Page\b[^\n]*/StructParents \d+").Count.Should().Be(expectation.Pages, "every page has tagged content");
         }
     }
 

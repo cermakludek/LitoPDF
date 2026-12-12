@@ -247,6 +247,18 @@ through it (a `Figure` when tagged); public elements build on it. Documents that
 Tests: `LitoPDF.UnitTests/Pdf/VectorDrawingTests.cs`, `VectorPathTests.cs`, `VectorDrawingRasterTests.cs`; golden
 document `vector-primitives`.
 
+**Box appearance** (`docs/adr/0006-box-appearance.md`): one internal element `Elements/StyledBox` (the former `Background`
+and `Border` are subclasses of it) draws shadows, background, the content (optionally clipped) and the border with rounded
+corners, three border alignments, colours per side, dashes, dots and gradients through the vector contract; a box without
+the new features draws exactly as before (all golden documents byte-identical). Two calls joined the contract: `SaveLayer`
+(group opacity: in the own writer a transparency group form XObject `/I true /CS /DeviceRGB` with its own resources,
+painted by `q /Gn gs /Fmn Do Q`; its content stream writes every inherited state parameter at first use; tagged content
+inside it is referenced by marked-content references with `/Stm` and the form's own `/StructParents`; Skia: `SaveLayer`)
+and `FillBlurredPath` (soft shadows: Skia's blur mask filter; the own writer rasterises the same blur into a DeviceGray
+image, 150–300 DPI, PNG Paeth predictor, painted by a luminosity soft mask under a vector colour fill; no `/Interpolate`,
+which PDF/A forbids). Tests: `LitoPDF.UnitTests/Pdf/BoxAppearanceTests.cs`, `BoxAppearanceRasterTests.cs`; golden document
+`box-appearance`.
+
 ### Form fields
 
 Interactive form fields (AcroForm, ISO 32000-1 section 12.7) are elements of the fluent API
@@ -369,7 +381,10 @@ pwsh scripts/render-compare.ps1 -PdfDir <dir>                    # existing PDFs
   gradients, a gradient under opacity) has no parity check worth the name in any renderer: the Skia writer encodes
   periodic gradients as PostScript calculator functions that pdf.js draws in other colours and every renderer samples
   differently at the period edges, and poppler ignores the paint alpha of the Skia writer's gradient under opacity. The
-  raster check, against Skia's own raster, gates that page with the full tolerance.
+  raster check, against Skia's own raster, gates that page with the full tolerance. In `box-appearance` PDFium alone
+  places the dots of the dotted borders (a dash pattern of zero-length dashes with round caps, which the Skia writer bakes
+  into geometry instead) up to half a gap apart from SKPDF's dots; its parity limit on that page is raised just above that
+  (blob 64, share 0.15 %), poppler and pdf.js keep the full tolerance and PDFium's raster check passes unchanged.
 - Reports go to `artifacts/render-compare` (in CI the artifact `render-compare`): `results.md` (document × renderer
   matrix with the worst share and blob of both checks, failures, self-test table; also the job summary), `junit.xml`,
   `compare/<renderer>/` with the expected, actual and diff PNG of every failed page (diff: reference in light grey,
