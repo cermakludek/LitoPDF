@@ -1,5 +1,3 @@
-// The Grid element is obsolete but still shipped; this file keeps it covered until it is removed.
-#pragma warning disable CS0618
 using LitoPDF.Drawing;
 using LitoPDF.Fluent;
 using LitoPDF.Helpers;
@@ -62,7 +60,7 @@ namespace LitoPDF.ReportSample.Layouts
 
                 column.Item().ShowOnce().PaddingVertical(15).Border(1f).BorderColor(Colors.Grey.Lighten1).ExtendHorizontal();
                 
-                column.Item().ShowOnce().Grid(grid =>
+                column.Item().ShowOnce().FlowGrid(grid =>
                 {
                     grid.Columns(2);
                     grid.Spacing(5);

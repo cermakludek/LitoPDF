@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using NUnit.Framework;
@@ -26,14 +26,6 @@ namespace LitoPDF.ReportSample
         
             var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"test_result.pdf");
             Report.GeneratePdf(path);
-            PlatformUtils.PlatformUtils.OpenResult(path);
-        }
-        
-        [Test] 
-        public void GenerateAndShowXps()
-        {
-            var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, $"test_result.xps");
-            Report.GenerateXps(path);
             PlatformUtils.PlatformUtils.OpenResult(path);
         }
     }

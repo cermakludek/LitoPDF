@@ -30,7 +30,7 @@ Fluent API → elements → layout (unchanged)
                  │ ICanvas (Translate, Rotate, Scale, DrawRectangle, DrawText(GlyphRun), DrawImage, links, sections)
      ┌───────────┴──────────────┬───────────────────────────┐
  PdfDocumentCanvas (B1)    Skia canvases (raster PNG,    FreeCanvas (layout passes)
-     │                      SVG, XPS, previewer,
+     │                      SVG, previewer,
      │                      old SKDocument PDF)
  LitoPDF.Pdf
    Objects/   object model, serializer, xref, Flate         (writer)

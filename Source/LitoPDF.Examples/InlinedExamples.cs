@@ -1,5 +1,3 @@
-﻿// The Grid element is obsolete but still shipped; this file keeps it covered until it is removed.
-#pragma warning disable CS0618
 using System;
 using System.Linq;
 using System.Reflection.Metadata.Ecma335;
@@ -66,7 +64,7 @@ namespace LitoPDF.Examples
                                             .Background(Placeholders.BackgroundColor())
                                             .Layers(layers =>
                                             {
-                                                layers.Layer().Grid(grid =>
+                                                layers.Layer().FlowGrid(grid =>
                                                 {
                                                     grid.Columns(width);
                                                     Enumerable.Range(0, width * height).ToList().ForEach(x => grid.Item().Border(1).BorderColor(Colors.White).Width(25).Height(25));

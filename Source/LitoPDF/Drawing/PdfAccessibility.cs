@@ -3,7 +3,7 @@ namespace LitoPDF.Drawing
     /// <summary>
     /// Accessibility of the PDF written by LitoPDF's own writer (<see cref="LitoPDF.PdfWriter.LitoPdf"/>): whether the
     /// document is tagged (has a logical structure tree, ISO 32000-1 section 14.8) and whether it declares PDF/UA-1
-    /// (ISO 14289-1). Ignored by the SkiaSharp writer, images, SVG and XPS.
+    /// (ISO 14289-1). Ignored by the SkiaSharp writer, images and SVG.
     /// </summary>
     /// <remarks>
     /// A tagged document describes its content for assistive technology and for reflow: text blocks become paragraphs,

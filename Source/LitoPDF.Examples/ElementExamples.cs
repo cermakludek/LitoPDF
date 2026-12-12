@@ -1,5 +1,3 @@
-// The Grid element is obsolete but still shipped; this file keeps it covered until it is removed.
-#pragma warning disable CS0618
 using System.Linq;
 using NUnit.Framework;
 using LitoPDF.Examples.Engine;
@@ -155,7 +153,7 @@ namespace LitoPDF.Examples
                     container
                         .Padding(25)
                         .DebugArea("Grid example", Colors.Blue.Medium)
-                        .Grid(grid =>
+                        .FlowGrid(grid =>
                         {
                             grid.Columns(3);
                             grid.Spacing(5);
@@ -201,7 +199,7 @@ namespace LitoPDF.Examples
                     container
                         .Padding(15)
                         .AlignRight()
-                        .Grid(grid =>
+                        .FlowGrid(grid =>
                         {
                             grid.VerticalSpacing(10);
                             grid.HorizontalSpacing(10);
@@ -339,7 +337,7 @@ namespace LitoPDF.Examples
                 {
                     container
                         .Padding(25)
-                        .Grid(grid =>
+                        .FlowGrid(grid =>
                         {
                             grid.Columns(5);
                     
@@ -417,7 +415,7 @@ namespace LitoPDF.Examples
                 {
                     container
                         .Padding(25)
-                        .Grid(grid =>
+                        .FlowGrid(grid =>
                         {
                             grid.Columns(3);
 
@@ -585,7 +583,7 @@ namespace LitoPDF.Examples
                 {
                     container
                         .Padding(20)
-                        .Grid(grid =>
+                        .FlowGrid(grid =>
                         {
                             grid.Columns(2);
                             grid.Spacing(10);
@@ -681,7 +679,7 @@ namespace LitoPDF.Examples
                 {
                     container
                         .Padding(20)
-                        .Grid(grid =>
+                        .FlowGrid(grid =>
                         {
                             grid.Columns(2);
                             grid.Spacing(10);
@@ -790,7 +788,7 @@ namespace LitoPDF.Examples
                             {
                                 row.RelativeItem().LabelCell("Label 1");
                                 
-                                row.RelativeItem(3).Grid(grid =>
+                                row.RelativeItem(3).FlowGrid(grid =>
                                 {
                                     grid.Columns(3);
                                     
@@ -806,7 +804,7 @@ namespace LitoPDF.Examples
                             {
                                 row.RelativeItem().ValueCell().Text("Value 1");
                                 
-                                row.RelativeItem(3).Grid(grid =>
+                                row.RelativeItem(3).FlowGrid(grid =>
                                 {
                                     grid.Columns(3);
                                     
@@ -837,7 +835,7 @@ namespace LitoPDF.Examples
                 {
                     container
                         .Padding(25)
-                        .Grid(grid =>
+                        .FlowGrid(grid =>
                         {
                             grid.Columns(10);
                             

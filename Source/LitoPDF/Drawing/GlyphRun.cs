@@ -82,7 +82,7 @@ namespace LitoPDF.Drawing
         /// <summary>The characters glyph <paramref name="index"/> stands for (empty for a non-first glyph of a cluster).</summary>
         public ReadOnlySpan<char> CharactersOf(int index) => Text.AsSpan(CharacterStarts[index], CharacterLengths[index]);
 
-        /// <summary>Builds the Skia text blob of this run, for the Skia canvases (raster, SVG, XPS and the Skia PDF).</summary>
+        /// <summary>Builds the Skia text blob of this run, for the Skia canvases (raster, SVG and the Skia PDF).</summary>
         public SKTextBlob ToSkTextBlob()
         {
             using var builder = new SKTextBlobBuilder();

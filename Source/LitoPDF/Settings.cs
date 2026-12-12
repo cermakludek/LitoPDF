@@ -47,7 +47,7 @@ namespace LitoPDF
 
         /// <summary>
         /// Which writer produces PDF output (<c>GeneratePdf</c>): <see cref="LitoPDF.PdfWriter.Skia"/> (SkiaSharp's
-        /// <c>SKDocument</c>, the former output) or <see cref="LitoPDF.PdfWriter.LitoPdf"/> (LitoPDF's own managed writer). Applies to the whole process; the other outputs (images, SVG, XPS) always use Skia.
+        /// <c>SKDocument</c>, the former output) or <see cref="LitoPDF.PdfWriter.LitoPdf"/> (LitoPDF's own managed writer). Applies to the whole process; the other outputs (images, SVG) always use Skia.
         /// </summary>
         /// <remarks>
         /// The default is <see cref="LitoPDF.PdfWriter.LitoPdf"/>, or the value of the environment variable

@@ -1,5 +1,3 @@
-// The Grid element is obsolete but still shipped; this file keeps it covered until it is removed.
-#pragma warning disable CS0618
 using System.Linq;
 using LitoPDF.Fluent;
 using LitoPDF.Helpers;
@@ -76,7 +74,7 @@ namespace LitoPDF.ReportSample.Layouts
                 return;
             }
 
-            container.DebugArea("Photos").Grid(grid =>
+            container.DebugArea("Photos").FlowGrid(grid =>
             {
                 grid.Spacing(5);
                 grid.Columns(3);
