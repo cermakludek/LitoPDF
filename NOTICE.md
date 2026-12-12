@@ -1,6 +1,6 @@
 # Notices
 
-LitoPDF (by Intelis) grew out of [FossPDF](https://github.com/FossPDF/FossPDF.Net),
+LitoPDF grew out of [FossPDF](https://github.com/FossPDF/FossPDF.Net),
 which is itself a fork of [QuestPDF](https://github.com/QuestPDF/QuestPDF) at its last
 MIT-licensed state (release 2022.12). The whole code base is under the MIT licence
 (see `LICENSE.md`); the original copyright notices are kept.

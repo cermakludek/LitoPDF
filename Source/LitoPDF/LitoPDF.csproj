@@ -5,7 +5,7 @@
         <PackageId>LitoPDF</PackageId>
         <AssemblyName>LitoPDF</AssemblyName>
         <RootNamespace>LitoPDF</RootNamespace>
-        <PackageDescription>PDF generation library with a C# fluent API. Developed by Intelis from FossPDF (MIT), a fork of QuestPDF at its last MIT-licensed commit (2022.12).</PackageDescription>
+        <PackageDescription>PDF generation library with a C# fluent API. Developed from FossPDF (MIT), a fork of QuestPDF at its last MIT-licensed commit (2022.12).</PackageDescription>
         <PackageReleaseNotes>$([System.IO.File]::ReadAllText("$(MSBuildProjectDirectory)/Resources/ReleaseNotes.txt"))</PackageReleaseNotes>
         <PackageReadmeFile>PackageReadme.md</PackageReadmeFile>
         <PackageTags>pdf report document generation fluent layout</PackageTags>

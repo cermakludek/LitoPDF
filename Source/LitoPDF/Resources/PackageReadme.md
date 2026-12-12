@@ -2,7 +2,7 @@
 
 MIT-licensed .NET library that generates PDF documents from C# code with a fluent layout API (pages, columns, rows,
 tables, text, images). PDF is written by LitoPDF's own managed writer; SkiaSharp and HarfBuzz are used for text
-shaping, font data, image decoding and the image, SVG and XPS outputs. Developed by Intelis; it started as a fork of
+shaping, font data, image decoding and the image, SVG and XPS outputs. It started as a fork of
 FossPDF, itself a fork of QuestPDF at its last MIT-licensed release (2022.12). No licence key is needed.
 
 - Target framework: `net10.0`. Tested in CI on Windows and Linux.

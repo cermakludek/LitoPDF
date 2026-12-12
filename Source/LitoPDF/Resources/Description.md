@@ -1,4 +1,4 @@
-### LitoPDF is an open-source (MIT) .NET library for PDF document generation, developed by Intelis. It grew out of FossPDF, a fork of QuestPDF at its last MIT-licensed commit (2022.12).
+### LitoPDF is an open-source (MIT) .NET library for PDF document generation. It grew out of FossPDF, a fork of QuestPDF at its last MIT-licensed commit (2022.12).
 
 It's MIT-licensed regardless of who you are, or what you're using the library for.
 

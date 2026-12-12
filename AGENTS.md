@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for AI coding agents in this repository (LitoPDF, an MIT .NET PDF library by Intelis that grew out of FossPDF).
+Instructions for AI coding agents in this repository (LitoPDF, an MIT .NET PDF library that grew out of FossPDF).
 Read `CONTRIBUTING.md` as well; its rules apply to agents in full.
 
 ## Clean-room rule — read first

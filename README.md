@@ -3,8 +3,7 @@
 LitoPDF is an MIT-licensed .NET library that generates PDF documents from C# code with a fluent layout API
 (pages, columns, rows, tables, text, images). It writes PDF with its own managed writer
 ([ADR 0001](docs/adr/0001-own-pdf-writer.md)); SkiaSharp and HarfBuzz are used for text shaping, font data, image
-decoding and the non-PDF outputs. LitoPDF is developed by Intelis as the PDF engine of its Intercom application. It
-started as a fork of [FossPDF](https://github.com/FossPDF/FossPDF.Net), itself a fork of QuestPDF at its last
+decoding and the non-PDF outputs. It started as a fork of [FossPDF](https://github.com/FossPDF/FossPDF.Net), itself a fork of QuestPDF at its last
 MIT-licensed release (2022.12), and is developed independently; see [History and license](#history-and-license).
 
 This README describes version **2026.12.3**.
@@ -302,7 +301,7 @@ later may be read or used), are in [CONTRIBUTING.md](CONTRIBUTING.md). See also 
 ## History and license
 
 LitoPDF descends from [QuestPDF](https://github.com/QuestPDF/QuestPDF) at its last MIT-licensed release (2022.12) by
-way of [FossPDF](https://github.com/FossPDF/FossPDF.Net), a fork of that state. Intelis started LitoPDF from FossPDF's
+way of [FossPDF](https://github.com/FossPDF/FossPDF.Net), a fork of that state. LitoPDF started from FossPDF's
 code (first LitoPDF release 2026.12.0) and develops it independently; nothing is sent back to FossPDF. LitoPDF contains no code from
 QuestPDF releases of 2023 or later, which are published under a different, non-open-source licence.
 
