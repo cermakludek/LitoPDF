@@ -6,7 +6,7 @@ LitoPDF is an MIT-licensed .NET library that generates PDF documents from C# cod
 decoding and the non-PDF outputs. It started as a fork of [FossPDF](https://github.com/FossPDF/FossPDF.Net), itself a fork of QuestPDF at its last
 MIT-licensed release (2022.12), and is developed independently; see [History and license](#history-and-license).
 
-This README describes version **2026.12.3**.
+This README describes version **2026.12.4**.
 
 ## Packages and requirements
 
@@ -363,6 +363,10 @@ If you port code written for QuestPDF 2022.12 or FossPDF, change the namespaces 
   differently.
 - Text reaches canvases as glyph runs; `DrawTextCommand` and `TextShapingResult.PositionText` were removed.
 - The default PDF output comes from LitoPDF's own writer, not from SkiaSharp.
+- `GenerateXps()` and the obsolete `Grid` element (`Grid(...)`, `GridDescriptor`) were removed; use `GeneratePdf`,
+  `GenerateImages` or `GenerateSvg`, and `Table` or `Row`/`Column`.
+- Box calls that follow each other directly style one box (Box appearance, above):
+  `Border(1).Background(color).Border(2)` draws one border of width 2, not two borders.
 
 The full list of changes is in the release notes.
 

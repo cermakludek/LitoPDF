@@ -11,7 +11,11 @@ FossPDF, itself a fork of QuestPDF at its last MIT-licensed release (2022.12). N
 - PDF 1.7, deterministic output, fonts embedded as subsets, streaming to non-seekable streams, cancellation.
 - PDF/A-2b, 2u, 2a, 3b, 3u, 3a; tagged PDF and PDF/UA-1; document outline.
 - SVG images drawn as vector graphics (`Svg(...)`, a documented subset: paths, shapes, gradients, clip paths,
-  use/symbol, CSS classes, text kept as text); no external resources are loaded.
+  use/symbol, group opacity, CSS classes, text kept as text); no external resources are loaded.
+- Box appearance: rounded corners, border alignment, colours per side, dashed and dotted borders, linear and radial
+  gradients, soft shadows, clipped content and group opacity.
+- Layout: multi-column flow, lazy content, z-index, content on odd or even pages only (`ShowIf`), `PreventPageBreak`,
+  `Shrink`, captured positions of elements.
 - AcroForm fields (text, check box, radio button, empty signature field), attachments, Factur-X / ZUGFeRD 2 and
   ISDOC.PDF e-invoices.
 - Merging with existing PDFs, underlay/overlay, AES-256 encryption.
