@@ -114,6 +114,41 @@ Added by LitoPDF:
 - A document stops with `DocumentLayoutException` above **250 pages** by default
   (`Settings.DocumentLayoutExceptionThreshold`, per document `DocumentSettings.MaxPages`); raise it for longer documents.
 
+### Box appearance
+
+Box calls that follow each other directly style one box, in any order
+([ADR 0006](docs/adr/0006-box-appearance.md)):
+
+```csharp
+container
+    .Shadow("#40000000", offsetY: 4, blur: 12)
+    .CornerRadius(10)
+    .Background(Colors.White)
+    .Border(1).BorderColor(Colors.Grey.Lighten2).BorderAlignmentInside()
+    .Padding(12)
+    .Text("Card");
+```
+
+- **Rounded corners:** `CornerRadius(radius)`, per corner `CornerRadius(topLeft, topRight, bottomRight, bottomLeft)` or
+  `CornerRadiusTopLeft(…)` etc. Background, border, shadow and (with `ClipContent()`) the content follow the shape;
+  radii that do not fit are reduced proportionally, as in CSS.
+- **Borders:** `BorderAlignmentInside()`, `BorderAlignmentCenter()` (default, the behaviour of earlier versions) and
+  `BorderAlignmentOutside()`; widths per side (`BorderTop` …) and colours per side (`BorderTopColor` …, meeting along the
+  corner diagonals); `BorderDashed()` and `BorderDotted()` for a border of one width on every side;
+  `BorderLinearGradient(angle, colors)`.
+- **Gradients:** `BackgroundLinearGradient(angle, colors)` (0° = left to right, 90° = top to bottom; the first and last
+  colour meet opposite corners) and `BackgroundRadialGradient(colors)` (centre to farthest corner, or a given centre), with
+  evenly spread colours or `ColorStop(offset, color)`; colours may be translucent (`#AARRGGBB`). Vector shadings in the PDF.
+- **Shadows:** `Shadow(color, offsetX, offsetY, blur, spread)`, several per box, as CSS `box-shadow` (outside the box,
+  following its corners). The blur is a 150–300 DPI grey raster used as a soft mask under a vector colour (a card's shadow
+  is about 4–6 kB); a shadow without blur is a plain vector fill.
+- **`ClipContent()`** clips the content to the inside of the box (rounded corners, inner edge of the border).
+- **`Opacity(opacity)`** draws the content as one layer (group opacity: overlapping parts do not show through each other).
+  In the PDF a transparency group; text stays text and keeps its tags.
+
+All of it keeps PDF/A-2/3 and PDF/UA-1 (veraPDF-checked); shadows, backgrounds and borders are artifacts in tagged PDF.
+A box without these features produces the same output as in earlier versions.
+
 ### Text
 
 - **Default font:** Lato 2.015 (18 styles), embedded in `LitoPDF.dll`. It covers Latin (including Czech, Polish,
@@ -244,6 +279,9 @@ Xeon with 260 MB L3). An application can bound it with the environment variable 
 - Tagged PDF: no per-element language, no table row headers or `Headers`/`ID` associations, no `ActualText` for glyphs
   without characters, no `Caption`/`Sect`/`TOC` structure.
 - No SVG image element; the `Canvas` element is rasterised in PDF output.
+- Box appearance: no inset shadows, no shadows of text, no blend modes; dashed and dotted borders need one width on every
+  side; no gradient per border side and no radial border gradient; corner radii are circular in the public API. A shadow's
+  blur is a raster (the colour is vector).
 - No full Unicode bidirectional algorithm and no full UAX #14 line-break table (see Text).
 - Standard ligatures cannot be turned on.
 - E-invoice XML is not validated against its schema or business rules by the library.
