@@ -3,12 +3,12 @@
   "linux": {
     "LitoPDF.UnitTests": 692,
     "LitoPDF.Examples": 109,
-    "LitoPDF.RegressionTests": 77
+    "LitoPDF.RegressionTests": 81
   },
   "windows": {
     "LitoPDF.ReportSample": 2,
     "LitoPDF.UnitTests": 692,
     "LitoPDF.Examples": 124,
-    "LitoPDF.RegressionTests": 77
+    "LitoPDF.RegressionTests": 81
   }
 }
