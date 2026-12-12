@@ -67,6 +67,12 @@ internal sealed record Expectation(
         [GoldenCatalog.ReportWithOutline.Name] = new(Pages: 6, A4,
             ["1 Úvod", "2.1.1 Mzdové náklady", "Riziko: závislost na klíčových lidech", "Příloha A – Seznam projektů"],
             Extra: OutlineIs(ReportWithOutline.Outline)),
+        [GoldenCatalog.StructureFeatures.Name] = new(Pages: 5, A4,
+            [.. StructureFeatures.Headings, "26. Školení bezpečnosti absolvovalo",
+             "Služba 36", "5 449,90 Kč", "Priorita", "POZ-0048", "Požadavek 48: Zákaznická linka přijala",
+             "Konec zpravodaje"],
+            Extra: StructureFeaturesLayout),
+
         [GoldenCatalog.Images.Name] = new(Pages: 2, A4,
             ["Obrázky a kreslení", "Logo s průhledností na barevném podkladu", "JPEG s orientací EXIF 6 (otočeno o 90° doprava)",
              "Graf nakreslený na plátno (Canvas)"]),
@@ -107,6 +113,29 @@ internal sealed record Expectation(
 
         if (rotated != expected)
             throw new InvalidOperationException($"The rotated watermark text is '{rotated}', expected '{expected}'.");
+    }
+
+    /// <summary>
+    /// The structure elements laid out as intended: paragraph 10 starts the second of two columns on page 1, the price
+    /// list repeats its header in each of its six columns, and the stateless dynamic note differs on the last page.
+    /// </summary>
+    private static void StructureFeaturesLayout(PdfDocument pdf)
+    {
+        var tenth = pdf.GetPage(1).GetWords().First(x => x.Text == "10.");
+        if (tenth.BoundingBox.Left < pdf.GetPage(1).Width / 2)
+            throw new InvalidOperationException($"Paragraph 10 is at x = {tenth.BoundingBox.Left:F1}, not in the second column.");
+
+        var headers = pdf.GetPages().Sum(page => page.GetWords().Count(x => x.Text == "Cena"));
+        if (headers != 6)
+            throw new InvalidOperationException($"The price list header is drawn {headers} times, expected once in each of 6 columns.");
+
+        var last = pdf.NumberOfPages;
+        foreach (var page in pdf.GetPages())
+        {
+            var expected = page.Number == last ? "Konec zpravodaje" : "Pokračování na další straně";
+            if (!string.Join(" ", page.GetWords().Select(x => x.Text)).Contains(expected, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Page {page.Number} lacks the dynamic note '{expected}'.");
+        }
     }
 
     /// <summary>The document carries exactly one attachment, with this name and these bytes (the e-invoice XML).</summary>

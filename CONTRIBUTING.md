@@ -393,6 +393,65 @@ Line breaking (code: `Drawing/LineBreaking.cs`, `Elements/Text/Items/TextBlockSp
 - **Right-to-left content** (`ContentFromRightToLeft`) aligns inside the line: left, centre and right put the line at
   the left edge, the middle and the right edge (before 2026.12.3 left and centre moved it past the right edge).
 
+## Structure elements: columns, lazy content, z-index, dynamic components, positions
+
+Code: `Elements/MultiColumn.cs`, `Elements/Lazy.cs`, `Elements/ZIndex.cs`, `Elements/Dynamic.cs`,
+`Elements/CapturePosition.cs`, `Fluent/StructureExtensions.cs`; tests `MultiColumnTests`, `LazyTests`, `ZIndexTests`,
+`StatelessDynamicTests`, `PositionCaptureTests`; golden document `structure-features`. A document that uses none of
+them is byte-identical to before (no extra allocation on the hot paths: the z-index check is one flag of the page
+context).
+
+- **MultiColumn.** The layout engine measures without changing state, but how much of a content fits into column 2
+  depends on where column 1 ended. The element therefore keeps a second instance of the content (the fluent handler is
+  called twice: the *probe*), laid out on a `FreeCanvas` with a page context that does not register sections. Measuring
+  a page runs the probe column by column (measure, then draw at the measured height); drawing then draws the real
+  content with exactly the column heights found, so both instances stay in step and the content is laid out about
+  twice. The probe is reset and replays the columns of the earlier pages when it has run ahead of the real content (the
+  element measured again with another size on the same page, `ScaleToFit`, balancing). Filling is sequential (each
+  column to the bottom); `Balanced()` bisects, on the page where the rest fits, between the content's one-column height
+  divided by the column count and the sequential height (to 0.5 pt). Inside, a column is a page for the content: table
+  headers repeat per column, a page break moves to the next column; dividers are filled shapes (artifacts when tagged).
+  A stateful dynamic component shared by both instances would be advanced by the probe: create it inside the handler.
+- **Lazy.** `LazyElement` has no children until it is first measured in a pass; then it composes the handler's content,
+  applies the inherited text style and content direction, caching proxies (when enabled), page context and canvas, and
+  resets its state, as the generator does before a pass. When a drawing ends the content (`FullRender`), it is
+  released; a later drawing (repeated header, the next pass) composes it again. A page number of a later page inside
+  lazy content cannot be detected before the layout, so composing it in a single-pass document throws
+  `DocumentLayoutException`. A font subset callback gets the glyphs of lazy content by laying it out once more on a
+  `FreeCanvas` (`ComposeForGlyphs`). The debugging element trace does not cover lazy content. In a tagged PDF the
+  structure tree keeps the layout elements it uses as keys until the document ends, so lazy content saves less memory
+  there. Measured with the on-demand benchmark scenarios (`Scenarios.OnDemand`, not gated):
+  `dotnet LitoPDF.Benchmarks.dll peak grid-chunks-5000` and `… grid-chunks-5000-lazy`, the 5 000-row grid export in 50
+  tables of 100 rows with "page X of Y" (two passes), one core, reference gen0 budget 6 MB, Windows notebook, .NET 10,
+  median of 3 fresh processes; both PDFs are byte-identical:
+
+  | | Peak working set | Peak private bytes | GC heap after the generation | Allocated |
+  |---|---:|---:|---:|---:|
+  | chunks composed up front | 87.8 MiB | 57.8 MiB | 26.4 MiB | 128.8 MiB |
+  | each chunk `Lazy` | 60.8 MiB | 29.4 MiB | 3.1 MiB | 175.8 MiB |
+
+  Lazy content allocates more because it is composed once per pass (twice here); the time was the same within the noise
+  (`profile`, about 1.2 s per document on that machine).
+- **ZIndex.** `ZIndexElement` only carries a value; the containers with several children (column, row, layers, table)
+  find each child's z-index on its chain of single-child elements (`ZIndexOrder.Of`) and paint by a stable sort, only
+  when the page context says the document has a z-index (`PageContext.UsesZIndex`, set by the walk before a pass and by
+  lazy content). Table cells sort by (content z-index, planning order). Tagged PDF: the structure tree orders children by
+  the arrival of their first content, so a reordered container opens a *reorder scope* (`StructureTree.BeginReorder`,
+  `BeginSlot(logicalIndex)`, `EndSlot`, `EndReorder`): every sibling's content starts a new marked-content sequence, and
+  at the end the kids the siblings added to the enclosing structure element are put back into logical order (ISO
+  32000-1 14.7.2: the structure tree, not the content stream, gives the reading order). Table rows and cells are sorted
+  by position anyway. Not reordered: inlined elements, decoration, grid rows (paint in their order); bookmarks follow the
+  paint order.
+- **Stateless dynamic components.** `IDynamicComponent.Compose(DynamicContext)` without state; `DynamicHost` counts the
+  pages of the content being composed (`DynamicContext.ComponentPageIndex`, reset when the content ends or the state is
+  reset) and gives a dummy state to the shared proxy, so nothing is copied or restored. The delegate forms wrap a
+  function in such a component.
+- **Positions.** `CapturePositionElement` asks the canvas for the bounding box of the space it is given
+  (`ICanvas.TryGetPageBounds`, a default interface method returning false): the own writer converts its PDF matrix back
+  to page space, the Skia canvases and `PositionCanvas` (used by `GetPositions`) track the layout transformation, the
+  layout passes on `FreeCanvas` report nothing, so each fragment is recorded once, in the drawing pass, with the page
+  size of `PageContext.PageSize`. `DocumentSettings.PositionsCaptured` gets them after the drawing pass.
+
 ## Generation: passes, memory, settings and concurrency
 
 Performance and scalability (code: Drawing/DocumentGenerator.cs, Drawing/DocumentSettings.cs, Elements/Text/TextBlock.cs):
