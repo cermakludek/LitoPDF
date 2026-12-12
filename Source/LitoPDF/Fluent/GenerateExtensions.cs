@@ -99,6 +99,21 @@ namespace LitoPDF.Fluent
 
         #endregion
 
+        #region Positions
+
+        /// <summary>
+        /// Lays the document out without writing any output and returns where the elements marked with
+        /// <c>CapturePosition(id)</c> were placed: one <see cref="ElementPosition"/> per page an element is drawn on, in
+        /// drawing order. The layout is the one <c>GeneratePdf</c> produces with the same settings, so the positions can be
+        /// used to build a table of contents (generate twice) or to place fields or stamps into the PDF afterwards.
+        /// </summary>
+        public static IReadOnlyList<ElementPosition> GetPositions(this IDocument document, DocumentSettings? settings = null)
+        {
+            return DocumentGenerator.GetPositions(document, settings);
+        }
+
+        #endregion
+
         #region XPS
         
         public static byte[] GenerateXps(this IDocument document)

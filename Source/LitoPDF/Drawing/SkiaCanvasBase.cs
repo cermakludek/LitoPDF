@@ -9,6 +9,10 @@ namespace LitoPDF.Drawing
     {
         internal SKCanvas? Canvas { get; set; }
 
+        // the layout transformation (without a canvas's own scaling, e.g. to the DPI of an image), for TryGetPageBounds;
+        // elements undo every translation, rotation and scaling they apply, so it is the identity again when a page ends
+        private SKMatrix _layout = SKMatrix.Identity;
+
         // The drawing operations are valid only between BeginPage and EndPage.
         protected SKCanvas PageCanvas => Canvas ?? throw new InvalidOperationException("There is no page to draw on.");
 
@@ -21,6 +25,15 @@ namespace LitoPDF.Drawing
         public void Translate(Position vector)
         {
             PageCanvas.Translate(vector.X, vector.Y);
+            _layout = _layout.PreConcat(SKMatrix.CreateTranslation(vector.X, vector.Y));
+        }
+
+        public bool TryGetPageBounds(Size size, out Position topLeft, out Size boundsSize)
+        {
+            var bounds = _layout.MapRect(new SKRect(0, 0, size.Width, size.Height));
+            topLeft = new Position(bounds.Left, bounds.Top);
+            boundsSize = new Size(bounds.Width, bounds.Height);
+            return true;
         }
 
         public void DrawRectangle(Position vector, Size size, string color)
@@ -94,11 +107,13 @@ namespace LitoPDF.Drawing
         public void Rotate(float angle)
         {
             PageCanvas.RotateDegrees(angle);
+            _layout = _layout.PreConcat(SKMatrix.CreateRotationDegrees(angle));
         }
 
         public void Scale(float scaleX, float scaleY)
         {
             PageCanvas.Scale(scaleX, scaleY);
+            _layout = _layout.PreConcat(SKMatrix.CreateScale(scaleX, scaleY));
         }
     }
 }

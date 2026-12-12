@@ -101,6 +101,20 @@ namespace LitoPDF.Drawing
             return canvas.Images;
         }
 
+        /// <summary>
+        /// Lays the document out without writing any output and returns the positions of the elements marked with
+        /// <c>CapturePosition</c>: the same layout as the PDF of the same document and settings.
+        /// </summary>
+        internal static IReadOnlyList<ElementPosition> GetPositions(IDocument document, DocumentSettings? settings = null)
+        {
+            var metadata = document.GetMetadata();
+            IReadOnlyList<ElementPosition> positions = [];
+            var resolved = ResolvedSettings.Resolve(settings ?? metadata.Settings) with { PositionsCaptured = x => positions = x };
+
+            RenderDocument(new PositionCanvas(), document, metadata, resolved);
+            return positions;
+        }
+
         internal static ICollection<PreviewerPicture> GeneratePreviewerPictures(IDocument document)
         {
             using var canvas = new SkiaPictureCanvas();
@@ -161,7 +175,8 @@ namespace LitoPDF.Drawing
                     Settings = settings
                 };
 
-                var layoutPasses = documentSpecificFontManager.HasSubsetCallback || DependsOnLaterPages(content);
+                pageContext.CountsPagesFirst = DependsOnLaterPages(content);
+                var layoutPasses = documentSpecificFontManager.HasSubsetCallback || pageContext.CountsPagesFirst;
 
                 if (layoutPasses)
                     RenderPass(pageContext, new FreeCanvas(), content, debuggingState, generation);
@@ -176,6 +191,7 @@ namespace LitoPDF.Drawing
                 }
 
                 RenderPass(pageContext, canvas, content, debuggingState, generation);
+                settings.PositionsCaptured?.Invoke(pageContext.Positions.ToArray());
                 return pageContext.GetPageNumbers();
             }
             finally
@@ -256,6 +272,13 @@ namespace LitoPDF.Drawing
             IDictionary<SKTypeface, string> typefaceToFamily,
             DocumentSpecificFontManager fontManager)
         {
+            if (element is LazyElement lazy)
+            {
+                // lazy content is composed during layout and released when drawn: lay it out once more for its glyphs
+                lazy.ComposeForGlyphs().VisitChildren(x => CollectGlyphsForSubsetting(x, typefaceToGlyphs, typefaceToShaperFont, typefaceToFamily, fontManager));
+                return;
+            }
+
             if (element is DynamicHost dynamicHost)
             {
                 // dynamic components are "black boxes", but the host keeps the text blocks it generated
@@ -301,6 +324,7 @@ namespace LitoPDF.Drawing
             where TCanvas : ICanvas, IRenderingCanvas
         {
             PrepareForPass(content, pageContext, canvas);
+            pageContext.Positions.Clear();
 
             canvas.BeginDocument();
 
@@ -337,6 +361,7 @@ namespace LitoPDF.Drawing
 
                 try
                 {
+                    pageContext.PageSize = spacePlan;
                     canvas.BeginPage(spacePlan);
                     content.Draw(spacePlan);
                 }
@@ -390,7 +415,7 @@ namespace LitoPDF.Drawing
         /// Before a pass: gives every element the page context and the canvas, and resets the state of the elements that
         /// have one, in one walk over the tree (children before parents).
         /// </summary>
-        private static void PrepareForPass(Element content, IPageContext pageContext, ICanvas canvas)
+        private static void PrepareForPass(Element content, PageContext pageContext, ICanvas canvas)
         {
             // an element is reset right after it gets its context (its font fallback needs the font manager), and after
             // its children, which a reset may touch
@@ -399,6 +424,9 @@ namespace LitoPDF.Drawing
                 x.PageContext = pageContext;
                 x.Canvas = canvas;
                 (x as IStateResettable)?.ResetState();
+
+                if (x is ZIndexElement)
+                    pageContext.UsesZIndex = true;
             });
         }
 
@@ -487,6 +515,10 @@ namespace LitoPDF.Drawing
 
             if (content is DynamicHost dynamicHost)
                 dynamicHost.TextStyle = dynamicHost.TextStyle.ApplyInheritedStyle(documentDefaultTextStyle);
+
+            // lazy content gets the style when it is composed
+            if (content is LazyElement lazy)
+                lazy.TextStyle = documentDefaultTextStyle;
 
             if (content is DefaultTextStyle defaultTextStyleElement)
                documentDefaultTextStyle = defaultTextStyleElement.TextStyle.ApplyInheritedStyle(documentDefaultTextStyle);

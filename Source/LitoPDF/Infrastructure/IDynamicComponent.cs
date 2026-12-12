@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using LitoPDF.Elements;
 using LitoPDF.Helpers;
 
@@ -20,6 +20,35 @@ namespace LitoPDF.Infrastructure
                 Compose = component.Compose
             };
         }
+
+        private static readonly object NoState = new();
+
+        /// <summary>A stateless component: nothing to keep or restore, only the compose function.</summary>
+        internal static DynamicComponentProxy CreateFrom(IDynamicComponent component)
+        {
+            return new DynamicComponentProxy
+            {
+                GetState = static () => NoState,
+                SetState = static _ => { },
+                Compose = component.Compose
+            };
+        }
+    }
+
+    /// <summary>
+    /// A dynamic component without state: its content on a page depends only on the <see cref="DynamicContext"/> (page
+    /// number, total pages, available size and <see cref="DynamicContext.ComponentPageIndex"/>), so LitoPDF does not store,
+    /// copy or restore anything between the measurement and the drawing of a page or between pages, and one instance can be
+    /// used in several places and documents. The stateful <see cref="IDynamicComponent{TState}"/> remains for components
+    /// that carry their own progress.
+    /// </summary>
+    public interface IDynamicComponent
+    {
+        /// <summary>
+        /// The content for the page being laid out. Called for the measurement and again for the drawing of every page (and
+        /// in every layout pass), so it must give the same content for the same context.
+        /// </summary>
+        DynamicComponentComposeResult Compose(DynamicContext context);
     }
 
     public class DynamicComponentComposeResult

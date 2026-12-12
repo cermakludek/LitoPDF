@@ -68,6 +68,13 @@ namespace LitoPDF.Drawing
         /// fonts registered with <see cref="FontManager"/>; a family registered here wins over a global one of the same name.
         /// </summary>
         public IList<byte[]> Fonts { get; set; } = new List<byte[]>();
+
+        /// <summary>
+        /// Called once after the document is generated with the positions of the elements marked with
+        /// <c>CapturePosition(id)</c>, in drawing order (one entry per page an element is drawn on). The positions are those
+        /// of the output just written; <c>GetPositions()</c> gives them without writing any output.
+        /// </summary>
+        public Action<IReadOnlyList<Infrastructure.ElementPosition>>? PositionsCaptured { get; set; }
     }
 
     /// <summary>Which font subset callback a document uses (<see cref="DocumentSettings.FontSubsetting"/>).</summary>
@@ -115,8 +122,14 @@ namespace LitoPDF.Drawing
                         ?? throw new ArgumentException("FontSubsetting.Callback needs DocumentSettings.SubsetCallback.", nameof(settings)),
                     _ => FontManager.SubsetCallback,
                 },
-                Fonts: [.. settings.Fonts ?? []]);
+                Fonts: [.. settings.Fonts ?? []])
+            {
+                PositionsCaptured = settings.PositionsCaptured
+            };
         }
+
+        /// <summary>Receives the captured positions after the drawing pass (<see cref="DocumentSettings.PositionsCaptured"/>).</summary>
+        public Action<IReadOnlyList<Infrastructure.ElementPosition>>? PositionsCaptured { get; init; }
 
         private static readonly DocumentSettings Empty = new();
 

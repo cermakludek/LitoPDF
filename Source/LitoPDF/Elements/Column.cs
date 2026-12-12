@@ -75,8 +75,15 @@ namespace LitoPDF.Elements
         {
             var renderingCommands = PlanLayout(availableSpace);
 
-            foreach (var command in renderingCommands)
+            // paint order: the logical order unless items have a z-index
+            var order = ZIndexOrder.Plan(this, renderingCommands, static x => x.ColumnItem);
+            var structure = ZIndexOrder.BeginReorder(this, order);
+
+            for (var i = 0; i < renderingCommands.Count; i++)
             {
+                var index = order?[i] ?? i;
+                var command = renderingCommands[index];
+
                 if (command.Measurement.Type == SpacePlanType.FullRender)
                     command.ColumnItem.IsRendered = true;
                 else
@@ -84,16 +91,20 @@ namespace LitoPDF.Elements
 
                 var targetSize = new Size(availableSpace.Width, command.Size.Height);
 
+                structure?.BeginSlot(index);
                 Canvas.Translate(command.Offset);
                 command.ColumnItem.Draw(targetSize);
                 Canvas.Translate(command.Offset.Reverse());
+                structure?.EndSlot();
             }
-            
+
+            structure?.EndReorder();
+
             if (Items.All(x => x.IsRendered))
                 ResetState();
         }
 
-        private ICollection<ColumnItemRenderingCommand> PlanLayout(Size availableSpace)
+        private List<ColumnItemRenderingCommand> PlanLayout(Size availableSpace)
         {
             var topOffset = 0f;
             var targetWidth = 0f;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using LitoPDF.Drawing;
 using LitoPDF.Drawing.Exceptions;
@@ -25,10 +25,14 @@ namespace LitoPDF.Elements
             InitialComponentState = Child.GetState();
         }
 
+        // pages drawn so far by the content the component is composing now (DynamicContext.ComponentPageIndex)
+        private int ComponentPageIndex { get; set; }
+
         public void ResetState()
         {
             Child.SetState(InitialComponentState);
             TextBlocks.Clear();
+            ComponentPageIndex = 0;
         }
         
         internal override SpacePlan Measure(Size availableSpace)
@@ -57,8 +61,11 @@ namespace LitoPDF.Elements
 
         internal override void Draw(Size availableSpace)
         {
-            var content = GetContent(availableSpace, acceptNewState: true).Content as Element; 
-            content?.Draw(availableSpace);
+            var result = GetContent(availableSpace, acceptNewState: true);
+            (result.Content as Element)?.Draw(availableSpace);
+
+            // the next page continues this content, or (when it is finished) a later drawing starts anew
+            ComponentPageIndex = result.HasMoreContent ? ComponentPageIndex + 1 : 0;
         }
 
         private DynamicComponentComposeResult GetContent(Size availableSize, bool acceptNewState)
@@ -77,7 +84,8 @@ namespace LitoPDF.Elements
                 // the document location is registered when the page number is set, before any measure
                 TotalPages = (PageContext.GetLocation(Infrastructure.PageContext.DocumentLocation)
                     ?? throw new InvalidOperationException("The document location is not registered.")).PageEnd,
-                AvailableSize = availableSize
+                AvailableSize = availableSize,
+                ComponentPageIndex = ComponentPageIndex
             };
             
             var result = Child.Compose(context);
@@ -101,6 +109,14 @@ namespace LitoPDF.Elements
         public int PageNumber { get; internal set; }
         public int TotalPages { get; internal set; }
         public Size AvailableSize { get; internal set; }
+
+        /// <summary>
+        /// Which page of the component's content is composed: 0 on the first page the component is drawn on, 1 on the next
+        /// page after it reported <see cref="DynamicComponentComposeResult.HasMoreContent"/>, and so on; back to 0 when its
+        /// content is finished. A stateless component (<see cref="IDynamicComponent"/>) decides what to show from this and the
+        /// other values of the context instead of from a state of its own.
+        /// </summary>
+        public int ComponentPageIndex { get; internal set; }
 
         public IDynamicElement CreateElement(Action<IContainer> content)
         {

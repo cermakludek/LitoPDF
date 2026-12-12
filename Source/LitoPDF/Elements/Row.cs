@@ -85,8 +85,15 @@ namespace LitoPDF.Elements
             UpdateItemsWidth(availableSpace.Width);
             var renderingCommands = PlanLayout(availableSpace);
 
-            foreach (var command in renderingCommands)
+            // paint order: the logical order unless items have a z-index
+            var order = ZIndexOrder.Plan(this, renderingCommands, static x => x.RowItem);
+            var structure = ZIndexOrder.BeginReorder(this, order);
+
+            for (var i = 0; i < renderingCommands.Count; i++)
             {
+                var index = order?[i] ?? i;
+                var command = renderingCommands[index];
+
                 // an item finished on an earlier page stays empty: a text block resets itself when it ends,
                 // so measuring it again would report (and draw) its whole content once more
                 if (command.RowItem.IsRendered)
@@ -94,19 +101,23 @@ namespace LitoPDF.Elements
 
                 if (command.Measurement.Type == SpacePlanType.FullRender)
                     command.RowItem.IsRendered = true;
-                
+
                 if (command.Measurement.Type == SpacePlanType.Wrap)
                     continue;
 
                 var offset = ContentDirection == ContentDirection.LeftToRight
                     ? command.Offset
                     : new Position(availableSpace.Width - command.Offset.X - command.Size.Width, 0);
-                    
+
+                structure?.BeginSlot(index);
                 Canvas.Translate(offset);
                 command.RowItem.Draw(command.Size);
                 Canvas.Translate(offset.Reverse());
+                structure?.EndSlot();
             }
-            
+
+            structure?.EndReorder();
+
             if (Items.All(x => x.IsRendered))
                 ResetState();
         }
@@ -132,7 +143,7 @@ namespace LitoPDF.Elements
                 item.Width = item.Size * widthPerRelativeUnit;
         }
         
-        private ICollection<RowItemRenderingCommand> PlanLayout(Size availableSpace)
+        private List<RowItemRenderingCommand> PlanLayout(Size availableSpace)
         {
             var leftOffset = 0f;
             var renderingCommands = new List<RowItemRenderingCommand>();
