@@ -20,6 +20,9 @@ namespace LitoPDF.Infrastructure
         internal bool? RemoveExtents { get; set; }
         internal TextDirection? Direction { get; set; }
 
+        /// <summary>OpenType features set explicitly (null: the shaper's defaults); merged, not replaced, when styles combine.</summary>
+        internal FontFeatureSet? FontFeatures { get; set; }
+
         internal TextStyle? Fallback { get; set; }
 
         internal static TextStyle LibraryDefault { get; } = new()

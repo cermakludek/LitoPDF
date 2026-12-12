@@ -580,21 +580,43 @@ namespace LitoPDF.Pdf
             }
         }
 
+        // The properties of the Skia font of the last glyph run: each is a native call, and consecutive runs mostly share
+        // their font (a table column, a paragraph).
+        private SKFont? _lastRunFont;
+        private double _lastRunSize, _lastRunScaleX, _lastRunSkew;
+        private bool _lastRunEmbolden;
+        private SKTypeface? _lastRunTypeface;
+
         public void DrawText(GlyphRun glyphRun, Position position, TextStyle style, DocumentSpecificFontManager fontManager)
         {
             var skFont = glyphRun.Font;
-            var size = (double)skFont.Size;
+
+            if (!ReferenceEquals(skFont, _lastRunFont))
+            {
+                var typeface = skFont.Typeface ?? throw new InvalidOperationException("The glyph run has no typeface.");
+                _lastRunSize = skFont.Size;
+                _lastRunScaleX = skFont.ScaleX;
+                _lastRunSkew = skFont.SkewX;
+                _lastRunEmbolden = skFont.Embolden;
+                _lastRunTypeface = typeface;
+                _lastRunFont = skFont;
+            }
+
+            var size = _lastRunSize;
 
             if (glyphRun.Count == 0 || size <= 0)
                 return;
 
             // the global text style, applied before rendering, always sets the colour (as in DocumentSpecificFontManager.ToPaint)
             var color = ParseColor(style.Color ?? Colors.Black);
-            var typeface = skFont.Typeface ?? throw new InvalidOperationException("The glyph run has no typeface.");
-            var font = GetFont(typeface);
+            var font = GetFont(_lastRunTypeface!);
+
+            // only text with its own OpenType features asks whether every glyph keeps its characters (see below)
+            var checkMapping = style.FontFeatures != null;
+            var unmapped = false;
 
             for (var i = 0; i < glyphRun.Count; i++)
-                font.Use(glyphRun.Glyphs[i], glyphRun.CharactersOf(i));
+                unmapped |= !font.Use(glyphRun.Glyphs[i], glyphRun.CharactersOf(i), checkMapping);
 
             var alpha = EffectiveAlpha(color.Alpha);
 
@@ -602,11 +624,21 @@ namespace LitoPDF.Pdf
                 return;
 
             _structure?.MarkContent(_content, ContentKind.Text);
+
+            // A glyph that stands for other characters elsewhere in the document has the wrong ToUnicode entry here: the
+            // run carries its text as /ActualText (ISO 32000-1 section 14.9.4), which text extraction uses instead of the
+            // glyphs. Only text with its own OpenType features can produce such a glyph (small capitals of both cases,
+            // say); other text keeps its bytes.
+            var actualText = unmapped;
+
+            if (actualText)
+                _content.BeginActualText(RunText(glyphRun));
+
             SetAlpha(alpha);
             var rgb = Rgb(color);
             _content.SetFillColor(rgb);
 
-            if (skFont.Embolden)
+            if (_lastRunEmbolden)
             {
                 // Skia's fake bold strokes the outline together with filling it, with a stroke width of the text size times a
                 // factor interpolated between 1/24 (9 pt and below) and 1/32 (36 pt and above); PDF does the same with
@@ -621,8 +653,8 @@ namespace LitoPDF.Pdf
                 _content.SetTextRenderMode(0);
             }
 
-            var scaleX = (double)skFont.ScaleX;
-            var skew = (double)skFont.SkewX;
+            var scaleX = _lastRunScaleX;
+            var skew = _lastRunSkew;
 
             _content.BeginText();
             _content.SetFont(font.NameBytes, size);
@@ -665,6 +697,20 @@ namespace LitoPDF.Pdf
             }
 
             _content.EndText();
+
+            if (actualText)
+                _content.EndMarkedContent();
+        }
+
+        /// <summary>The characters of a glyph run in its order (logical), for /ActualText.</summary>
+        private static string RunText(GlyphRun glyphRun)
+        {
+            var text = new System.Text.StringBuilder();
+
+            for (var i = 0; i < glyphRun.Count; i++)
+                text.Append(glyphRun.CharactersOf(i));
+
+            return text.ToString();
         }
 
         /// <summary>Stroke width of Skia's fake bold for a text size (SkScalerContext: 1/24 at 9 and below, 1/32 at 36 and above).</summary>
@@ -1424,6 +1470,12 @@ namespace LitoPDF.Pdf
                 _fonts.Add(font);
             }
 
+            return UseFont(font);
+        }
+
+        /// <summary>Lists a font in the resources of the current page or layer.</summary>
+        private FontResource UseFont(FontResource font)
+        {
             if (_layer != null)
             {
                 _layer.Resources.Use(font);

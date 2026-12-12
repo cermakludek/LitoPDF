@@ -63,24 +63,75 @@ namespace LitoPDF.Fluent
             DefaultStyle = style(TextStyle.Default);
         }
 
+        private bool Justify { get; set; }
+        private bool JustifyWithLetterSpacing { get; set; }
+        private float FirstLineIndentValue { get; set; }
+        private TextClamp? Clamp { get; set; }
+
         public void AlignLeft()
         {
             Alignment = HorizontalAlignment.Left;
+            Justify = false;
         }
 
         public void AlignCenter()
         {
             Alignment = HorizontalAlignment.Center;
+            Justify = false;
         }
 
         public void AlignRight()
         {
             Alignment = HorizontalAlignment.Right;
+            Justify = false;
         }
 
+        /// <summary>
+        /// Justified text: every line of a paragraph but its last spreads its words over the full width; the extra space
+        /// goes after the spaces between words (in the order the line is seen, also for right-to-left content). The last line
+        /// of a paragraph (also before a line break in the text) starts at the start edge, as does a line without a space
+        /// between words unless <paramref name="letterSpacingForSingleWords"/> spreads such a line by letter spacing.
+        /// Copied and extracted text keeps one space between words (the space glyph stays, only its position moves).
+        /// </summary>
+        public void AlignJustify(bool letterSpacingForSingleWords = false)
+        {
+            Alignment = null;
+            Justify = true;
+            JustifyWithLetterSpacing = letterSpacingForSingleWords;
+        }
+
+        /// <summary>
+        /// Space between paragraphs: between the parts of the text separated by a line break (<c>\n</c>), added to the
+        /// line height. Default 0.
+        /// </summary>
         public void ParagraphSpacing(float value, Unit unit = Unit.Point)
         {
             Spacing = value.ToPoints(unit);
+        }
+
+        /// <summary>
+        /// Indents the first line of every paragraph (each part of the text after a line break) by
+        /// <paramref name="value"/>, at the start edge (the right edge for right-to-left content). The paragraph keeps its
+        /// width: the first line has less room. Default 0.
+        /// </summary>
+        public void FirstLineIndent(float value, Unit unit = Unit.Point)
+        {
+            var points = value.ToPoints(unit);
+
+            if (points < 0 || float.IsNaN(points) || float.IsInfinity(points))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The first-line indent must be zero or positive.");
+
+            FirstLineIndentValue = points;
+        }
+
+        /// <summary>
+        /// Shows at most <paramref name="maxLines"/> lines of the text (all paragraphs together). When the text is longer,
+        /// the last line shown is broken again so that <paramref name="ellipsis"/> fits after it, in the style of that line's
+        /// last span; the rest of the text is not drawn. The default "…" (U+2026) becomes "..." in a font without that glyph.
+        /// </summary>
+        public void ClampLines(int maxLines, string ellipsis = "…")
+        {
+            Clamp = new TextClamp(maxLines, ellipsis);
         }
 
         private void AddItemToLastTextBlock(ITextBlockItem item)
@@ -263,7 +314,18 @@ namespace LitoPDF.Fluent
         internal void Compose(IContainer container)
         {
             foreach (var textBlock in TextBlocks)
+            {
                 textBlock.Alignment ??= Alignment;
+                textBlock.Justify = Justify;
+                textBlock.JustifyWithLetterSpacing = JustifyWithLetterSpacing;
+                textBlock.FirstLineIndent = FirstLineIndentValue;
+
+                if (Clamp != null)
+                {
+                    textBlock.Clamp = Clamp;
+                    Clamp.Blocks.Add(textBlock);
+                }
+            }
 
             if (DefaultStyle != null)
                 container = container.DefaultTextStyle(DefaultStyle);

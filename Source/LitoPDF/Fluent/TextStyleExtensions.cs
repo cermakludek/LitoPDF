@@ -47,6 +47,11 @@ namespace LitoPDF.Fluent
             return style.Mutate(TextStyleProperty.Size, value);
         }
 
+        /// <summary>
+        /// Line height as a factor of the font's own line height, its ascent plus descent (not of the font size; default
+        /// 1.2). A line is as high as the largest such height of its spans, and the extra space is split equally above
+        /// and below the text (half-leading).
+        /// </summary>
         public static TextStyle LineHeight(this TextStyle style, float value)
         {
             return style.Mutate(TextStyleProperty.LineHeight, value);

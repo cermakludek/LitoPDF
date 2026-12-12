@@ -433,6 +433,46 @@ Line breaking (code: `Drawing/LineBreaking.cs`, `Elements/Text/Items/TextBlockSp
   line by up to 0.35 pt. `TextShaper.FontShapingScale` is kept for compatibility (fallback for a font without units per em).
 - **Right-to-left content** (`ContentFromRightToLeft`) aligns inside the line: left, centre and right put the line at
   the left edge, the middle and the right edge (before 2026.12.3 left and centre moved it past the right edge).
+- **Justification** (`TextDescriptor.AlignJustify`, `TextBlock.Justify`, `TextBlock.Distribute`): line breaking is
+  unchanged; when a line is drawn, its free space (the available width minus the first-line indent minus the line's
+  width without its trailing spaces) is divided equally among the spaces U+0020 between the first and the last visible
+  content of the line. Every item of the line gets a `GlyphSpacing` in its `TextDrawingRequest`, and
+  `TextShapingResult.PositionText` shifts each glyph by the extra space of the widened spaces before it in **buffer order**
+  (HarfBuzz output is in visual order for both directions), so the same code justifies left-to-right and right-to-left
+  runs; right-to-left lines place their items with `RightToLeftLineLayout.GetDistancesFromRightEdge(elements, widths)`,
+  the widened widths. Not justified: the last line of a paragraph (its last item ends in it; a `\n` starts a new
+  paragraph), the clamped line with the ellipsis, a line with no free space and a line without a space between words
+  (unless `letterSpacingForSingleWords`: the free space is then divided among the gaps between glyph clusters and between
+  the items). The space glyphs stay in the content stream at their new positions (the own writer positions every glyph
+  with `TJ` adjustments; the CID fonts have no single-byte space for `Tw`), so extraction reads one space per gap
+  (`ParagraphLayoutTests.Justify_ExtractedTextKeepsOneSpaceBetweenWords`, also with PdfPig's `ContentOrderTextExtractor`).
+  Tagged output is unchanged (one `P` per block, the same marked content). Text without `AlignJustify` takes none of
+  these paths (byte-identical output).
+- **First-line indent** (`FirstLineIndent`): `BreakLine` starts the first line of a block (item 0, glyph 0) with the
+  indent as used width, `TextLine.Indent` carries it to `Measure` (width) and `Draw` (offset from the start edge, the
+  right edge for right-to-left content). Every `\n` paragraph is a block of its own, so each is indented.
+- **Paragraph spacing** (`ParagraphSpacing`, unchanged): the blocks of one text are the items of a column with that
+  spacing.
+- **Line limit** (`ClampLines`, `Elements/Text/TextClamp.cs`): one `TextClamp` is shared by the blocks of a text. A
+  block's allowance is the limit minus all lines of the blocks before it at the same width (counted once per block and
+  width) minus the lines it drew on earlier pages. `NextLine` (used by the line cache and the uncached path) stops at the
+  allowance; when text follows the last allowed line (more items, or a later block), that line is broken again in the
+  width left beside the ellipsis (`TruncatedLine`) and gets the ellipsis as an extra `TextBlockSpan` in the style of the
+  line's last span (`TextLine.Clamped`); drawing it ends the block, and blocks without allowance measure as empty. The
+  ellipsis spans are reported to a font subset callback (`TextBlock.EllipsisSpans`).
+- **Line height** (`LineHeight`, unchanged, now documented): `TextLine.From` makes a line as high as the largest
+  `LineHeight × (|ascent| + |descent|)` of its items (the font's own metrics from Skia, not the font size) and moves the
+  baseline down by the ascent plus half the extra space (half-leading, as CSS does with the font size instead).
+- **OpenType features** (`TextStyle.FontFeatures`, an immutable `FontFeatureSet` compared by value, so it keys the font
+  and shaper caches; `Fluent/FontFeatureExtensions.cs`): `TextShaper.BuildShapingFeatures` starts from the defaults
+  (`-liga`, `-clig`) and applies the style's values (a style without features shapes with exactly the former array).
+  Styles combine per tag: an inherited style keeps its own values and takes the parent's other features, an override
+  takes the given values. Ligature glyphs need nothing special for extraction: a glyph run gives a cluster's characters
+  to its first glyph, so the ToUnicode CMap maps a ligature glyph to all its letters. A glyph can stand for different
+  characters in one document (small capitals from `smcp` and `c2sc` share glyphs): `FontResource.Use` reports a glyph
+  whose recorded text differs, and `PdfDocumentCanvas.DrawText` then wraps the run in
+  `/Span <</ActualText <FEFF…>>> BDC … EMC` (ISO 32000-1 14.9.4) around its text object; only runs of styles with
+  features do so, so documents without features keep their bytes.
 
 ## Structure elements: columns, lazy content, z-index, dynamic components, positions
 
@@ -513,7 +553,11 @@ Performance and scalability (code: Drawing/DocumentGenerator.cs, Drawing/Documen
   largest height asked); a text block that is drawn completely releases its lines and the shaping results of its spans
   (ReleaseLayout; pooled ShapedGlyph and cluster arrays go back to ArrayPool), so a pass holds layout data only of
   the content still to be drawn. A text drawn again (page header, repeated table header) is shaped again, with the same
-  result. GlyphRun arrays are rented per draw and returned after the canvas drew them: a canvas must not keep a
+  result, unless the shaping cache has it: each `TextShaper` (one per text style and document) keeps the results of
+  texts of at most 48 characters it has shaped twice (a direct-mapped table of 512 texts seen once decides; at most 256
+  results, then it starts again), shared by every span with that text and never pooled or released by them; text seen
+  once costs one string hash. The shaper also reads the scale of its fonts once, and `PdfDocumentCanvas.DrawText`
+  reads the properties of the Skia font only when the run's font changes. GlyphRun arrays are rented per draw and returned after the canvas drew them: a canvas must not keep a
   GlyphRun. No LINQ, closures or iterators in Measure/Draw of tables and text and in the tree walks
   (Helpers.VisitChildren reads ContainerElement.Child directly). The 18 default Lato styles (12 MB) are registered
   from the mapped assembly image without a copy (FontManager.EmbeddedResourceData: SKData over the

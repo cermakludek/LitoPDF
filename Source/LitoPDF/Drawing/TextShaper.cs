@@ -39,21 +39,92 @@ namespace LitoPDF.Drawing
             return buffer;
         }
 
-        // Standard and contextual ligatures are off: the PDF output does not map a ligature glyph back to its letters,
-        // so text extraction, search and copy would lose them (Lato 2 turns "tt" into one glyph). Required ligatures
-        // of scripts such as Arabic (rlig) stay on.
-        private static readonly Feature[] ShapingFeatures = [Feature.Parse("-liga"), Feature.Parse("-clig")];
+        // Standard and contextual ligatures are off by default: text extraction, search and copy of the default output
+        // stay byte-for-byte what they were (Lato 2 turns "tt" into one glyph). A style may turn them on (FontFeatures);
+        // the ToUnicode CMap then maps the ligature glyph to all its letters. Required ligatures of scripts such as
+        // Arabic (rlig) stay on.
+        private static readonly Feature[] DefaultShapingFeatures = [Feature.Parse("-liga"), Feature.Parse("-clig")];
+
+        private Feature[]? _shapingFeatures;
+
+        /// <summary>The features this shaper's style asks for: the defaults with the style's own values over them.</summary>
+        private Feature[] ShapingFeatures => _shapingFeatures ??= BuildShapingFeatures(TextStyle.FontFeatures);
+
+        internal static Feature[] BuildShapingFeatures(FontFeatureSet? features)
+        {
+            if (features == null || features.Count == 0)
+                return DefaultShapingFeatures;
+
+            var result = new List<Feature>(features.Count + 2);
+
+            if (features.ValueOf("liga") == null)
+                result.Add(DefaultShapingFeatures[0]);
+
+            if (features.ValueOf("clig") == null)
+                result.Add(DefaultShapingFeatures[1]);
+
+            for (var i = 0; i < features.Count; i++)
+            {
+                var (tag, value) = features[i];
+                result.Add(new Feature(Tag.Parse(tag), (uint)value));
+            }
+
+            return result.ToArray();
+        }
 
         private ushort? _spaceGlyph;
 
         /// <summary>The glyph this shaper's font draws a space with.</summary>
         internal ushort SpaceGlyph => _spaceGlyph ??= SkFont.Typeface.GetGlyphs(" ")[0];
 
+        // The scale of the shaper font and the size and horizontal scale of the Skia font never change for a shaper (both
+        // fonts are created with it and disposed with it): read them once instead of three native calls per text.
+        private bool _scaleKnown;
+        private float _scaleX, _scaleY;
+
+        // Shaping results of short texts this shaper has seen twice, shared by every span with the same text (a page
+        // header, a table header repeated on every page, recurring values of a column): shaping is the largest single cost
+        // of the layout. A text is admitted on its second sighting (a direct-mapped table of the texts seen once), so text
+        // that occurs once costs one hash and no extra memory; the cache is bounded in entries and text length. Cached
+        // results are not pooled and are never released by their spans.
+        private const int CachedTextMaxLength = 48;
+        private const int CacheCapacity = 256;
+        private const int SeenSlots = 512;
+        private Dictionary<string, TextShapingResult>? _cache;
+        private string?[]? _seen;
+
         public TextShapingResult Shape(string text)
+        {
+            if (text.Length is 0 or > CachedTextMaxLength)
+                return ShapeUncached(text, pooled: true);
+
+            if (_cache != null && _cache.TryGetValue(text, out var cached))
+                return cached;
+
+            _seen ??= new string?[SeenSlots];
+            var slot = (string.GetHashCode(text, StringComparison.Ordinal) & int.MaxValue) % SeenSlots;
+
+            if (!string.Equals(_seen[slot], text, StringComparison.Ordinal))
+            {
+                _seen[slot] = text;
+                return ShapeUncached(text, pooled: true);
+            }
+
+            var result = ShapeUncached(text, pooled: false);
+            _cache ??= new Dictionary<string, TextShapingResult>(StringComparer.Ordinal);
+
+            // bounded: a full cache starts again (the recurring texts come back on their next two sightings)
+            if (_cache.Count >= CacheCapacity)
+                _cache.Clear();
+
+            _cache[text] = result;
+            return result;
+        }
+
+        private TextShapingResult ShapeUncached(string text, bool pooled)
         {
             // each of these is a dictionary lookup keyed by the whole TextStyle record: resolve them once per call
             var shaperFont = ShaperFont;
-            var skFont = SkFont;
 
             var buffer = _buffer ??= CreateBuffer();
             buffer.ClearContents();
@@ -67,15 +138,25 @@ namespace LitoPDF.Drawing
             if (TextStyle.Direction == TextDirection.RightToLeft)
                 buffer.Direction = Direction.RightToLeft;
 
+            var direction = buffer.Direction;
+
             shaperFont.Shape(buffer, ShapingFeatures);
 
             var length = buffer.Length;
             var glyphInfos = buffer.GetGlyphInfoSpan();
             var glyphPositions = buffer.GetGlyphPositionSpan();
 
-            shaperFont.GetScale(out _, out var fontScale);
-            var scaleY = skFont.Size / fontScale;
-            var scaleX = scaleY * skFont.ScaleX;
+            if (!_scaleKnown)
+            {
+                var skFont = SkFont;
+                shaperFont.GetScale(out _, out var fontScale);
+                _scaleY = skFont.Size / fontScale;
+                _scaleX = _scaleY * skFont.ScaleX;
+                _scaleKnown = true;
+            }
+
+            var scaleY = _scaleY;
+            var scaleX = _scaleX;
 
             var xOffset = 0f;
             var yOffset = 0f;
@@ -84,8 +165,9 @@ namespace LitoPDF.Drawing
             var lastCluster = length > 0 ? glyphInfos[length - 1].Cluster : 0;
             var letterSpacing = (TextStyle.LetterSpacing ?? 0) * (TextStyle.Size ?? 16);
 
-            // pooled per document: the result is given back when its text is drawn (TextShapingResult.Release)
-            var glyphs = length == 0 ? [] : _fontManager.GlyphArrays.Rent(length);
+            // pooled per document: the result is given back when its text is drawn (TextShapingResult.Release); a cached
+            // result is shared by several spans and owns its array
+            var glyphs = length == 0 ? [] : pooled ? _fontManager.GlyphArrays.Rent(length) : new ShapedGlyph[length];
 
             for (var i = 0; i < length; i++)
             {
@@ -149,10 +231,10 @@ namespace LitoPDF.Drawing
                 }
             }
 
-            return new TextShapingResult(buffer.Direction, glyphs, length, scaleX, scaleY, _fontManager, text, pooled: length > 0)
+            return new TextShapingResult(direction, glyphs, length, scaleX, scaleY, _fontManager, text, pooled: pooled && length > 0)
             {
                 // a line broken at a soft hyphen shows a hyphen (left-to-right text only)
-                BreakHyphen = buffer.Direction == Direction.LeftToRight && text.Contains(LineBreaking.SoftHyphenCharacter)
+                BreakHyphen = direction == Direction.LeftToRight && text.Contains(LineBreaking.SoftHyphenCharacter)
                     ? Hyphen(shaperFont, scaleX, letterSpacing)
                     : null
             };
@@ -178,6 +260,16 @@ namespace LitoPDF.Drawing
             // the encoding does not change the shaping result
             buffer.AddUtf16(text);
         }
+    }
+
+    /// <summary>
+    /// The extra space of a justified line inside one shaped text: <see cref="WordSpacing"/> after every space U+0020 at
+    /// the logical indexes <see cref="ExpandFrom"/> to <see cref="ExpandTo"/>, <see cref="LetterSpacing"/> between every
+    /// two glyph clusters (the fallback for a line without spaces).
+    /// </summary>
+    internal readonly record struct GlyphSpacing(float WordSpacing, int ExpandFrom, int ExpandTo, float LetterSpacing)
+    {
+        public bool IsEmpty => WordSpacing == 0 && LetterSpacing == 0;
     }
 
     /// <summary>The hyphen drawn at the end of a line broken at a soft hyphen: glyph, advance and letter spacing before it.</summary>
@@ -463,7 +555,69 @@ namespace LitoPDF.Drawing
                 : this[previousIndex].SpacingBefore;
         }
 
+        /// <summary>
+        /// The number of spaces U+0020 among the glyphs at the logical indexes <paramref name="startIndex"/> to
+        /// <paramref name="endIndex"/>, how many of them lead and trail the range, and the width of the trailing ones.
+        /// </summary>
+        internal int CountSpaces(int startIndex, int endIndex, out int leading, out int trailing, out float trailingWidth)
+        {
+            var count = 0;
+            leading = 0;
+            trailing = 0;
+            trailingWidth = 0;
+
+            if (Length == 0 || startIndex > endIndex)
+                return 0;
+
+            var allSpaces = true;
+
+            for (var i = startIndex; i <= endIndex; i++)
+            {
+                if (IsSpace(i))
+                {
+                    count++;
+
+                    if (allSpaces)
+                        leading++;
+
+                    trailing++;
+                    trailingWidth += this[i].Width + (i > startIndex ? SpacingBetween(i - 1, i) : 0);
+                }
+                else
+                {
+                    allSpaces = false;
+                    trailing = 0;
+                    trailingWidth = 0;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>The number of places between two neighbouring glyph clusters among the logical indexes given.</summary>
+        internal int CountClusterGaps(int startIndex, int endIndex)
+        {
+            var gaps = 0;
+
+            for (var i = startIndex + 1; i <= endIndex && i < Length; i++)
+            {
+                if (!IsSameCluster(i - 1, i))
+                    gaps++;
+            }
+
+            return gaps;
+        }
+
         internal GlyphRun? PositionText(int startIndex, int endIndex, TextStyle textStyle, bool withBreakHyphen = false)
+        {
+            return PositionText(startIndex, endIndex, textStyle, withBreakHyphen, default);
+        }
+
+        /// <summary>
+        /// The glyphs at the logical indexes <paramref name="startIndex"/> to <paramref name="endIndex"/> as a run starting
+        /// at X = 0, with the extra space of a justified line (<paramref name="spacing"/>) inserted in visual order.
+        /// </summary>
+        internal GlyphRun? PositionText(int startIndex, int endIndex, TextStyle textStyle, bool withBreakHyphen, GlyphSpacing spacing)
         {
             if (Length == 0)
                 return null;
@@ -476,6 +630,35 @@ namespace LitoPDF.Drawing
 
             for (var i = startIndex; i <= endIndex; i++)
                 minX = Math.Min(minX, this[i].Position.X);
+
+            // justification: the shift of every glyph of the range (buffer order = visual order, left to right in both
+            // directions), so the same code widens the gaps of left-to-right and right-to-left text
+            var firstBuffer = Direction == Direction.LeftToRight ? startIndex : Length - 1 - endIndex;
+            var lastBuffer = Direction == Direction.LeftToRight ? endIndex : Length - 1 - startIndex;
+            float[]? shifts = null;
+
+            if (!spacing.IsEmpty)
+            {
+                shifts = ArrayPool<float>.Shared.Rent(lastBuffer - firstBuffer + 1);
+                var shift = 0f;
+
+                for (var bufferIndex = firstBuffer; bufferIndex <= lastBuffer; bufferIndex++)
+                {
+                    if (spacing.LetterSpacing != 0 && bufferIndex > firstBuffer && Glyphs[bufferIndex].Cluster != Glyphs[bufferIndex - 1].Cluster)
+                        shift += spacing.LetterSpacing;
+
+                    shifts[bufferIndex - firstBuffer] = shift;
+
+                    if (spacing.WordSpacing != 0)
+                    {
+                        // a widened space moves everything visually after it
+                        var logicalIndex = Direction == Direction.LeftToRight ? bufferIndex : Length - 1 - bufferIndex;
+
+                        if (logicalIndex >= spacing.ExpandFrom && logicalIndex <= spacing.ExpandTo && Text[(int)Glyphs[bufferIndex].Cluster] == ' ')
+                            shift += spacing.WordSpacing;
+                    }
+                }
+            }
 
             var hyphen = withBreakHyphen ? BreakHyphen : null;
             var skipInvisible = HasInvisibleBreaks;
@@ -513,7 +696,7 @@ namespace LitoPDF.Drawing
 
                 runIndex++;
                 glyphIds[runIndex] = glyph.Codepoint;
-                positions[runIndex] = new SKPoint(glyph.Position.X - minX, glyph.Position.Y);
+                positions[runIndex] = new SKPoint(glyph.Position.X - minX + (shifts != null ? shifts[bufferIndex - firstBuffer] : 0), glyph.Position.Y);
 
                 // the characters of a cluster go to its first glyph in this run, the further glyphs get none
                 var clusterStart = (int)glyph.Cluster;
@@ -529,10 +712,14 @@ namespace LitoPDF.Drawing
                 var last = Glyphs[endIndex];
                 var hyphenIndex = count - 1;
                 glyphIds[hyphenIndex] = hyphen.Glyph;
-                positions[hyphenIndex] = new SKPoint(last.Position.X + last.Width + hyphen.SpacingBefore - minX, last.Position.Y);
+                var lastShift = shifts != null ? shifts[endIndex - firstBuffer] : 0;
+                positions[hyphenIndex] = new SKPoint(last.Position.X + last.Width + hyphen.SpacingBefore - minX + lastShift, last.Position.Y);
                 characterStarts[hyphenIndex] = (int)last.Cluster;
                 characterLengths[hyphenIndex] = 0;
             }
+
+            if (shifts != null)
+                ArrayPool<float>.Shared.Return(shifts);
 
             return run;
         }
