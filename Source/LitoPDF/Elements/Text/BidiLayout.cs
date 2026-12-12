@@ -37,7 +37,7 @@ namespace LitoPDF.Elements.Text
         }
 
         // the object replacement character stands for an embedded element (bidi class ON), '0' for a page number (EN)
-        private const char ElementPlaceholder = '￼';
+        private const char ElementPlaceholder = '\uFFFC';
         private const char PageNumberPlaceholder = '0';
 
         /// <summary>
@@ -206,6 +206,7 @@ namespace LitoPDF.Elements.Text
                         var level = unitLevels[starts[i] + runStart];
                         var piece = runStart == 0 && end ? span : span.CopyWithText(spanText.Substring(runStart, position - runStart));
                         piece.BidiDirection = DirectionOf(level);
+                        piece.ContinuesInNextItem = !end || span.ContinuesInNextItem;
                         levels[piece] = level;
                         splitItems.Add(piece);
 

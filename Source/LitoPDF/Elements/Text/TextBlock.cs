@@ -398,7 +398,10 @@ namespace LitoPDF.Elements.Text
                 var measurementResponse = currentElement.Measure(measurementRequest);
 
                 if (measurementResponse == null)
+                {
+                    KeepSplitSpansTogether(currentLineElements, ref nextItem, ref currentItemIndex);
                     break;
+                }
 
                 currentLineElements.Add(new TextLineElement
                 {
@@ -419,6 +422,28 @@ namespace LitoPDF.Elements.Text
             return currentLineElements.Count == 0 ? null : TextLine.From(currentLineElements);
         }
 
+        /// <summary>
+        /// The next item goes to the next line. When the items before it are pieces of the same span, split by font or
+        /// direction where the text has no break opportunity (e.g. "(" in one font before a word in another), they go with
+        /// it, so the line does not break inside a word. Only pieces that start in this line move; at least one element stays.
+        /// </summary>
+        private void KeepSplitSpansTogether(List<TextLineElement> lineElements, ref int nextItem, ref int currentItemIndex)
+        {
+            while (lineElements.Count > 1 && nextItem > 0)
+            {
+                var last = lineElements[lineElements.Count - 1];
+
+                if (last.Item is not TextBlockSpan { ContinuesInNextItem: true } piece || Items[nextItem] is not TextBlockSpan next
+                    || last.Measurement.StartIndex != 0 || !last.Measurement.IsLast || piece.IsBreakBefore(next))
+                {
+                    return;
+                }
+
+                lineElements.RemoveAt(lineElements.Count - 1);
+                nextItem--;
+                currentItemIndex = 0;
+            }
+        }
         private TextMeasurementRequest NewMeasurementRequest() => new() { Canvas = Canvas, PageContext = PageContext };
 
         /// <summary>

@@ -594,7 +594,7 @@ namespace LitoPDF.Pdf
             var font = GetFont(typeface);
 
             for (var i = 0; i < glyphRun.Count; i++)
-                font.Use(glyphRun.Glyphs[i], glyphRun.CharactersOf(i));
+                font.Use(glyphRun.Glyphs[i], glyphRun.ShownCharactersOf(i));
 
             var alpha = EffectiveAlpha(color.Alpha);
 

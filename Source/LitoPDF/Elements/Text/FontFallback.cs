@@ -340,10 +340,11 @@ namespace LitoPDF.Elements.Text
 
                     var textRuns = textBlockSpan.Text.SplitWithFontFallback(textBlockSpan.Style, pageContext.FontManager, checkGlyphs, automatic);
 
-                    foreach (var textRun in textRuns)
+                    for (var i = 0; i < textRuns.Count; i++)
                     {
-                        var newElement = textBlockSpan.CopyWithText(textRun.Content);
-                        newElement.Style = textRun.Style;
+                        var newElement = textBlockSpan.CopyWithText(textRuns[i].Content);
+                        newElement.Style = textRuns[i].Style;
+                        newElement.ContinuesInNextItem = i < textRuns.Count - 1 || textBlockSpan.ContinuesInNextItem;
 
                         yield return newElement;
                     }

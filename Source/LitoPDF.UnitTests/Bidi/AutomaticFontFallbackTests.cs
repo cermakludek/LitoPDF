@@ -151,6 +151,10 @@ namespace LitoPDF.UnitTests.Bidi
 
             pairs.Should().HaveCountGreaterThan(400);
 
+            // the generated table of the library (the ToUnicode text of a mirrored glyph) is the same file
+            pairs.Should().AllSatisfy(x => LitoPDF.Drawing.Bidi.BidiData.GetMirror(x.Character).Should().Be(x.Mirror));
+            LitoPDF.Drawing.Bidi.BidiData.GetMirror('a').Should().Be(-1);
+
             var fontManager = FontManager.MakeDocumentSpecific();
             var style = TextStyle.LibraryDefault;
             var font = fontManager.ToFont(style);

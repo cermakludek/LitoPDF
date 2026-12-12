@@ -61,6 +61,29 @@ namespace LitoPDF.Elements.Text.Items
         /// </summary>
         internal TextDirection? BidiDirection { get; set; }
 
+        /// <summary>
+        /// The span is a piece of a span split by font (fallback) or direction (bidi), and its text continues in the next
+        /// item: a line breaks between the two only where the text has a break opportunity (see <c>TextBlock.BreakLine</c>).
+        /// </summary>
+        internal bool ContinuesInNextItem { get; set; }
+
+        /// <summary>
+        /// Whether a line may break between the end of this span and <paramref name="next"/> (UAX #14 subset of
+        /// <see cref="LineBreaking"/>): always next to a space (a break after the leading spaces of the next span is the
+        /// same line end, its spaces are skipped at the start of a line), else by the last characters of this span and the
+        /// first of the next one.
+        /// </summary>
+        internal bool IsBreakBefore(TextBlockSpan next)
+        {
+            var text = Text;
+            var nextText = next.Text;
+
+            if (text.Length == 0 || nextText.Length == 0 || text[^1] == ' ' || nextText[0] == ' ')
+                return true;
+
+            return LineBreaking.IsBreakBetween(text.Length > 1 ? text[^2] : null, text[^1], nextText[0]);
+        }
+
         /// <summary>A span of the same kind (link, section link) and style with another text, for splitting a span.</summary>
         internal TextBlockSpan CopyWithText(string text)
         {

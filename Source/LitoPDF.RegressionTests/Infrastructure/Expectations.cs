@@ -94,6 +94,11 @@ internal sealed record Expectation(
             PageXOfY: false,
             Extra: RightToLeftRowIsMirrored),
 
+        [GoldenCatalog.BidiText.Name] = new(Pages: 1, A4,
+            ["Obousměrný text", "Český odstavec s hebrejskými a arabskými výrazy", "Polski akapit", "Smlouvu o podpoře",
+             "Tabulka: směr buňky podle jejího textu", "Platba přijata"],
+            Extra: BidiTextExtractsInLogicalOrder),
+
         [GoldenCatalog.EmptyTable.Name] = new(Pages: 1, A4Landscape,
             ["Žádné záznamy neodpovídají filtru.", "Celkem: 0 záznamů, 0,00 h", "Datum Pracovník Projekt Úkol Popis Hodiny Stav"]),
 
@@ -267,6 +272,78 @@ internal sealed record Expectation(
         if (first.BoundingBox.Left <= last.BoundingBox.Left)
             throw new InvalidOperationException(
                 $"The first row item is at x = {first.BoundingBox.Left:F1}, left of the last one at x = {last.BoundingBox.Left:F1}: the row is not mirrored.");
+    }
+
+    /// <summary>
+    /// The text of the bidi document read in content order with the <c>/ActualText</c> of right-to-left runs (what an
+    /// extractor that honours ActualText reads) contains every sentence in logical order. Spaces are ignored (a space at
+    /// the end of a line is not drawn), and so are the bidi controls of the isolate (they draw nothing).
+    /// </summary>
+    private static void BidiTextExtractsInLogicalOrder(PdfDocument pdf)
+    {
+        var text = Normalize(LogicalText(pdf.GetPage(1)));
+        var sentences = new[]
+            {
+                BidiText.CzechSentence, BidiText.PolishSentence, BidiText.HebrewParagraph, BidiText.ArabicParagraph,
+                BidiText.HebrewBrackets, BidiText.CzechBrackets, BidiText.Isolated, BidiText.NotIsolated
+            }
+            .Concat(BidiText.Rows.SelectMany(x => new[] { x.Text, x.Amount }));
+
+        var missing = sentences.Where(x => !text.Contains(Normalize(x), StringComparison.Ordinal)).ToList();
+
+        if (missing.Count > 0)
+            throw new InvalidOperationException($"Not extracted in logical order: {string.Join(" | ", missing)}{Environment.NewLine}Extracted: {text}");
+
+        static string Normalize(string value) => new(value.Where(c => c is not (' ' or '\u00A0') && c is not ('\u2066' or '\u2067' or '\u2068' or '\u2069')).ToArray());
+    }
+
+    /// <summary>The letters of a page in content order, those of a marked-content sequence with ActualText replaced by it.</summary>
+    internal static string LogicalText(Page page)
+    {
+        var replaced = new Dictionary<(string, double, double), int>();
+        var actualTexts = new List<string>();
+
+        foreach (var element in page.GetMarkedContents())
+            Collect(element);
+
+        var builder = new System.Text.StringBuilder();
+        var emitted = new HashSet<int>();
+
+        foreach (var letter in page.Letters)
+        {
+            if (replaced.TryGetValue(Key(letter), out var index))
+            {
+                if (emitted.Add(index))
+                    builder.Append(actualTexts[index]);
+
+                continue;
+            }
+
+            builder.Append(letter.Value);
+        }
+
+        return builder.ToString();
+
+        void Collect(MarkedContentElement element)
+        {
+            if (element.ActualText != null)
+            {
+                actualTexts.Add(element.ActualText);
+
+                foreach (var letter in AllLetters(element))
+                    replaced[Key(letter)] = actualTexts.Count - 1;
+
+                return;
+            }
+
+            foreach (var child in element.Children)
+                Collect(child);
+        }
+
+        static IEnumerable<Letter> AllLetters(MarkedContentElement element) => element.Letters.Concat(element.Children.SelectMany(AllLetters));
+
+        static (string, double, double) Key(Letter letter) =>
+            (letter.Value, Math.Round(letter.StartBaseLine.X, 3), Math.Round(letter.StartBaseLine.Y, 3));
     }
 
     /// <summary>

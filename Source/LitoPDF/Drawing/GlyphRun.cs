@@ -47,6 +47,34 @@ namespace LitoPDF.Drawing
         public bool IsRightToLeft { get; set; }
 
         /// <summary>
+        /// The characters glyph <paramref name="index"/> shows, for the ToUnicode map: in a right-to-left run a mirrored
+        /// character (rule L4, e.g. '(') drawn with the glyph of its Bidi_Mirroring_Glyph (')') shows that mirror, so the
+        /// glyph keeps the same text as in left-to-right text; the logical character is in the ActualText of the run.
+        /// </summary>
+        public ReadOnlySpan<char> ShownCharactersOf(int index)
+        {
+            var characters = CharactersOf(index);
+
+            if (!IsRightToLeft)
+                return characters;
+
+            int codePoint;
+
+            if (characters.Length == 1)
+                codePoint = characters[0];
+            else if (characters.Length == 2 && char.IsSurrogatePair(characters[0], characters[1]))
+                codePoint = char.ConvertToUtf32(characters[0], characters[1]);
+            else
+                return characters;
+
+            var mirror = Bidi.BidiData.GetMirror(codePoint);
+
+            return mirror >= 0 && Font.GetGlyph(mirror) == Glyphs[index] && Glyphs[index] != Font.GetGlyph(codePoint)
+                ? char.ConvertFromUtf32(mirror)
+                : characters;
+        }
+
+        /// <summary>
         /// The characters of the glyphs in logical order (a right-to-left run's text as it is stored), without the
         /// characters that are not drawn (soft hyphens, zero width spaces, bidi controls).
         /// </summary>

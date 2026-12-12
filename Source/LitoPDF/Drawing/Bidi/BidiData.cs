@@ -97,6 +97,13 @@ namespace LitoPDF.Drawing.Bidi
             return (BracketType)BracketTypes[index];
         }
 
+        /// <summary>The Bidi_Mirroring_Glyph of a code point (rule L4), or -1 when it has none.</summary>
+        public static int GetMirror(int codePoint)
+        {
+            var index = MirroredCodePoints.BinarySearch(codePoint);
+            return index < 0 ? -1 : MirrorGlyphs[index];
+        }
+
         /// <summary>The canonical form of a bracket (its singleton canonical decomposition), else the code point itself.</summary>
         public static int Canonical(int codePoint)
         {

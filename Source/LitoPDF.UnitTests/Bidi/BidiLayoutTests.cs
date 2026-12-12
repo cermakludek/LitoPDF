@@ -110,6 +110,24 @@ namespace LitoPDF.UnitTests.Bidi
         }
 
         [Test]
+        public void AMirroredBracket_DoesNotChangeTheTextOfTheSameGlyphInLeftToRightText()
+        {
+            // the right-to-left paragraph first draws '[' with the glyph of ']' (mirrored): that glyph keeps the text ']'
+            var pdf = BidiPdf.Generate(page => page.Content().Column(column =>
+            {
+                column.Item().ContentFromRightToLeft().Text("מחיר [סופי]");
+                column.Item().Text("odkaz [x] konec");
+            }));
+
+            using var document = UglyToad.PdfPig.PdfDocument.Open(pdf);
+            var latinLine = document.GetPage(1).Letters.Where(x => x.Value is "[" or "]" or "x").OrderBy(x => x.StartBaseLine.Y).Take(3)
+                .OrderBy(x => x.StartBaseLine.X).Select(x => x.Value);
+
+            latinLine.Should().Equal("[", "x", "]");
+            BidiPdf.LogicalText(pdf).Should().Be("מחיר [סופי]odkaz [x] konec");
+        }
+
+        [Test]
         public void ExplicitIsolatesAndOverrides_AreApplied_AndTheirControlsAreNotDrawn()
         {
             // RLO … PDF reverses Latin letters; the controls draw nothing
@@ -167,6 +185,27 @@ namespace LitoPDF.UnitTests.Bidi
             // the first logical word starts the first line at the right
             lines[0].MaxBy(x => x.StartBaseLine.X)!.Value.Should().Be("ע");
             BidiPdf.LogicalText(pdf).Replace(" ", "").Should().Be(text.Replace(" ", ""));
+        }
+
+        [Test]
+        public void ABracketInOneFont_StaysOnTheLineOfTheWordInAnotherFont()
+        {
+            // "(" is in Lato, the Hebrew word in Noto Sans Hebrew: two items without a break opportunity between them
+            var text = string.Join(" ", Enumerable.Range(0, 12).Select(i => $"slovo{i} ({Hebrew})"));
+            var letters = BidiPdf.Letters(BidiPdf.Text(text, width: 130));
+            var lines = letters.GroupBy(x => System.Math.Round(x.StartBaseLine.Y)).ToList();
+
+            lines.Count.Should().BeGreaterThan(5);
+
+            foreach (var line in lines)
+            {
+                var values = line.Select(x => x.Value).ToList();
+
+                if (values.Contains("("))
+                    values.Should().Contain("ש", "an opening bracket is not left alone at the end of a line");
+                if (values.Contains("ש"))
+                    values.Should().Contain(")", "a closing bracket does not start a line");
+            }
         }
 
         [Test]

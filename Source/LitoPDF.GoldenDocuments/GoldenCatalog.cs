@@ -72,6 +72,10 @@ public static class GoldenCatalog
         "right-to-left", "Right-to-left content direction with Latin text (real RTL scripts need a font fallback)",
         GoldenDocumentKind.EdgeCase, () => new RightToLeftLayout());
 
+    public static readonly GoldenDocument BidiText = new(
+        "bidi-text", "Bidirectional text (UAX #9): Hebrew and Arabic in Czech and Polish sentences, right-to-left paragraphs with Latin and numbers, mirrored brackets, an isolate, a table with mixed-direction cells; registered Noto fonts through the automatic font fallback",
+        GoldenDocumentKind.EdgeCase, () => new BidiText());
+
     public static readonly GoldenDocument EmptyTable = new(
         "empty-table", "Tables with a header (and footer) but no body rows",
         GoldenDocumentKind.EdgeCase, () => new EmptyTable());
@@ -118,6 +122,7 @@ public static class GoldenCatalog
         FacturXInvoice,
         LongWordNarrowColumn,
         RightToLeft,
+        BidiText,
         EmptyTable,
         VectorPrimitives,
         BoxAppearance,
