@@ -140,7 +140,69 @@ internal sealed record Expectation(
              "są przechowywane w jednym miejscu.", "Audit přístupů.", "2 460 950,50 Kč", ParagraphFeatures.Ligatures,
              "Tabulkové číslice: 1 111 111,11 Kč · 8 888 888,88 Kč"],
             Extra: ParagraphFeaturesAreLaidOut),
+
+        [GoldenCatalog.TextEngine.Name] = new(Pages: 1, A4,
+            [TextEngine.Title, TextEngine.Heading, "Čeština – do bloku, měkké spojovníky", "Polski – wyjustowany, dzielenie wyrazów",
+             "Do bloku s hebrejskými a arabskými výrazy", "Kapitálky (Source Sans 3, funkce smcp)", "kterou účtárna zpracovala"],
+            Extra: TextEngineIsLaidOut),
     };
+
+    /// <summary>
+    /// The first line of the justified, hyphenated Polish column ends at the right margin; the hyphenated runs and the
+    /// right-to-left runs carry their text as /ActualText (no break hyphen in it); the clamped Arabic text ends with an
+    /// ellipsis at the left of its last line; the ligature glyphs of the heading extract as letters.
+    /// </summary>
+    private static void TextEngineIsLaidOut(PdfDocument pdf)
+    {
+        var page = pdf.GetPage(1);
+        var words = page.GetWords().ToList();
+        var problems = new List<string>();
+
+        var first = words.First(x => x.Text == "Rzeczpospolita");
+        var lineEnd = words.Where(x => Math.Abs(x.BoundingBox.Bottom - first.BoundingBox.Bottom) < 1).Max(x => x.BoundingBox.Right);
+        if (Math.Abs(lineEnd - (page.Width - 40)) > 1.5)
+            problems.Add($"the justified first Polish line ends at x = {lineEnd:F1}, not at the right margin");
+
+        if (!page.Letters.Any(x => x.Value.Length > 1))
+            problems.Add("no ligature glyph (several letters in one glyph) was drawn");
+
+        // the own writer (PDF 1.7) writes /ActualText for right-to-left runs and for lines that end with a break hyphen
+        if (pdf.Version >= 1.7)
+        {
+            var actualTexts = new List<string>();
+            Collect(page.GetMarkedContents());
+
+            void Collect(IEnumerable<MarkedContentElement> elements)
+            {
+                foreach (var element in elements)
+                {
+                    if (element.ActualText is { } text)
+                        actualTexts.Add(text);
+
+                    Collect(element.Children);
+                }
+            }
+
+            if (!actualTexts.Any(x => x.EndsWith("pań", StringComparison.Ordinal)))
+                problems.Add($"the hyphenated Polish line has no /ActualText without its hyphen (found: {string.Join(" | ", actualTexts)})");
+            if (actualTexts.Any(x => x.EndsWith('-')))
+                problems.Add("an /ActualText ends with the break hyphen");
+            if (!actualTexts.Any(x => x.Contains("החשבונית", StringComparison.Ordinal)))
+                problems.Add("the Hebrew run has no /ActualText");
+        }
+
+        // the ellipsis ends the clamped Arabic text: three full stops (Noto Sans Arabic has no U+2026) at the left end
+        var arabicLines = page.Letters.Where(x => x.Value.Length > 0 && x.Value[0] is >= '؀' and <= 'ۿ')
+            .GroupBy(x => Math.Round(x.StartBaseLine.Y)).ToList();
+        var lastArabicLine = arabicLines.OrderBy(x => x.Key).First().Key;
+        var dots = page.Letters.Where(x => x.Value == "." && Math.Abs(x.StartBaseLine.Y - lastArabicLine) < 1).ToList();
+        var leftmost = page.Letters.Where(x => Math.Abs(x.StartBaseLine.Y - lastArabicLine) < 1 && x.Value != " ").MinBy(x => x.StartBaseLine.X);
+        if (dots.Count < 3 || leftmost?.Value != ".")
+            problems.Add("the clamped Arabic text does not end with an ellipsis at the left of its last line");
+
+        if (problems.Count > 0)
+            throw new InvalidOperationException(string.Join("; ", problems));
+    }
 
     /// <summary>
     /// The first line of the justified Czech paragraph starts at the indent and ends at the right margin; the long

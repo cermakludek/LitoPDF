@@ -108,6 +108,10 @@ public static class GoldenCatalog
         "paragraph-features", "Paragraph typography: justified Czech and Polish paragraphs with first-line indents and paragraph spacing, a small-caps heading, descriptions clamped to two lines with an ellipsis, ligatures and tabular figures",
         GoldenDocumentKind.Business, () => new ParagraphFeatures());
 
+    public static readonly GoldenDocument TextEngine = new(
+        "text-engine", "Text engine features together: justified Czech (soft hyphens) and Polish (automatic hyphenation) columns, a justified paragraph with Hebrew and Arabic phrases, a justified right-to-left paragraph with Latin, Arabic clamped to two lines, ligatures and small capitals",
+        GoldenDocumentKind.Business, () => new TextEngine());
+
     public static IReadOnlyList<GoldenDocument> All { get; } =
     [
         GridExport5000,
@@ -135,6 +139,7 @@ public static class GoldenCatalog
         PagingFeatures,
         ProjectOverview,
         ParagraphFeatures,
+        TextEngine,
     ];
 
     public static GoldenDocument Get(string name) =>

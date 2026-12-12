@@ -388,12 +388,26 @@ namespace LitoPDF.Drawing
         /// Whether a line may break in front of the glyph at the logical <paramref name="index"/> (UAX #14,
         /// <see cref="LineBreaking"/>, or a hyphenation point); never inside a cluster.
         /// </summary>
-        internal bool IsBreakBefore(int index)
+        internal bool IsBreakBefore(int index) => IsBreakBefore(index, null);
+
+        /// <summary>
+        /// As <see cref="IsBreakBefore(int)"/>, with the UAX #14 opportunities of the text (per UTF-16 index) computed by
+        /// the caller in a wider context (<paramref name="contextBreaks"/>, see <c>TextBlockSpan.ContextBreaks</c>: a
+        /// piece of a span split by font or direction, whose neighbouring pieces decide the rules that look across them,
+        /// e.g. "15" and "/12/2026"); the hyphenation points stay this text's own. Null: this text alone decides.
+        /// </summary>
+        internal bool IsBreakBefore(int index, byte[]? contextBreaks)
         {
             if (index <= 0 || index >= Length || IsSameCluster(index - 1, index))
                 return false;
 
-            return Breaks()[(int)this[index].Cluster] != LineBreaking.NoBreak;
+            var characterIndex = (int)this[index].Cluster;
+
+            if (contextBreaks == null)
+                return Breaks()[characterIndex] != LineBreaking.NoBreak;
+
+            return contextBreaks[characterIndex] != LineBreaking.NoBreak ||
+                   (BreakHyphen?.Hyphenation != null && Breaks()[characterIndex] == HyphenationPoint);
         }
 
         /// <summary>

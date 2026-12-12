@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using LitoPDF.Drawing;
 using LitoPDF.Elements.Text.Calculation;
 using LitoPDF.Elements.Text.Items;
@@ -211,6 +212,48 @@ namespace LitoPDF.Elements.Text
                 {
                     ResolvedDirection = BidiLayout.FirstStrongDirectionWithoutBidi(Items);
                 }
+
+                // after both splits (by font, then by direction): the pieces of a span break as its whole text would
+                SetContextBreaks();
+            }
+        }
+
+        /// <summary>
+        /// Gives every piece of a span split by font or direction (consecutive spans linked by
+        /// <see cref="TextBlockSpan.ContinuesInNextItem"/>) the UAX #14 opportunities of the whole span text
+        /// (<see cref="TextBlockSpan.ContextBreaks"/>). Text that was not split costs one pass over its items.
+        /// </summary>
+        private void SetContextBreaks()
+        {
+            for (var start = 0; start < Items.Count; start++)
+            {
+                if (Items[start] is not TextBlockSpan { ContinuesInNextItem: true } || start + 1 >= Items.Count || Items[start + 1] is not TextBlockSpan)
+                    continue;
+
+                // the pieces start .. end form one span text
+                var end = start + 1;
+
+                while (end + 1 < Items.Count && Items[end] is TextBlockSpan { ContinuesInNextItem: true } && Items[end + 1] is TextBlockSpan)
+                    end++;
+
+                var text = new StringBuilder();
+
+                for (var i = start; i <= end; i++)
+                    text.Append(((TextBlockSpan)Items[i]).Text);
+
+                var breaks = new byte[text.Length];
+                LineBreaking.FindBreaks(text.ToString(), breaks);
+
+                var offset = 0;
+
+                for (var i = start; i <= end; i++)
+                {
+                    var piece = (TextBlockSpan)Items[i];
+                    piece.ContextBreaks = breaks.AsSpan(offset, piece.Text.Length).ToArray();
+                    offset += piece.Text.Length;
+                }
+
+                start = end;
             }
         }
 
@@ -858,8 +901,8 @@ namespace LitoPDF.Elements.Text
             {
                 var last = lineElements[lineElements.Count - 1];
 
-                if (last.Item is not TextBlockSpan { ContinuesInNextItem: true } piece || Items[nextItem] is not TextBlockSpan next
-                    || last.Measurement.StartIndex != 0 || !last.Measurement.IsLast || piece.IsBreakBefore(next))
+                if (last.Item is not TextBlockSpan { ContinuesInNextItem: true } || Items[nextItem] is not TextBlockSpan
+                    || last.Measurement.StartIndex != 0 || !last.Measurement.IsLast || IsBreakBeforeItem(nextItem))
                 {
                     return;
                 }
@@ -868,6 +911,24 @@ namespace LitoPDF.Elements.Text
                 nextItem--;
                 currentItemIndex = 0;
             }
+        }
+
+        /// <summary>
+        /// Whether a line may break between the span <paramref name="index"/> - 1 and the span <paramref name="index"/>, pieces
+        /// of one span split by font or direction: always next to a space (a break after the leading spaces of the next piece
+        /// is the same line end, its spaces are skipped at the start of a line), else by the line breaking algorithm over the
+        /// whole span text (<see cref="TextBlockSpan.ContextBreaks"/>: "15" and "/12/2026" in two fonts stay one number).
+        /// </summary>
+        private bool IsBreakBeforeItem(int index)
+        {
+            var before = ((TextBlockSpan)Items[index - 1]).Text;
+            var next = (TextBlockSpan)Items[index];
+            var after = next.Text;
+
+            if (before.Length == 0 || after.Length == 0 || before[^1] == ' ' || after[0] == ' ')
+                return true;
+
+            return next.ContextBreaks is not { } breaks || breaks[0] != LineBreaking.NoBreak;
         }
         private TextMeasurementRequest NewMeasurementRequest() => new() { Canvas = Canvas, PageContext = PageContext };
 

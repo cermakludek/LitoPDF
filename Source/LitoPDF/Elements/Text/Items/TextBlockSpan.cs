@@ -75,33 +75,12 @@ namespace LitoPDF.Elements.Text.Items
         internal bool ContinuesInNextItem { get; set; }
 
         /// <summary>
-        /// Whether a line may break between the end of this span and <paramref name="next"/> (UAX #14,
-        /// <see cref="LineBreaking"/>): always next to a space (a break after the leading spaces of the next span is the
-        /// same line end, its spaces are skipped at the start of a line), else by the algorithm over the end of this span
-        /// and the start of the next one (up to <see cref="BreakContext"/> characters of each, enough for every rule that
-        /// looks across spaces or combining marks).
+        /// For a piece of a split span (see <see cref="ContinuesInNextItem"/>): the UAX #14 opportunities before every
+        /// UTF-16 index of <see cref="Text"/>, computed over the text of all pieces of the span together, so the rules that
+        /// look across a piece boundary see both sides ("15" in one font, "/12/2026" in another stay one number). Index 0 is
+        /// the opportunity at the boundary with the piece before. Null for a whole span (its own text decides).
         /// </summary>
-        internal bool IsBreakBefore(TextBlockSpan next)
-        {
-            var text = Text;
-            var nextText = next.Text;
-
-            if (text.Length == 0 || nextText.Length == 0 || text[^1] == ' ' || nextText[0] == ' ')
-                return true;
-
-            var head = text.AsSpan(Math.Max(0, text.Length - BreakContext));
-            var tail = nextText.AsSpan(0, Math.Min(nextText.Length, BreakContext));
-
-            Span<char> joined = stackalloc char[head.Length + tail.Length];
-            Span<byte> breaks = stackalloc byte[joined.Length];
-            head.CopyTo(joined);
-            tail.CopyTo(joined[head.Length..]);
-            LineBreaking.FindBreaks(joined, breaks);
-
-            return breaks[head.Length] != LineBreaking.NoBreak;
-        }
-
-        private const int BreakContext = 32;
+        internal byte[]? ContextBreaks { get; set; }
 
         /// <summary>A span of the same kind (link, section link) and style with another text, for splitting a span.</summary>
         internal TextBlockSpan CopyWithText(string text)
@@ -304,14 +283,15 @@ namespace LitoPDF.Elements.Text.Items
                 while (afterSpaces < length && text.IsSpace(afterSpaces))
                     afterSpaces++;
 
-                if (afterSpaces == length || text.IsBreakBefore(afterSpaces))
+                if (afterSpaces == length || text.IsBreakBefore(afterSpaces, ContextBreaks))
                     return AfterSpaces(endIndex + 1);
             }
 
-            // the last break opportunity within the part that fits (UAX #14), the latest first
+            // the last break opportunity within the part that fits (UAX #14, for a piece of a split span over all its pieces),
+            // the latest first
             for (var next = endIndex + 1; next > startIndex; next--)
             {
-                if (!text.IsBreakBefore(next))
+                if (!text.IsBreakBefore(next, ContextBreaks))
                     continue;
 
                 if (text.IsSpace(next - 1))

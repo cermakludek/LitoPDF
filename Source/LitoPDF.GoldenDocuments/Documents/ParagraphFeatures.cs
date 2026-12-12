@@ -46,7 +46,8 @@ public sealed class ParagraphFeatures : IDocument
         ("Bezpečnost", "Audit přístupů.", 48_000.00m),
     ];
 
-    private static readonly byte[] SmallCapsFont = LoadFont();
+    /// <summary>Source Sans 3 (the font file of the unit tests, embedded in this assembly), registered per document.</summary>
+    internal static readonly byte[] SmallCapsFont = LoadFont();
 
     private static byte[] LoadFont()
     {

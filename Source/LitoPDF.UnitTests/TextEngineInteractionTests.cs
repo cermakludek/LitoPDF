@@ -284,6 +284,33 @@ namespace LitoPDF.UnitTests
 
         #endregion
 
+        #region Line breaking across pieces of a span
+
+        [Test]
+        public void ANumberSplitByFont_BreaksAsOneNumber()
+        {
+            // Noto Sans Arabic has digits but no '/': the date is drawn as "15" (Arabic font) and "/12/2026" (Lato), and the
+            // line must not break after "15/" (UAX #14 LB25 needs the digits before the slash, which are in the other piece)
+            const string arabic = "تم استلام الطلب رقم ١١٨ من شركة Alfaris s.r.o. بتاريخ 15/12/2026، والمبلغ 3400 CZK، وسيتم شحن البضاعة خلال أسبوع واحد.";
+
+            var document = Document.Create(d => d.Page(page =>
+            {
+                page.Size(400, 400);
+                page.Margin(10);
+                page.DefaultTextStyle(x => x.FontSize(10.5f));
+                page.Content().Width(288).ContentFromRightToLeft().Text(arabic);
+            })).WithMetadata(new DocumentMetadata { CreationDate = Date, ModifiedDate = Date, Settings = BidiPdf.Settings() });
+
+            var glyphs = GlyphRecordingCanvas.Draw(document).Glyphs;
+            var five = glyphs.Single(x => x.Characters == "5");
+            var six = glyphs.Single(x => x.Characters == "6");
+
+            five.Style!.FontFamily.Should().NotBe(glyphs.First(x => x.Characters == "/").Style!.FontFamily, "the date is split by font");
+            six.Y.Should().BeApproximately(five.Y, 0.01f, "15/12/2026 stays on one line");
+        }
+
+        #endregion
+
         #region Hyphenation and justify
 
         [Test]
