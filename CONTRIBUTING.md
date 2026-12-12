@@ -504,6 +504,55 @@ Line breaking (code: `Drawing/LineBreaking.cs`, `Drawing/LineBreakData.g.cs`, `D
   `/Span <</ActualText <FEFF…>>> BDC … EMC` (ISO 32000-1 14.9.4) around its text object; only runs of styles with
   features do so, so documents without features keep their bytes.
 
+## Text layout: bidirectional text and font fallback
+
+Code: `Drawing/Bidi` (`UnicodeBidi` the algorithm, `BidiData` the lookups, `BidiData.Generated.cs` the tables),
+`Elements/Text/BidiLayout.cs` (the text block as a bidi paragraph), `Elements/Text/FontFallback.cs`,
+`TextBlock.ResetState`/`Draw`/`BreakLine`; tests `LitoPDF.UnitTests/Bidi`; golden document `bidi-text`.
+
+- **Unicode data** comes from the UCD by `pwsh scripts/unicode/generate-bidi-data.ps1` (pinned version and SHA-256 of
+  every file, cache in `artifacts/unicode-<version>`): Bidi_Class as a two-stage table (blocks of 128 code points,
+  41 kB), the paired brackets with their canonical equivalents, Bidi_Mirroring_Glyph; it also writes the conformance
+  files into `LitoPDF.UnitTests/Resources/Unicode`. To move to a new Unicode version change the version and the hashes,
+  run the script and the unit tests, and update README and NOTICE. Never edit the generated file by hand.
+- **Conformance:** `BidiConformanceTests` runs every case of `BidiTest.txt` (class sequences, each paragraph direction
+  of its bitset) and `BidiCharacterTest.txt` (code points, brackets): levels (characters removed by X9 excepted) and the
+  visual order of one line after L1 and L2. Nothing is excluded; a failing case is a bug in `UnicodeBidi`.
+- **Algorithm** (`UnicodeBidi`, UAX #9 revision 52): P2–P3, X1–X10 with the 125-level stack and the overflow counters,
+  isolating run sequences (BD13) with sos/eos computed before any level changes, W1–W7, N0 (BD16 with the 63-entry
+  stack: an overflow means no pairs in that sequence), N1–N2, I1–I2; per line L1 and L2. The characters removed by X9
+  stay in the arrays and get the level of the character before them (section 5.2), which never splits a level run.
+  L3 is left to HarfBuzz's mark positioning, L4 to HarfBuzz (it mirrors the characters of a run shaped right to left).
+- **Fast path:** `BidiLayout.IsNeeded` searches each span for a character at or above U+0590 (one vectorised
+  `IndexOfAnyInRange`) and only then looks up bidi classes: R, AL, AN or an explicit control make the block a bidi
+  paragraph. Anything else (Latin, Greek, Cyrillic, punctuation, `ContentFromRightToLeft` with Latin text) takes the
+  earlier code unchanged; all golden documents except `bidi-text` are byte-identical, and the grid export is not slower.
+- **Bidi paragraph:** the block's items form the paragraph text (a page number as `0`, an embedded element as U+FFFC, a
+  span with an explicit `TextStyle.Direction` wrapped in LRI LRO … PDF PDI / RLI RLO … PDF PDI). It is resolved once
+  (`TextBlock.ResetState`, after the font fallback), and every span is split where the level or the script changes
+  (Common and Inherited characters join the run before them); each piece has one level and is shaped in its direction
+  (`TextBlockSpan.BidiDirection`, passed to `TextShaper.Shape`). Pieces of one span are marked
+  (`ContinuesInNextItem`): `TextBlock.BreakLine` moves such a piece to the next line with the following one when the
+  text has no break opportunity between them (an opening bracket in one font before a word in another). Lines are
+  broken over the pieces in logical order; `BidiLayout.ArrangeLine` then drops spaces at the end of the line (L1: they
+  hang) and orders the pieces by their levels (L2, one level per piece). The pieces are still drawn in logical order.
+- **PDF output:** a right-to-left glyph run lists its glyphs in the logical order of their characters (each placed
+  further left) and is wrapped in `/Span <</ActualText (…)>> BDC … EMC` with its characters in logical order
+  (`ContentStreamBuilder.BeginActualText`, nested inside the marked content of a tagged paragraph). A glyph that HarfBuzz
+  mirrored (a ')' drawn for '(') records its Bidi_Mirroring_Glyph in ToUnicode (`GlyphRun.ShownCharactersOf`), so the
+  same glyph in left-to-right text keeps its own text (ToUnicode keeps the first text of a glyph). Bidi controls, like
+  the soft hyphen and U+200B, are not drawn (HarfBuzz gives them a space glyph without advance).
+- **Automatic font fallback** (`FontFallback.SplitWithFontFallback`): per grapheme cluster (`StringInfo`, UAX #29) the
+  first option with every visible character of the cluster: the style's font, its `TextStyle.Fallback` chain, then
+  (unless `AutomaticFontFallback` is off) every registered family in `DocumentSpecificFontManager.FallbackFamilies()`
+  order: document fonts in registration order, then `FontManager.FamilyOrder` (global registrations, Lato first).
+  A cluster of the scripts Common/Inherited stays in the current fallback font when that font has it and the next
+  cluster of a real script uses the same font (HarfBuzz `GetScript`). System fonts are only named in the error message.
+- **Test fonts:** Noto Sans Arabic 2.013 and Noto Sans Hebrew 3.001 (OFL 1.1) live in
+  `LitoPDF.GoldenDocuments/Resources/Fonts` (embedded there, linked as content into the unit tests) and are registered
+  per document (`DocumentSettings.Fonts`), never globally in tests: a global registration would let other tests find
+  Hebrew or Arabic glyphs.
+
 ## Structure elements: columns, lazy content, z-index, dynamic components, positions
 
 Code: `Elements/MultiColumn.cs`, `Elements/Lazy.cs`, `Elements/ZIndex.cs`, `Elements/Dynamic.cs`,

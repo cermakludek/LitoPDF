@@ -43,6 +43,13 @@ namespace LitoPDF.Drawing
         /// <summary>Whether a character no font of the text style has fails the document. Default <see cref="Settings.CheckIfAllTextGlyphsAreAvailable"/>.</summary>
         public bool? CheckIfAllTextGlyphsAreAvailable { get; set; }
 
+        /// <summary>
+        /// Whether a character missing in a text's fonts is drawn with another registered font that has it (the fonts of
+        /// this document first, then the global registrations; never fonts of the operating system). Default
+        /// <see cref="Settings.AutomaticFontFallback"/>.
+        /// </summary>
+        public bool? AutomaticFontFallback { get; set; }
+
         /// <summary>Whether layout results are cached (faster, a little more memory). Default <see cref="Settings.EnableCaching"/>.</summary>
         public bool? EnableCaching { get; set; }
 
@@ -124,9 +131,13 @@ namespace LitoPDF.Drawing
                 },
                 Fonts: [.. settings.Fonts ?? []])
             {
-                PositionsCaptured = settings.PositionsCaptured
+                PositionsCaptured = settings.PositionsCaptured,
+                AutomaticFontFallback = settings.AutomaticFontFallback ?? Settings.AutomaticFontFallback
             };
         }
+
+        /// <summary>Whether missing characters are drawn with other registered fonts (<see cref="DocumentSettings.AutomaticFontFallback"/>).</summary>
+        public bool AutomaticFontFallback { get; init; } = true;
 
         /// <summary>Receives the captured positions after the drawing pass (<see cref="DocumentSettings.PositionsCaptured"/>).</summary>
         public Action<IReadOnlyList<Infrastructure.ElementPosition>>? PositionsCaptured { get; init; }

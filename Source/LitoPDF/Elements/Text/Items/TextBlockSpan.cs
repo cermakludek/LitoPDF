@@ -55,9 +55,91 @@ namespace LitoPDF.Elements.Text.Items
             UsedGlyphs = null;
         }
 
+        /// <summary>
+        /// The direction the span is shaped in when its text block is laid out by the Unicode bidirectional algorithm
+        /// (the parity of its embedding level, see <see cref="BidiLayout"/>); null otherwise (the text style decides).
+        /// </summary>
+        internal TextDirection? BidiDirection
+        {
+            get => _bidiDirection == 0 ? null : (TextDirection)(_bidiDirection - 1);
+            set => _bidiDirection = value is { } direction ? (byte)(1 + (int)direction) : (byte)0;
+        }
+
+        // one byte (0 none, else 1 + TextDirection), not a nullable enum: there is a span per table cell
+        private byte _bidiDirection;
+
+        /// <summary>
+        /// The span is a piece of a span split by font (fallback) or direction (bidi), and its text continues in the next
+        /// item: a line breaks between the two only where the text has a break opportunity (see <c>TextBlock.BreakLine</c>).
+        /// </summary>
+        internal bool ContinuesInNextItem { get; set; }
+
+        /// <summary>
+        /// Whether a line may break between the end of this span and <paramref name="next"/> (UAX #14,
+        /// <see cref="LineBreaking"/>): always next to a space (a break after the leading spaces of the next span is the
+        /// same line end, its spaces are skipped at the start of a line), else by the algorithm over the end of this span
+        /// and the start of the next one (up to <see cref="BreakContext"/> characters of each, enough for every rule that
+        /// looks across spaces or combining marks).
+        /// </summary>
+        internal bool IsBreakBefore(TextBlockSpan next)
+        {
+            var text = Text;
+            var nextText = next.Text;
+
+            if (text.Length == 0 || nextText.Length == 0 || text[^1] == ' ' || nextText[0] == ' ')
+                return true;
+
+            var head = text.AsSpan(Math.Max(0, text.Length - BreakContext));
+            var tail = nextText.AsSpan(0, Math.Min(nextText.Length, BreakContext));
+
+            Span<char> joined = stackalloc char[head.Length + tail.Length];
+            Span<byte> breaks = stackalloc byte[joined.Length];
+            head.CopyTo(joined);
+            tail.CopyTo(joined[head.Length..]);
+            LineBreaking.FindBreaks(joined, breaks);
+
+            return breaks[head.Length] != LineBreaking.NoBreak;
+        }
+
+        private const int BreakContext = 32;
+
+        /// <summary>A span of the same kind (link, section link) and style with another text, for splitting a span.</summary>
+        internal TextBlockSpan CopyWithText(string text)
+        {
+            TextBlockSpan copy = this switch
+            {
+                TextBlockHyperlink hyperlink => new TextBlockHyperlink { Url = hyperlink.Url },
+                TextBlockSectionLink sectionLink => new TextBlockSectionLink { SectionName = sectionLink.SectionName },
+                _ => new TextBlockSpan()
+            };
+
+            copy.Text = text;
+            copy.Style = Style;
+            copy.BidiDirection = BidiDirection;
+            return copy;
+        }
+
+        /// <summary>
+        /// The last glyph of [<paramref name="startIndex"/>, <paramref name="endIndex"/>] that is not a space U+0020, with the
+        /// width up to it; -1 when there are only spaces. Spaces at the end of a line are not drawn (UAX #9 rule L1 gives
+        /// them the paragraph level, at the visual end of the line).
+        /// </summary>
+        internal int LastNonSpace(int startIndex, int endIndex, DocumentSpecificFontManager fontManager, out float width)
+        {
+            TextShapingResult ??= Shape(fontManager.ToTextShaper(Style), fontManager);
+
+            var last = Math.Min(endIndex, TextShapingResult.Length - 1);
+
+            while (last >= startIndex && TextShapingResult.IsSpace(last))
+                last--;
+
+            width = last >= startIndex ? TextShapingResult.MeasureWidth(startIndex, last).Width : 0;
+            return last >= startIndex ? last : -1;
+        }
+
         private TextShapingResult Shape(TextShaper textShaper, DocumentSpecificFontManager fontManager)
         {
-            var result = textShaper.Shape(Text);
+            var result = textShaper.Shape(Text, BidiDirection);
 
             if (fontManager.HasSubsetCallback)
             {

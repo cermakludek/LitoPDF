@@ -46,6 +46,18 @@ namespace LitoPDF
         public static bool CheckIfAllTextGlyphsAreAvailable { get; set; } = true;
 
         /// <summary>
+        /// Whether a character that neither the font of a text nor its <c>TextStyle.Fallback</c> chain contains is drawn
+        /// with another <b>registered</b> font that has it: the fonts of the document (<c>DocumentSettings.Fonts</c>) in
+        /// their order, then the fonts registered with <c>FontManager</c> in the order of their registration (the default
+        /// Lato first). Fonts installed in the operating system are never used for this. When no registered font has the
+        /// character, <see cref="CheckIfAllTextGlyphsAreAvailable"/> decides as before. The choice is made per grapheme
+        /// cluster (a letter keeps its combining marks), and spaces, digits and punctuation between two characters of
+        /// the same fallback font stay in that font, so a phrase of a script is shaped as one run.
+        /// </summary>
+        /// <remarks>Enabled by default; <c>DocumentSettings.AutomaticFontFallback</c> overrides it for one document.</remarks>
+        public static bool AutomaticFontFallback { get; set; } = true;
+
+        /// <summary>
         /// Which writer produces PDF output (<c>GeneratePdf</c>): <see cref="LitoPDF.PdfWriter.Skia"/> (SkiaSharp's
         /// <c>SKDocument</c>, the former output) or <see cref="LitoPDF.PdfWriter.LitoPdf"/> (LitoPDF's own managed writer). Applies to the whole process; the other outputs (images, SVG) always use Skia.
         /// </summary>

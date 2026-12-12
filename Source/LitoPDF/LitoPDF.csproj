@@ -44,7 +44,8 @@
       <EmbeddedResource Include="Resources\Hyphenation\hyph-pl.tex" LogicalName="LitoPDF.Resources.Hyphenation.hyph-pl.tex" />
       <EmbeddedResource Include="Resources\Hyphenation\hyph-sk.tex" LogicalName="LitoPDF.Resources.Hyphenation.hyph-sk.tex" />
       <None Include="Resources\Hyphenation\LICENSE-patterns.txt" Pack="true" PackagePath="licenses\hyphenation-patterns-MIT.txt" />
-      <!-- the line-break table (Drawing/LineBreakData.g.cs) is generated from the Unicode Character Database -->
+      <!-- the line-break table (Drawing/LineBreakData.g.cs) and the bidi tables (Drawing/Bidi/BidiData.Generated.cs) are
+           generated from the Unicode Character Database -->
       <None Include="Resources\Unicode-License-v3.txt" Pack="true" PackagePath="licenses\Unicode-License-v3.txt" />
 
       <None Include="Resources\PackageReadme.md" Pack="true" PackagePath="\" />

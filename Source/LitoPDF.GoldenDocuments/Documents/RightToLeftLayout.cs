@@ -8,8 +8,8 @@ namespace LitoPDF.GoldenDocuments.Documents;
 /// <summary>
 /// Edge case: right-to-left content direction (<c>ContentFromRightToLeft</c> on the page) with Latin text. Rows,
 /// tables and inline text mirror: the first row item and the first table column are on the right, text aligns right.
-/// The default font Lato has no Hebrew or Arabic glyphs (a missing glyph throws), so real right-to-left scripts
-/// come with a font fallback; until then this document covers the mirrored layout only.
+/// The text is Latin only, so it takes the fast path of the text layout (spans keep their order); right-to-left scripts
+/// and the Unicode bidirectional algorithm are covered by <see cref="BidiText"/>.
 /// </summary>
 public sealed class RightToLeftLayout : IDocument
 {

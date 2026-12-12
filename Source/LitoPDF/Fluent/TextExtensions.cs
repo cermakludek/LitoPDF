@@ -134,6 +134,20 @@ namespace LitoPDF.Fluent
             Clamp = new TextClamp(maxLines, ellipsis);
         }
 
+        private bool AutoParagraphDirection { get; set; }
+
+        /// <summary>
+        /// Each paragraph of this text takes its direction from its first strong character (Unicode UAX #9, rules P2 and
+        /// P3; characters inside isolates are skipped): a paragraph that starts with Hebrew or Arabic is right to left,
+        /// one that starts with a Latin letter left to right, whatever the content direction is. A paragraph without a
+        /// strong character (digits, punctuation) keeps the content direction (<c>ContentFromRightToLeft</c>). The
+        /// direction also sets the default alignment (right for a right-to-left paragraph).
+        /// </summary>
+        public void ParagraphDirectionFromText()
+        {
+            AutoParagraphDirection = true;
+        }
+
         private void AddItemToLastTextBlock(ITextBlockItem item)
         {
             if (TextBlocks.Count == 0)
@@ -329,6 +343,7 @@ namespace LitoPDF.Fluent
                 textBlock.Alignment ??= Alignment;
                 textBlock.Paragraph = paragraph;
                 Clamp?.Blocks.Add(textBlock);
+                textBlock.AutoParagraphDirection |= AutoParagraphDirection;
             }
 
             if (DefaultStyle != null)

@@ -532,7 +532,9 @@ namespace LitoPDF.Pdf.Content
 
         /// <summary>
         /// Begins a span with replacement text (ISO 32000-1 section 14.9.4): <c>/Span &lt;&lt;/ActualText &lt;FEFF…&gt;&gt;&gt; BDC</c>,
-        /// the text as a UTF-16BE string with byte order mark. Only between text objects; ends with <see cref="EndMarkedContent"/>.
+        /// the text as a UTF-16BE string with byte order mark; text extraction reads it instead of the glyphs inside. Without
+        /// an MCID, so it nests inside the marked content of a structure element. Only between text objects; ends with
+        /// <see cref="EndMarkedContent"/>.
         /// </summary>
         public void BeginActualText(string text)
         {

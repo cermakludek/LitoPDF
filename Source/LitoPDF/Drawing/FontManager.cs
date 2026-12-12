@@ -46,6 +46,25 @@ namespace LitoPDF.Drawing
 
                 var fontStyleSet = StyleSets.GetOrAdd(typefaceName, _ => new FontStyleSet());
                 fontStyleSet.Add(typeface);
+                RememberFamily(typefaceName);
+            }
+        }
+
+        private static readonly object FamilyOrderLock = new();
+        private static string[] _familyOrder = [];
+
+        /// <summary>
+        /// The registered font families in the order of their first registration (the default Lato first): the order
+        /// in which the automatic font fallback tries them (<see cref="Settings.AutomaticFontFallback"/>).
+        /// </summary>
+        internal static IReadOnlyList<string> FamilyOrder => System.Threading.Volatile.Read(ref _familyOrder);
+
+        private static void RememberFamily(string familyName)
+        {
+            lock (FamilyOrderLock)
+            {
+                if (Array.IndexOf(_familyOrder, familyName) < 0)
+                    System.Threading.Volatile.Write(ref _familyOrder, [.. _familyOrder, familyName]);
             }
         }
 
@@ -165,7 +184,8 @@ namespace LitoPDF.Drawing
                 ShaperFonts = new ConcurrentDictionary<TextStyle, Font>(ShaperFonts),
                 Fonts = new ConcurrentDictionary<TextStyle, SKFont>(Fonts),
                 TextShapers = new ConcurrentDictionary<TextStyle, TextShaper>(TextShapers),
-                SubsetCallback = subsetCallback
+                SubsetCallback = subsetCallback,
+                GlobalFamilyOrder = FamilyOrder
             };
         }
     }

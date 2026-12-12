@@ -36,9 +36,14 @@
       <Content Include="Resources\Pdf\*.pdf">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
-      <!-- Unicode 18.0.0 LineBreakTest.txt, unmodified (Unicode License v3, Resources/Unicode/Unicode-License-v3.txt):
-           the conformance suite of the UAX #14 implementation -->
-      <Content Include="Resources\Unicode\LineBreakTest.txt">
+      <!-- Unicode Character Database 18.0.0 files, unmodified apart from the gzip compression of the bidi tests (Unicode
+           License v3, NOTICE.md): LineBreakTest.txt (UAX #14 conformance), BidiTest.txt and BidiCharacterTest.txt (UAX #9
+           conformance), BidiMirroring.txt -->
+      <Content Include="Resources\Unicode\*">
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      </Content>
+      <!-- the Arabic and Hebrew test fonts of the golden documents (Noto, OFL 1.1), linked, not copied into this project -->
+      <Content Include="..\LitoPDF.GoldenDocuments\Resources\Fonts\*.ttf" Link="Resources\Fonts\%(Filename)%(Extension)">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
       <EmbeddedResource Include="Resources\FontEmbeddedResource.ttf">

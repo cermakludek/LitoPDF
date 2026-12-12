@@ -22,6 +22,8 @@
         <!-- Source Sans 3 (Adobe, SIL OFL 1.1, LitoPDF.UnitTests/Resources/Fonts/SourceSans3-OFL.md), the font file of the unit
              tests: the small capitals (smcp) of the paragraph-features document, a feature Lato does not have -->
         <EmbeddedResource Include="..\LitoPDF.UnitTests\Resources\Fonts\SourceSans3-Regular.otf" LogicalName="LitoPDF.GoldenDocuments.Fonts.SourceSans3-Regular.otf" Link="Fonts\SourceSans3-Regular.otf" />
+        <!-- test fonts for Arabic and Hebrew (Noto, SIL OFL 1.1, Resources/Fonts/*-OFL.txt), never shipped: see TestFonts.cs -->
+        <EmbeddedResource Include="Resources\Fonts\*.ttf" />
     </ItemGroup>
 
 </Project>

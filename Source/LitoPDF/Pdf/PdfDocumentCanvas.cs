@@ -616,7 +616,7 @@ namespace LitoPDF.Pdf
             var unmapped = false;
 
             for (var i = 0; i < glyphRun.Count; i++)
-                unmapped |= !font.Use(glyphRun.Glyphs[i], glyphRun.CharactersOf(i), checkMapping);
+                unmapped |= !font.Use(glyphRun.Glyphs[i], glyphRun.ShownCharactersOf(i), checkMapping);
 
             var alpha = EffectiveAlpha(color.Alpha);
 
@@ -625,14 +625,18 @@ namespace LitoPDF.Pdf
 
             _structure?.MarkContent(_content, ContentKind.Text);
 
-            // A glyph that stands for other characters elsewhere in the document has the wrong ToUnicode entry here: the
-            // run carries its text as /ActualText (ISO 32000-1 section 14.9.4), which text extraction uses instead of the
-            // glyphs. Only text with its own OpenType features can produce such a glyph (small capitals of both cases,
-            // say); other text keeps its bytes.
-            var actualText = unmapped;
+            // One replacement text (/ActualText, ISO 32000-1 section 14.9.4) per run, which text extraction reads instead of
+            // the glyphs, for two reasons (never nested: one marked-content span covers both):
+            // - a right-to-left run: its characters in logical order, so copied and searched text reads as stored in every
+            //   extractor (by position or by content order, also when a mirrored glyph, e.g. ')' drawn for '(', has the
+            //   ToUnicode text of another use);
+            // - a glyph that stands for other characters elsewhere in the document has the wrong ToUnicode entry here. Only
+            //   text with its own OpenType features can produce such a glyph (small capitals of both cases, say).
+            // Other text keeps its bytes.
+            var actualText = glyphRun.IsRightToLeft || unmapped ? glyphRun.LogicalText() : null;
 
-            if (actualText)
-                _content.BeginActualText(RunText(glyphRun));
+            if (actualText != null)
+                _content.BeginActualText(actualText);
 
             SetAlpha(alpha);
             var rgb = Rgb(color);
@@ -698,19 +702,8 @@ namespace LitoPDF.Pdf
 
             _content.EndText();
 
-            if (actualText)
+            if (actualText != null)
                 _content.EndMarkedContent();
-        }
-
-        /// <summary>The characters of a glyph run in its order (logical), for /ActualText.</summary>
-        private static string RunText(GlyphRun glyphRun)
-        {
-            var text = new System.Text.StringBuilder();
-
-            for (var i = 0; i < glyphRun.Count; i++)
-                text.Append(glyphRun.CharactersOf(i));
-
-            return text.ToString();
         }
 
         /// <summary>Stroke width of Skia's fake bold for a text size (SkScalerContext: 1/24 at 9 and below, 1/32 at 36 and above).</summary>
