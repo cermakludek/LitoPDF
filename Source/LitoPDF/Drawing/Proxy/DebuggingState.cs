@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
@@ -12,7 +12,8 @@ namespace LitoPDF.Drawing.Proxy
 {
     internal class DebuggingState
     {
-        private DebugStackItem? Root { get; set; }
+        /// <summary>The first element measured since the last reset: the root of the measured tree.</summary>
+        internal DebugStackItem? Root { get; private set; }
         private Stack<DebugStackItem> Stack { get; set; }
 
         public DebuggingState()
@@ -97,36 +98,37 @@ namespace LitoPDF.Drawing.Proxy
                 item.Stack.ToList().ForEach(Traverse);
                 nestingLevel--;
             }
+        }
 
-            static IEnumerable<string> GetElementConfiguration(IElement element)
-            {
-                if (element is DebugPointer)
-                    return Enumerable.Empty<string>();
-                
-                return element
-                    .GetType()
-                    .GetProperties()
-                    .Select(x => new
-                    {
-                        Property = x.Name.PrettifyName(),
-                        Value = x.GetValue(element)
-                    })
-                    .Where(x => !(x.Value is IElement))
-                    .Where(x => x.Value is string || !(x.Value is IEnumerable))
-                    .Where(x => !(x.Value is TextStyle))
-                    .Select(x => $"{x.Property}: {FormatValue(x.Value)}");
+        /// <summary>The public settings of an element ("Min Height: 400"), for traces and layout exception messages.</summary>
+        internal static IEnumerable<string> GetElementConfiguration(IElement element)
+        {
+            if (element is DebugPointer)
+                return Enumerable.Empty<string>();
 
-                string FormatValue(object? value)
+            return element
+                .GetType()
+                .GetProperties()
+                .Select(x => new
                 {
-                    const int maxLength = 100;
-                    
-                    var text = value?.ToString() ?? "-";
+                    Property = x.Name.PrettifyName(),
+                    Value = x.GetValue(element)
+                })
+                .Where(x => !(x.Value is IElement))
+                .Where(x => x.Value is string || !(x.Value is IEnumerable))
+                .Where(x => !(x.Value is TextStyle))
+                .Select(x => $"{x.Property}: {FormatValue(x.Value)}");
 
-                    if (text.Length < maxLength)
-                        return text;
+            static string FormatValue(object? value)
+            {
+                const int maxLength = 100;
 
-                    return text.AsSpan(0, maxLength).ToString() + "...";
-                }
+                var text = value?.ToString() ?? "-";
+
+                if (text.Length < maxLength)
+                    return text;
+
+                return text.AsSpan(0, maxLength).ToString() + "...";
             }
         }
     }

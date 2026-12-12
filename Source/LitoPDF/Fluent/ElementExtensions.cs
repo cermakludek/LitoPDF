@@ -95,6 +95,90 @@ namespace LitoPDF.Fluent
             return element.Element(new ShowEntire());
         }
 
+        /// <summary>
+        /// Keeps the content on one page when it fits on an empty page: when it does not fit into the space left on the
+        /// current page, it moves to the next page whole. Content that would not fit even on an empty page is laid out
+        /// like any other content (it starts where it is and is split across pages), so no page is left half empty for
+        /// nothing.
+        /// </summary>
+        /// <remarks>
+        /// An empty page means the content area of the current page (the page without its margins, header and footer).
+        /// Content that fits into that area but not into the space it gets on the next page (a parent's padding, a
+        /// repeated table header take some of it) moves once and is split there, as <see cref="ShowEntire"/> does.
+        /// Unlike <see cref="ShowEntire"/>, which always tries the next page first, content taller than a page is split
+        /// at once.
+        /// </remarks>
+        public static IContainer PreventPageBreak(this IContainer element)
+        {
+            return element.Element(new PreventPageBreak());
+        }
+
+        /// <summary>
+        /// The content takes only the size it needs, in both directions, instead of all the space the parent gives it
+        /// (a background or border then wraps the content tightly). The same as <see cref="MinimalBox"/>.
+        /// </summary>
+        public static IContainer Shrink(this IContainer element)
+        {
+            return element.Element(new Shrink());
+        }
+
+        /// <summary>
+        /// The content takes only the width it needs and the whole height the parent gives it. It sits at the start
+        /// edge: left, or right in right-to-left content.
+        /// </summary>
+        public static IContainer ShrinkHorizontal(this IContainer element)
+        {
+            return element.Element(new Shrink { Vertical = false });
+        }
+
+        /// <summary>The content takes only the height it needs and the whole width the parent gives it.</summary>
+        public static IContainer ShrinkVertical(this IContainer element)
+        {
+            return element.Element(new Shrink { Horizontal = false });
+        }
+
+        /// <summary>
+        /// Shows the content only on pages with an even number (2, 4, …), e.g. the header of left-hand pages; on the
+        /// other pages it takes no space. Meant for content laid out on every page: the page header, footer, background
+        /// or foreground. Pair it with <see cref="ShowOnOddPages"/> for different headers of even and odd pages.
+        /// </summary>
+        public static IContainer ShowOnEvenPages(this IContainer element)
+        {
+            return element.Element(new ShowIfPage { Condition = static page => page.IsEven });
+        }
+
+        /// <summary>
+        /// Shows the content only on pages with an odd number (1, 3, …), e.g. the header of right-hand pages; on the
+        /// other pages it takes no space. See <see cref="ShowOnEvenPages"/>.
+        /// </summary>
+        public static IContainer ShowOnOddPages(this IContainer element)
+        {
+            return element.Element(new ShowIfPage { Condition = static page => page.IsOdd });
+        }
+
+        /// <summary>
+        /// Shows the content only on the pages the condition accepts; it gets the page number and the total number of
+        /// pages (<see cref="PageInfo"/>). On the other pages the content takes no space and draws nothing. Examples:
+        /// <c>ShowIf(page =&gt; page.IsLast)</c>, <c>ShowIf(page =&gt; page.Number &gt; 1)</c>.
+        /// </summary>
+        /// <remarks>
+        /// <para>Meant for content laid out on every page (page header, footer, background, foreground, a repeated
+        /// table header). Content in the flow is asked on the page where it is placed; when it is hidden there it counts
+        /// as done and is not continued on the next page. A hidden item of a column with spacing keeps the spacing after
+        /// it.</para>
+        /// <para>The condition may use the total number of pages, so the document is laid out twice, as with
+        /// <c>TotalPages()</c> in text: a first pass counts the pages. When the condition changes the number of pages
+        /// (content shown only on the last page pushes the end to a further page), the second pass still uses the count
+        /// of the first. The condition must be deterministic. For even and odd pages use <see cref="ShowOnEvenPages"/> and
+        /// <see cref="ShowOnOddPages"/>, which need no counting pass.</para>
+        /// </remarks>
+        public static IContainer ShowIf(this IContainer element, Func<PageInfo, bool> condition)
+        {
+            ArgumentNullException.ThrowIfNull(condition);
+
+            return element.Element(new ShowIfPage { Condition = condition, UsesTotalPages = true });
+        }
+
         public static IContainer EnsureSpace(this IContainer element, float minHeight = Elements.EnsureSpace.DefaultMinHeight)
         {
             return element.Element(new EnsureSpace

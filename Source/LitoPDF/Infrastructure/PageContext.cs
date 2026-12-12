@@ -24,6 +24,27 @@ namespace LitoPDF.Infrastructure
             SetSectionPage(DocumentLocation);
         }
 
+        /// <summary>
+        /// The size of the content area of the page being laid out (the page without margins, header and footer), as the
+        /// page's content slot was last measured; null before the first page or outside a page.
+        /// </summary>
+        internal Size? ContentAreaSize { get; set; }
+
+        private int ProbeDepth { get; set; }
+
+        /// <summary>
+        /// Whether elements are measured only to learn whether content would fit into another space (an empty page):
+        /// elements that keep state between pages must not change it then.
+        /// </summary>
+        internal bool IsProbing => ProbeDepth > 0;
+
+        /// <summary>Set while a failed page is laid out again for the layout exception: cached measurements are not used.</summary>
+        internal bool BypassCaches { get; set; }
+
+        internal void BeginProbe() => ProbeDepth++;
+
+        internal void EndProbe() => ProbeDepth--;
+
         // ShowEntire elements whose content did not fit while the current page was laid out
         private List<Elements.ShowEntire>? WrappedContent { get; set; }
 

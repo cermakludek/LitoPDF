@@ -37,17 +37,32 @@ namespace LitoPDF.Elements
             if (childMeasurement.Type != SpacePlanType.PartialRender)
                 return childMeasurement;
 
+            var context = PageContext as PageContext;
+
+            // measured only to learn whether an enclosing element fits on an empty page: change no state
+            if (context is { IsProbing: true })
+                return SpacePlan.Wrap();
+
             var page = PageContext?.CurrentPage ?? 0;
 
             if (SplitAllowed || (WrappedOnPage != 0 && page > WrappedOnPage))
                 return childMeasurement;
 
+            if (WrappedOnPage == 0 && !CouldFitOnAnEmptyPage(availableSpace))
+                return childMeasurement;
+
             if (WrappedOnPage == 0)
                 WrappedOnPage = page;
 
-            (PageContext as PageContext)?.ReportWrappedContent(this);
+            context?.ReportWrappedContent(this);
             return SpacePlan.Wrap();
         }
+
+        /// <summary>
+        /// Whether moving the content to the next page could help: ShowEntire always tries it once,
+        /// <see cref="PreventPageBreak"/> only when the content fits on an empty page.
+        /// </summary>
+        private protected virtual bool CouldFitOnAnEmptyPage(Size availableSpace) => true;
 
         internal override void Draw(Size availableSpace)
         {
