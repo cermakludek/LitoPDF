@@ -34,5 +34,7 @@ namespace LitoPDF.UnitTests.TestEngine
         public void ClipPath(VectorPath path, FillRule rule) => Operations.Add(new CanvasVectorOperation(nameof(ClipPath), path, rule));
         public void FillPath(VectorPath path, VectorPaint paint, FillRule rule) => Operations.Add(new CanvasVectorOperation(nameof(FillPath), path, paint, rule));
         public void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke) => Operations.Add(new CanvasVectorOperation(nameof(StrokePath), path, paint, stroke));
+        public void SaveLayer(float opacity) => Operations.Add(new CanvasVectorOperation(nameof(SaveLayer), opacity));
+        public void FillBlurredPath(VectorPath path, SKColor color, float sigma) => Operations.Add(new CanvasVectorOperation(nameof(FillBlurredPath), path, color, sigma));
     }
 }

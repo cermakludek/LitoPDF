@@ -102,6 +102,11 @@ internal sealed record Expectation(
              "Opakované a zrcadlené přechody"],
             Extra: GradientsAreVectorGraphics),
 
+        [GoldenCatalog.BoxAppearance.Name] = new(Pages: 1, A4,
+            ["Vzhled boxů", "Modernizace skladu", "Zarovnání okraje: uvnitř, na hraně a vně boxu (tečkovaně hrana boxu)",
+             "Čárkovaně", "Přesah −4", "Text pod překryvem zůstává čitelný", "Skupina 50 %", "Překryv 85 %"],
+            Extra: OpacityIsATransparencyGroup),
+
         [GoldenCatalog.ThousandPages.Name] = new(Pages: ThousandPages.PageCount, A5,
             ["Sborník záznamů – zkušební dokument", "Oddíl 1"]),
 
@@ -195,6 +200,22 @@ internal sealed record Expectation(
     {
         if (pdf.GetPage(2).GetImages().Any())
             throw new InvalidOperationException("The gradients of page 2 must be shadings, not images.");
+    }
+
+    /// <summary>
+    /// The own writer paints group opacity as transparency group form XObjects on page 1, and the text drawn inside them is
+    /// still text (it is extracted above); the Skia writer's PDF has its own groups, so only the presence of forms is checked.
+    /// </summary>
+    private static void OpacityIsATransparencyGroup(PdfDocument pdf)
+    {
+        var resources = pdf.GetPage(1).Dictionary.Get<DictionaryToken>(NameToken.Resources, pdf.Structure.TokenScanner);
+        if (!resources.TryGet(NameToken.Xobject, pdf.Structure.TokenScanner, out DictionaryToken? xObjects) ||
+            !xObjects.Data.Values.Any(x => x is IndirectReferenceToken reference &&
+                pdf.Structure.GetObject(reference.Data).Data is StreamToken stream &&
+                stream.StreamDictionary.Data.TryGetValue(NameToken.Subtype.Data, out var subtype) && Equals(subtype, NameToken.Form)))
+        {
+            throw new InvalidOperationException("The page should paint its opacity groups as form XObjects.");
+        }
     }
 
     private static void RightToLeftRowIsMirrored(PdfDocument pdf)

@@ -56,6 +56,10 @@ public static class GoldenCatalog
         "vector-primitives", "Vector drawing: paths, fill rules, strokes, rounded rectangles, clip, linear and radial gradients, opacity",
         GoldenDocumentKind.EdgeCase, () => new VectorPrimitives());
 
+    public static readonly GoldenDocument BoxAppearance = new(
+        "box-appearance", "Box appearance: rounded cards with gradient headers and shadows, border alignment, side colours, dashes, opacity groups",
+        GoldenDocumentKind.EdgeCase, () => new BoxAppearance());
+
     public static readonly GoldenDocument LongWordNarrowColumn = new(
         "long-word-narrow-column", "Words, identifiers and URLs longer than their narrow table column or row item",
         GoldenDocumentKind.EdgeCase, () => new LongWordNarrowColumn());
@@ -108,6 +112,7 @@ public static class GoldenCatalog
         RightToLeft,
         EmptyTable,
         VectorPrimitives,
+        BoxAppearance,
         ThousandPages,
         PagingFeatures,
     ];

@@ -72,12 +72,15 @@ namespace LitoPDF.Pdf.Tagging
         private readonly List<int> _headingPath = [];
         private readonly Dictionary<object, StructureType> _headingTypes = new(ReferenceEqualityComparer.Instance);
 
-        // the page being drawn
+        // the page being drawn, and the content stream marked now: the page's, or a form XObject's painted on it
+        // (BeginStream); each stream numbers its MCIDs from 0 and has its own parent tree entry
         private int _pageIndex = -1;
-        private readonly List<Node> _pageMcids = [];
+        private List<Node> _pageMcids = [];
+        private PdfReference? _stream;
         private Sequence _open;
         private ArtifactKind _openArtifact;
         private Node? _openNode;
+        private readonly List<StreamContext> _outerStreams = [];
 
         public StructureTree(PdfFileWriter writer, bool requireAlternativeText)
         {
@@ -400,7 +403,7 @@ namespace LitoPDF.Pdf.Tagging
             var mcid = _pageMcids.Count;
             _pageMcids.Add(node);
             node.Page ??= _pageIndex;
-            node.Kids.Add(new Kid(_pageIndex, mcid));
+            node.Kids.Add(new Kid(_pageIndex, mcid, _stream));
 
             content.BeginMarkedContent(StructureTypes.NameBytesOf(node.Type), mcid);
             _open = Sequence.Content;
@@ -443,6 +446,14 @@ namespace LitoPDF.Pdf.Tagging
         {
             Close(content);
 
+            if (_outerStreams.Count > 0)
+                throw new InvalidOperationException("A page ends inside the content stream of a form XObject.");
+
+            return WriteMcids();
+        }
+
+        private int? WriteMcids()
+        {
             if (_pageMcids.Count == 0)
                 return null;
 
@@ -453,6 +464,41 @@ namespace LitoPDF.Pdf.Tagging
             var key = _nextKey++;
             _parentTree.Add(new KeyValuePair<int, PdfReference>(key, _writer.WritePackedObject(array)));
             _pageMcids.Clear();
+            return key;
+        }
+
+        /// <summary>
+        /// Continues marking in the content stream of the form XObject <paramref name="form"/>, painted once on the current page
+        /// (a transparency group): its marked-content sequences get MCIDs of their own, from 0, referenced by marked-content
+        /// reference dictionaries with <c>/Stm</c> (ISO 32000-1 section 14.7.4.3, table 324). The caller has ended the open
+        /// sequence of the outer stream (<see cref="EndSequence"/>) before, so the form is painted outside marked content and
+        /// its own sequences are the content items.
+        /// </summary>
+        public void BeginStream(PdfReference form)
+        {
+            if (_open != Sequence.None)
+                throw new InvalidOperationException("A form XObject cannot begin inside a marked-content sequence.");
+
+            _outerStreams.Add(new StreamContext(_pageMcids, _stream));
+            _pageMcids = [];
+            _stream = form;
+        }
+
+        /// <summary>
+        /// Ends the content stream of the form begun by <see cref="BeginStream"/>: closes its last sequence and writes its parent
+        /// tree array. Returns the form's <c>/StructParents</c> key, or null when it holds no tagged content.
+        /// </summary>
+        public int? EndStream(ContentStreamBuilder content)
+        {
+            if (_outerStreams.Count == 0)
+                throw new InvalidOperationException("There is no form XObject to end.");
+
+            Close(content);
+            var key = WriteMcids();
+
+            var outer = _outerStreams[^1];
+            _outerStreams.RemoveAt(_outerStreams.Count - 1);
+            (_pageMcids, _stream) = (outer.Mcids, outer.Stream);
             return key;
         }
 
@@ -647,13 +693,15 @@ namespace LitoPDF.Pdf.Tagging
                     .Set("Obj", kid.Object);
             }
 
-            // a marked-content reference: the MCID alone on the element's own page, otherwise with its page (14.7.4.2)
-            if (kid.Page == parent.Page)
+            // a marked-content reference: the MCID alone on the element's own page, otherwise with its page (14.7.4.2); content
+            // of a form XObject names the form's stream (/Stm), and its page as the page it is painted on
+            if (kid.Page == parent.Page && kid.Stream == null)
                 return new PdfInteger(kid.Mcid);
 
             return new PdfDictionary()
                 .SetName("Type", "MCR")
                 .Set("Pg", _pages[kid.Page])
+                .Set("Stm", kid.Stream)
                 .Set("MCID", new PdfInteger(kid.Mcid));
         }
 
@@ -728,10 +776,11 @@ namespace LitoPDF.Pdf.Tagging
                 Mcid = -1;
             }
 
-            public Kid(int page, int mcid)
+            public Kid(int page, int mcid, PdfReference? stream)
             {
                 Node = null;
                 Object = null;
+                Stream = stream;
                 Page = page;
                 Mcid = mcid;
             }
@@ -740,14 +789,21 @@ namespace LitoPDF.Pdf.Tagging
             {
                 Node = null;
                 Object = annotation;
+                Stream = null;
                 Page = page;
                 Mcid = -1;
             }
 
             public Node? Node { get; }
             public PdfReference? Object { get; }
+
+            /// <summary>The form XObject whose content stream holds the MCID; null for the page's own stream.</summary>
+            public PdfReference? Stream { get; }
+
             public int Page { get; }
             public int Mcid { get; }
         }
+
+        private readonly record struct StreamContext(List<Node> Mcids, PdfReference? Stream);
     }
 }

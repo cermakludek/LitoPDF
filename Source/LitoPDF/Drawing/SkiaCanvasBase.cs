@@ -305,5 +305,39 @@ namespace LitoPDF.Drawing
             _opacity >= 1 ? color : color.WithAlpha((byte)Math.Round(color.Alpha * _opacity));
 
         #endregion
+
+        #region Box appearance
+
+        /// <summary>
+        /// A Skia layer (<c>SaveLayer</c>) whose paint carries the opacity: the content is drawn into an offscreen layer and
+        /// composited as one when <see cref="Restore"/> ends it. The opacity of the canvas starts at 1 inside the layer.
+        /// </summary>
+        public void SaveLayer(float opacity)
+        {
+            var alpha = (byte)Math.Round(255 * (float.IsNaN(opacity) ? 0 : Math.Clamp(opacity, 0, 1)) * _opacity);
+            using var paint = new SKPaint { Color = SKColors.Black.WithAlpha(alpha) };
+
+            PageCanvas.SaveLayer(paint);
+            _stateStack.Push((_opacity, _layout));
+            _opacity = 1;
+        }
+
+        /// <summary>A fill with a normal blur mask filter of <paramref name="sigma"/> in the current space (the mask filter respects the transformation).</summary>
+        public void FillBlurredPath(VectorPath path, SKColor color, float sigma)
+        {
+            if (path.IsEmpty)
+                return;
+
+            color = WithOpacity(color);
+            if (color.Alpha == 0)
+                return;
+
+            using var blur = sigma > BlurredFill.MinimumSigma ? SKMaskFilter.CreateBlur(SKBlurStyle.Normal, sigma, respectCTM: true) : null;
+            using var paint = new SKPaint { Color = color, IsAntialias = true, MaskFilter = blur };
+            using var skPath = path.ToSkPath();
+            PageCanvas.DrawPath(skPath, paint);
+        }
+
+        #endregion
     }
 }

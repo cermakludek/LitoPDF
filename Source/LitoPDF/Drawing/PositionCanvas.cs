@@ -40,6 +40,8 @@ namespace LitoPDF.Drawing
 
         public void Save() => _saved.Push(_matrix);
 
+        public void SaveLayer(float opacity) => _saved.Push(_matrix);
+
         public void Restore() => _matrix = _saved.Pop();
 
         public void Transform(SKMatrix matrix) => _matrix = _matrix.PreConcat(matrix);
@@ -57,6 +59,10 @@ namespace LitoPDF.Drawing
         }
 
         public void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke)
+        {
+        }
+
+        public void FillBlurredPath(VectorPath path, SKColor color, float sigma)
         {
         }
         public bool TryGetPageBounds(Size size, out Position topLeft, out Size boundsSize)

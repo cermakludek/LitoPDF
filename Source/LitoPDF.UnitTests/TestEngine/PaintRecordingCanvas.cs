@@ -50,12 +50,14 @@ namespace LitoPDF.UnitTests.TestEngine
         public void DrawFormField(LitoPDF.Elements.FormFieldDefinition field, Size size) { }
 
         public void Save() => _saved.Push(_matrix);
+        public void SaveLayer(float opacity) => _saved.Push(_matrix);
         public void Restore() => _matrix = _saved.Pop();
         public void Transform(SKMatrix matrix) => _matrix = _matrix.PreConcat(matrix);
         public void MultiplyOpacity(float opacity) { }
         public void ClipPath(VectorPath path, FillRule rule) { }
         public void FillPath(VectorPath path, VectorPaint paint, FillRule rule) { }
         public void StrokePath(VectorPath path, VectorPaint paint, StrokeStyle stroke) { }
+        public void FillBlurredPath(VectorPath path, SKColor color, float sigma) { }
         /// <summary>Lays the document out and paints it on a new recording canvas.</summary>
         public static PaintRecordingCanvas Paint(IDocument document)
         {

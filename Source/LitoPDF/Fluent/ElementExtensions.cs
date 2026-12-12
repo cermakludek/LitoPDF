@@ -56,10 +56,21 @@ namespace LitoPDF.Fluent
             });
         }
 
+        /// <summary>
+        /// Fills the space with <paramref name="color"/> under the content. Directly after another box call (<c>Border</c>,
+        /// <c>CornerRadius</c>, <c>Shadow</c> …) it fills that box, with its rounded corners; on a box that has a background
+        /// already it draws a second background inside it.
+        /// </summary>
         public static IContainer Background(this IContainer element, string color)
         {
             ColorValidator.Validate(color);
-            
+
+            if (element is StyledBox { BackgroundColor: null, BackgroundGradient: null } box)
+            {
+                box.BackgroundColor = color;
+                return box;
+            }
+
             return element.Element(new Background
             {
                 Color = color

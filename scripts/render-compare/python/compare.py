@@ -63,6 +63,13 @@ KNOWN_DIFFERENCES = {
     ("poppler", "vector-primitives", "parity", 2): {"max_blob": 144, "max_share": 0.10, "reason": "SKPDF periodic gradients (type 4) and gradient alpha"},
     ("pdfium", "vector-primitives", "parity", 2): {"max_blob": 144, "max_share": 0.10, "reason": "SKPDF periodic gradients (type 4) and gradient alpha"},
     ("pdfjs", "vector-primitives", "parity", 2): {"max_blob": 144, "max_share": 0.10, "reason": "SKPDF periodic gradients (type 4) and gradient alpha"},
+    # The dotted borders of box-appearance: the own writer strokes them with a dash pattern of zero-length dashes and round
+    # caps ([0 6] 0 d, 1 J), SKPDF bakes the dashes into geometry and writes no d operator. PDFium places the dots of a
+    # dash pattern differently along a closed path (they shift by up to half a gap around the corners), so its drawing of
+    # the own PDF differs from its drawing of SKPDF's dots; poppler and pdf.js draw both alike, and PDFium's drawing of the
+    # own PDF passes the raster check against Skia with the full tolerance (blob 22). Only the dots differ (blob 47,
+    # share 0.11 %), so the limit is raised just above that.
+    ("pdfium", "box-appearance", "parity", 1): {"max_blob": 64, "max_share": 0.0015, "reason": "PDFium places the dots of a dash pattern differently from SKPDF's baked dots"},
 }
 
 
